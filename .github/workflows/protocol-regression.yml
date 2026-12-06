@@ -883,6 +883,9 @@ jobs:
       #   探针把自己复制成 bplc-plugin-host 充当恶意宿主,PluginManager 真实收包,损坏响应 ⇒ 停用插件、不崩
       # host-exit-uaf:宿主崩溃/退出时 QProcess 不得在自身 finished/errorOccurred 信号里被 delete(UAF),
       #   ASan+UBSan 构建 + free_fill_byte;并验证 restart_all 复活崩溃停用的、跳过 meta.json 手动禁用的
+      # plugin-parse-timeout-unregister(A3):解析超时后工作线程内同步注销注册表条目,fake host 应答 Ping 但不回 ParseRequest;
+      #   主线程不泵事件循环,断言 GUI 泵之前条目已空
+      # plugin-proxy-fallback(A2):逐帧懒回退到内置解析器(无运行时),回退只取内置层、永不取 Ext 条目
       # frame-dispatcher-lifetime:FrameDispatcher 构造→shutdown→析构 50 轮,ASan+UBSan 构建(77b89dc 释放后使用回归)
       # i18n-concurrency:CONFIG+=tsan(-fsanitize=thread)构建,TSAN_OPTIONS=halt_on_error=1;
       #   先跑一个故意数据竞争的自检程序确认 TSan 真的生效,再确认探针二进制带 TSan 运行时
@@ -896,6 +899,8 @@ jobs:
           plugin/plugin-ipc-thread-probe
           plugin/ipc-decode-probe
           plugin/host-exit-uaf-probe
+          plugin/plugin-parse-timeout-unregister-probe
+          plugin/plugin-proxy-fallback-probe
           common/i18n-concurrency-probe
           app/updater-filename-probe
           app/frame-dispatcher-lifetime-probe
