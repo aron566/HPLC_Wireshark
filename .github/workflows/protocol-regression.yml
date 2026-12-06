@@ -181,15 +181,17 @@ jobs:
 
           (cd unit_test/protocol-common/pb-reorder-probe && bash build.sh)
           (cd unit_test/protocol-common/pb-batch2-probe && bash build.sh)
+          (cd unit_test/protocol-gw/gw2026-mme-probe && bash build.sh)
           (cd unit_test/filter/info-crc-probe && bash build.sh)
           (cd unit_test/filter/orig-src-probe && bash build.sh)
           (cd unit_test/filter/mac-filter-probe && bash build.sh)
 
           unit_test/protocol-common/pb-reorder-probe/build/pb_reorder_probe/pb_reorder_probe
           unit_test/protocol-common/pb-batch2-probe/build/pb_batch2_probe/pb_batch2_probe
+          unit_test/protocol-gw/gw2026-mme-probe/build/gw2026_mme_probe
           unit_test/filter/info-crc-probe/build/info_crc_probe
           unit_test/filter/orig-src-probe/build/orig_src_probe \
-            "$GITHUB_WORKSPACE/unit_test/protocol-gw/gw-topo-merge-probe/gw_topo_merge.bin"
+            "$GITHUB_WORKSPACE/unit_test/protocol-gw/gw2026-topo-merge-probe/gw2026_topo_merge.bin"
           unit_test/filter/mac-filter-probe/build/mac_filter_probe
 
       - name: NW DL/UL OFDMA + truncated PB CRC24 regression probes
@@ -230,7 +232,7 @@ jobs:
           run_probe nw-trunc-pbcrc-probe  nw_trunc_pbcrc_probe
           run_probe nw-ul-crc-probe       nw_ul_crc_probe
 
-      - name: GW TEI-MAC learning regression (CRC32-gated learning, gw-learn-probe)
+      - name: GW TEI-MAC learning regression (CRC32-gated learning, gw2026-learn-probe)
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
@@ -246,16 +248,16 @@ jobs:
           export QT_ROOT
           export LD_LIBRARY_PATH="$QT_ROOT/lib:${LD_LIBRARY_PATH:-}"
 
-          cd unit_test/protocol-gw/gw-learn-probe
-          bash build_probe.sh
-          B=build/gw_learn_probe
-          [ -x "$B" ] || B=build/gw_learn_probe.exe
+          cd unit_test/protocol-gw/gw2026-learn-probe
+          bash build.sh
+          B=build/gw2026_learn_probe
+          [ -x "$B" ] || B=build/gw2026_learn_probe.exe
           if [ ! -x "$B" ]; then
-            echo "::error::gw-learn-probe 未找到可执行文件(检查 build_probe.sh 产物路径)"
+            echo "::error::gw2026-learn-probe 未找到可执行文件(检查 build.sh 产物路径)"
             find build -maxdepth 2 -type f | head -20
             exit 1
           fi
-          "$B" crafted.bin build/learn_report.txt
+          "$B" gw2026_learn.bin build/learn_report.txt
           cat build/learn_report.txt
 
           # 期望值取 README 写死的数(不反推)。核心回归:fixture 必须写 MSDU 帧尾 CRC32,
@@ -618,6 +620,30 @@ jobs:
           bash unit_test/wireshark-lua/lang-path-test/run.sh | tee "$RUNNER_TEMP/lang-path.out"
           grep -qF "RESULT: ALL PASS (76/76 passed, 0 failures)" "$RUNNER_TEMP/lang-path.out"
 
+      # gw2026 Lua 解码探针(无头, 不依赖 tshark): stub tvb/TreeItem, 喂 V6 构造帧,
+      # 断言 A 批 A1-A6 字段值(时隙分配/表83邻居Option/表73-74 NID宽度/表79差分取位/
+      # 表78相位游标/body截断)。防「Lua 解码零防线」回归。
+      # 期望值构成: 320(d09dc1c 基数) + 16(本地 A12 新增: 方向位/确认位/三档保留位/
+      # 数据压缩标志/头长异常/频段7保留档/0x00E2头长不符无保留节点) + 9(用户侧净增) = 345;
+      # + 11(A13 上行确认表16) + 2(A14 0x00E8 上行头长 14) + 2(A10 0x00B3/0x0003 显示名拆分)
+      # + 5(A15 上行确认短帧截断节点) = 365; + 6(A16 0x0005 载荷 0 至 1 字节截断节点) = 371;
+      # + 42(A17 各分支入口截断节点与守卫外取值边界: 问题一 36, 问题二 6) = 413;
+      # + 3(A18 报文头长度 uint16 掩码 0x0FC0 取值) = 416;
+      # + 14(A19 0x00E7/0x00E8 上行 CRC16 小端存储与 MODBUS 校验) = 430;
+      # + 33(A20 N-R7-4 短载荷下行无头字段: 0x0005 11, 0x00E5/0x00E6 各 11) = 463;
+      # + 9(A21 带掩码位域字段传原字节: 表9/10/11/15/19)
+      # + 2(A22 OFDMA PB 大小告警格式串) = 474;
+      # + 15(第九轮修复: N-R9-1 R13 奇数块数 3, N-R9-3 A21 非回文频段 2,
+      #   N-R9-2 L-7b 保留位补断言 7, N-R8-5 SACK 保留位 3) = 489。
+      # 三条旧中文子串断言改为中英双接受(check_substr), 调用行不变, 不计入增量。
+      # 两侧单独实测: 本地 336(320+16)、用户侧 329(320+9);合入后默认/中文/裸跑三跑均为 489,
+      # 336+329-345=320, 两侧新增无重叠。
+      - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
+        run: |
+          set -e
+          bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (489/489 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,
   # 默认 30 秒有界短跑。CI 镜像本身无 clang/libFuzzer,但 ubuntu-24.04 runner 有
@@ -697,10 +723,12 @@ jobs:
               protocol-gw/gw-beacon-harness
               protocol-gw/gw-beacon-harness-mg
               protocol-gw/gw-mcs-harness
-              protocol-gw/gw-multi-crc-probe
+              protocol-gw/gw2026-multi-crc-probe
               protocol-gw/gw-rsv-harness
-              protocol-gw/gw-topo-merge-probe
+              protocol-gw/gw2026-topo-merge-probe
+              protocol-gw/gw2026-p6-agg-probe
               protocol-gw/gw2026-tree-probe
+              protocol-gw/gw2026-app-fieldtrees-probe
               topo/topo-asof-mac-fallback-probe
               storage/golden
           - group: nw

@@ -23,7 +23,8 @@ static QByteArray build_beacon(int pbsize, quint8 fch9, quint8 fch10) {
     std::memcpy(gb + 2, mac, 6);
     gb[8] = 1;
     gb[12] = 36;   // 本网络无线信道编号
-    gb[20] = 0;    // ItemNum=0,无管理条目
+    gb[15] = 0;   // 表21 统计序号(0=不参与统计)
+    gb[16] = 0;   // ItemNum=0,无管理条目(V6 表21 固定头 16B)
     return payload;
 }
 
@@ -54,11 +55,18 @@ int main(int argc, char** argv) {
         MsduInfo r = GW_2026_BeaconParser::parse_beacon(f, false);
         CHECK("M6 carrier TMI=2 -> present", r.present && !r.tree.isEmpty());
     }
-    // CAR2:载波 TMI=15 无效 -> 拒收
+    // CAR2:载波 TMI=15 在 V6 表5 有效(仅使用模式 0-15),表13 模式15->72B
     {
-        QByteArray f = build_beacon(136, 0xF0, 0x00);
+        QByteArray f = build_beacon(72, 0xF0, 0x00);
         MsduInfo r = GW_2026_BeaconParser::parse_beacon(f, false);
-        CHECK("M6 carrier TMI=15 -> rejected", !r.present);
+        CHECK("M6 carrier TMI=15 -> present (V6 0-15 valid, 72B)",
+              r.present && !r.tree.isEmpty());
+    }
+    // CAR3:载波 TMI=15(72B) 但载荷不足 16+72 -> 按 PB 大小门拒收
+    {
+        QByteArray f = build_beacon(40, 0xF0, 0x00);
+        MsduInfo r = GW_2026_BeaconParser::parse_beacon(f, false);
+        CHECK("M6 carrier TMI=15 short payload -> rejected", !r.present);
     }
     std::printf(g_fail ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fail);
     return g_fail ? 1 : 0;
