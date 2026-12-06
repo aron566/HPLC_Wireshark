@@ -394,11 +394,9 @@ static int fake_host_main(int argc, char** argv) {
     QLocalSocket s;
     QByteArray rx;
     auto send = [&](plugin_ipc::MsgType t, const QByteArray& p) {
-        QByteArray f;
-        QDataStream o(&f, QIODevice::WriteOnly);
-        o.setVersion(plugin_ipc::kStreamVersion);
-        o << quint32(1 + p.size()) << quint8(t);
-        s.write(f + p);
+        const QByteArray frame = plugin_ipc::encode_frame(static_cast<quint8>(t), p);
+        if (frame.isEmpty()) { app.exit(3); return; }
+        s.write(frame);
         s.flush();
     };
     QObject::connect(&s, &QLocalSocket::disconnected, &app, &QCoreApplication::quit);
@@ -408,10 +406,12 @@ static int fake_host_main(int argc, char** argv) {
             QByteArray fr;
             const auto t = plugin_ipc::try_take_frame(rx, fr);
             if (t != plugin_ipc::FrameTake::Ok) { if (t == plugin_ipc::FrameTake::Bad) app.exit(3); return; }
-            QDataStream ds(fr);
+            quint8 type = 0;
+            QByteArray payload;
+            if (!plugin_ipc::decode_frame(fr, &type, &payload)) { app.exit(3); return; }
+            QDataStream ds(payload);
             ds.setVersion(plugin_ipc::kStreamVersion);
-            quint8 type = 0; quint64 seq = 0;
-            ds >> type;
+            quint64 seq = 0;
             const auto mt = plugin_ipc::MsgType(type);
             if (mt == plugin_ipc::MsgType::ParseRequest || mt == plugin_ipc::MsgType::Ping) {
                 ds >> seq;
