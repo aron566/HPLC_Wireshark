@@ -376,6 +376,10 @@ int main(int argc, char* argv[]) {
 
     log() << "\n========================================\n";
     log() << QStringLiteral("Total: %1 passed, %2 failed\n").arg(g_pass).arg(g_fail);
-    log() << (all_ok ? "ALL TESTS PASSED\n" : "SOME TESTS FAILED\n");
-    return all_ok ? 0 : 1;
+    // H3: main() 顶部的 2 个信封断言只走 check() 计入 g_fail,不进 all_ok
+    // (all_ok 只 &= 三个 test_plugin() 的返回值),断言失败时退出码仍为 0。
+    // 以 g_fail 为准,任何 check() 失败都使退出码非 0。
+    const bool passed = all_ok && g_fail == 0;
+    log() << (passed ? "ALL TESTS PASSED\n" : "SOME TESTS FAILED\n");
+    return passed ? 0 : 1;
 }
