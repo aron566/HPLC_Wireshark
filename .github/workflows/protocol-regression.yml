@@ -886,6 +886,7 @@ jobs:
       # plugin-parse-timeout-unregister(A3):解析超时后工作线程内同步注销注册表条目,fake host 应答 Ping 但不回 ParseRequest;
       #   主线程不泵事件循环,断言 GUI 泵之前条目已空
       # plugin-proxy-fallback(A2):逐帧懒回退到内置解析器(无运行时),回退只取内置层、永不取 Ext 条目
+      # hello-capabilities(A-5):Hello 能力位 + 注册唯一 id + 下拉框标识;未声明能力的插件 ready 但不注册,旧版 4 字段 Hello 兼容
       # frame-dispatcher-lifetime:FrameDispatcher 构造→shutdown→析构 50 轮,ASan+UBSan 构建(77b89dc 释放后使用回归)
       # i18n-concurrency:CONFIG+=tsan(-fsanitize=thread)构建,TSAN_OPTIONS=halt_on_error=1;
       #   先跑一个故意数据竞争的自检程序确认 TSan 真的生效,再确认探针二进制带 TSan 运行时
@@ -901,6 +902,7 @@ jobs:
           plugin/host-exit-uaf-probe
           plugin/plugin-parse-timeout-unregister-probe
           plugin/plugin-proxy-fallback-probe
+          plugin/hello-capabilities-probe
           common/i18n-concurrency-probe
           app/updater-filename-probe
           app/frame-dispatcher-lifetime-probe

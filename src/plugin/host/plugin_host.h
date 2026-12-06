@@ -25,6 +25,9 @@ public:
     bool start(QString* err);
     /// @brief 运行事件循环直到退出
     int exec();
+    /// @brief manager 在 HelloAck 里给的注册唯一 id(空 = 未注册外置解析器);
+    ///        A-1 MsduInfo feed 接入时用它标识本次注册
+    QString registration_id() const { return m_registration_id; }
 
 private slots:
     void on_connected();
@@ -45,6 +48,7 @@ private:
     QLocalSocket       m_socket;
     QByteArray         m_rx_buf;
     bool               m_hello_done = false;
+    QString            m_registration_id;  ///< HelloAck 回的注册唯一 id(空 = 未注册)
 };
 
 #endif // BPLC_PLUGIN_HOST_H

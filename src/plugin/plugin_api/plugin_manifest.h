@@ -13,8 +13,13 @@
 ///     "description": "...",          // 描述(可选,中文界面用)
 ///     "description_en": "...",       // 描述英文(可选,缺省回退 description)
 ///     "author": "...",               // 作者(可选)
-///     "graphics": false              // 是否提供图形能力(Phase3,可选)
+///     "graphics": false,             // 是否提供图形能力(Phase3,可选)
+///     "has_parser": false,           // 提供外置解析器:握手时声明能力位,进协议下拉框(Ext)
+///     "subscribe_msdu_info": false,  // 订阅 MsduInfo feed(Subscribe MsduInfo;A-1,尚未实现)
+///     "provides_windows": false      // 外置解析器自带窗口(供 A-2 隐藏宿主视图时判断)
 ///   }
+/// @note 未声明能力的老插件不再进下拉框:只有 has_parser=true 的插件才会在
+///       握手时注册外置解析器;其余插件仍可 ready(面板/二次分析)。
 #ifndef BPLC_PLUGIN_MANIFEST_H
 #define BPLC_PLUGIN_MANIFEST_H
 
@@ -94,6 +99,9 @@ struct PluginManifest {
     QString description_en;   ///< 英文描述(可选,缺省回退 description)
     QString author;
     bool    graphics = false;  ///< 是否提供图形能力(Phase3)
+    bool    has_parser = false;         ///< 提供外置解析器(握手能力位 bit0,进下拉框)
+    bool    subscribe_msdu_info = false; ///< 订阅 MsduInfo feed(握手能力位 bit1;A-1,尚未实现)
+    bool    provides_windows = false;   ///< 外置解析器自带窗口(握手能力位 bit2,供 A-2 判断)
     QString panel;           ///< 主界面功能面板类型(可选): topo|replay|diag|report|stats
     QString panel_function;  ///< 文本类面板调用的脚本函数名(可选,如 get_replay_data)
     QList<PluginSetting> settings; ///< 插件独立可配置项(可选,见 PluginSetting)
@@ -330,6 +338,9 @@ inline PluginManifest read_plugin_manifest(const QString& plugin_dir) {
     m.description_en = o.value(QStringLiteral("description_en")).toString(m.description);
     m.author       = o.value(QStringLiteral("author")).toString();
     m.graphics     = o.value(QStringLiteral("graphics")).toBool(false);
+    m.has_parser   = o.value(QStringLiteral("has_parser")).toBool(false);
+    m.subscribe_msdu_info = o.value(QStringLiteral("subscribe_msdu_info")).toBool(false);
+    m.provides_windows = o.value(QStringLiteral("provides_windows")).toBool(false);
     m.panel        = o.value(QStringLiteral("panel")).toString();
     m.panel_function = o.value(QStringLiteral("panel_function")).toString();
     for (const QJsonValue& sv : o.value(QStringLiteral("settings")).toArray()) {

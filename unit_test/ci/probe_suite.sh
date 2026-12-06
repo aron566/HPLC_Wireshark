@@ -345,6 +345,13 @@ p_plugin_plugin_proxy_fallback_probe() {   # A2: 逐帧懒回退到内置解析�
     build plugin/plugin-proxy-fallback-probe || return 1
     run plugin-proxy-fallback 60 "$UT/plugin/plugin-proxy-fallback-probe/build/plugin_proxy_fallback_probe/plugin_proxy_fallback_probe" && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_hello_capabilities_probe() {   # A-5: Hello 能力位 + 注册唯一 id + 下拉框标识,fake host 按清单声明/旧版 4 字段两路
+    build plugin/hello-capabilities-probe || return 1
+    local d; d=$(rundir hello-capabilities)
+    cp "$UT/plugin/hello-capabilities-probe/build/hello_capabilities_probe/hello_capabilities_probe" "$d/" || return 1
+    (cd "$d" && run hello-capabilities 120 ./hello_capabilities_probe) && OUT="$LOGD/hello-capabilities.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_host_exit_uaf_probe() {   # 宿主退出/崩溃时 QProcess 在自身信号里被 delete(UAF),ASan+UBSan + 释放填充
     build plugin/host-exit-uaf-probe || return 1
     local d; d=$(rundir host-exit-uaf)

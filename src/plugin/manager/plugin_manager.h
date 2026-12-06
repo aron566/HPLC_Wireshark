@@ -80,6 +80,13 @@ struct PluginRuntime {
     std::atomic<quint64> seq{0};
     std::atomic<bool> ready{false};     ///< 握手完成
     std::atomic<bool> disabled{false};  ///< 崩溃/错误后禁用
+    /// @brief 握手时 host 声明的能力位(plugin_ipc::kCapability*;0 = 未声明/旧版 host)
+    quint32 capabilities = 0;
+    /// @brief manager 在握手时赋予的注册唯一 id(插件的注册名 = manifest.name);
+    ///        空 = 未注册外置解析器。注册表归属与下拉框选择键都用它,不再用
+    ///        裸 protocol_id:同一插件重启后 id 不变(已保存的选择仍有效),
+    ///        两个插件提供同一协议 id 时归属不同,不再相撞
+    QString registration_id;
     std::atomic<bool> connected{false}; ///< host 已连上且未断开(IPC 线程写,任意线程读)
     std::atomic<bool> retired{false}; ///< stop_all 已退役:对象本体延迟到
                                       ///< 管理器析构才释放(见 stop_all)
@@ -160,6 +167,8 @@ public:
     QStringList plugin_protocol_ids() const;
     /// @brief 协议 id 是否来自插件
     bool is_plugin_protocol(const QString& protocol_id) const;
+    /// @brief 插件握手时声明的能力位(0 = 未声明/旧版 host);供探针与诊断用
+    quint32 plugin_capabilities(const QString& protocol_id) const;
     /// @brief 插件是否处于需重启状态(已禁用或已退役:清单已知但无运行中运行时)
     /// @details 供插件市场对话框在已安装列表显示“插件需要重启”徽标。
     ///          运行时存在时看 disabled 标志;运行时已退役则看清单是否登记过

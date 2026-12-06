@@ -37,10 +37,25 @@ constexpr int kWireFormatVersion = 8;   // v8: MsduInfo::business_id u8→u16(�
 /// @brief QDataStream 序列化版本(双方必须一致)
 constexpr int kStreamVersion = QDataStream::Qt_6_5;
 
+/// @brief Hello 能力位(第 5 字段,quint32 位掩码;缺省 = 0,即未声明)
+/// @details 旧版 host 只发前 4 个字段,无能力位,按 0 对待:仍可 ready(面板/
+///          二次分析),但不注册外置解析器。位含义:
+///          bit0 has_parser:提供外置解析器,进协议下拉框(Ext);
+///          bit1 subscribe_msdu_info:订阅 A-1 MsduInfo feed(Subscribe
+///          MsduInfo;feed 尚未实现,先占位);
+///          bit2 provides_windows:外置解析器自带窗口(供 A-2 隐藏宿主视图时判断)。
+///          能力位由清单声明(host 按 plugin.json 生成),manager 只信线上的值。
+constexpr quint32 kCapabilityHasParser = 1u << 0;
+constexpr quint32 kCapabilitySubscribeMsduInfo = 1u << 1;
+constexpr quint32 kCapabilityProvidesWindows = 1u << 2;
+
 /// @brief IPC 消息类型
+/// @details Hello/HelloAck 的尾部字段是可选的(向后兼容):老版对端只发/读
+///          前面的字段,缺失的尾部字段按缺省值对待(Hello 无能力位 = 0;
+///          HelloAck 无注册 id = 空)。
 enum class MsgType : quint8 {
-    Hello = 1,          ///< host→app: {api_version:int, plugin_id:QString}
-    HelloAck = 2,       ///< app→host: {ok:bool, reason:QString}
+    Hello = 1,          ///< host→app: {api_version:int, name:QString, protocol_id:QString, wire_format_version:int, capabilities:quint32}
+    HelloAck = 2,       ///< app→host: {ok:bool, reason:QString, registration_id:QString}
     ParseRequest = 10,  ///< app→host: {seq:quint64, frame:BplcFrame, msdu:MsduState, filter:ParseFilter}
     ParseResponse = 11, ///< host→app: {seq:quint64, result:ParseResult, msdu:MsduState}
     Ping = 20,          ///< app→host: {seq:quint64} 心跳

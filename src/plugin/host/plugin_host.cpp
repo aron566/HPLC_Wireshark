@@ -76,12 +76,17 @@ int PluginHost::exec() {
 }
 
 void PluginHost::on_connected() {
-    // 握手
+    // 握手:第 5 字段为能力位(见 plugin_ipc::kCapability*),由清单声明;
+    // 老版主程序只读前 4 个字段,多余字段忽略,兼容。
+    quint32 caps = 0;
+    if (m_manifest.has_parser) caps |= plugin_ipc::kCapabilityHasParser;
+    if (m_manifest.subscribe_msdu_info) caps |= plugin_ipc::kCapabilitySubscribeMsduInfo;
+    if (m_manifest.provides_windows) caps |= plugin_ipc::kCapabilityProvidesWindows;
     QByteArray p;
     QDataStream ds(&p, QIODevice::WriteOnly);
     ds.setVersion(plugin_ipc::kStreamVersion);
     ds << plugin_ipc::kApiVersion << m_manifest.name << m_manifest.protocol_id
-       << plugin_ipc::kWireFormatVersion;
+       << plugin_ipc::kWireFormatVersion << caps;
     send_message(plugin_ipc::MsgType::Hello, p);
 }
 
@@ -140,6 +145,9 @@ void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds) {
     case plugin_ipc::MsgType::HelloAck: {
         bool ok = false; QString reason;
         ds >> ok >> reason;
+        // 第 3 字段:注册唯一 id(manager 握手时赋予;空 = 未注册外置解析器)。
+        // 老版主程序只发 2 个字段,无 id,按空对待。
+        if (!ds.atEnd()) ds >> m_registration_id;
         m_hello_done = ok;
         if (!ok) QCoreApplication::exit(3);
         break;

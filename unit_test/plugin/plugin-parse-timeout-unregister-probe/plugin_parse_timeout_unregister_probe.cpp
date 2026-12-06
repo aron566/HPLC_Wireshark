@@ -131,11 +131,18 @@ int fake_host_main(int argc, char** argv) {
     });
     s.connectToServer(a.at(si + 1));
     if (!s.waitForConnected(10000)) return 2;
+    // Hello 第 5 字段:能力位(按 A-5)。fake host 像真实 host 一样按清单声明:
+    // has_parser=true 才置位,manager 据此注册外置解析器(归属 = 注册 id)。
+    quint32 caps = 0;
+    if (m.value(QStringLiteral("has_parser")).toBool()) caps |= plugin_ipc::kCapabilityHasParser;
+    if (m.value(QStringLiteral("subscribe_msdu_info")).toBool()) caps |= plugin_ipc::kCapabilitySubscribeMsduInfo;
+    if (m.value(QStringLiteral("provides_windows")).toBool()) caps |= plugin_ipc::kCapabilityProvidesWindows;
     QByteArray hello;
     QDataStream o(&hello, QIODevice::WriteOnly);
     o.setVersion(plugin_ipc::kStreamVersion);
     o << plugin_ipc::kApiVersion << m.value(QStringLiteral("name")).toString()
-      << m.value(QStringLiteral("protocol_id")).toString() << plugin_ipc::kWireFormatVersion;
+      << m.value(QStringLiteral("protocol_id")).toString() << plugin_ipc::kWireFormatVersion
+      << caps;
     send(plugin_ipc::MsgType::Hello, hello);
     return app.exec();
 }
@@ -159,8 +166,9 @@ int main(int argc, char** argv) {
     const QString pdir = plugins + QStringLiteral("/a3-silent");
     QDir().mkpath(pdir);
     // 仅写有效 manifest 字段(name/api_version/protocol_id/entry/runtime),
-    // 与 host-exit-uaf-probe 的 make_plugin 保持一致。
-    const QByteArray manifest = R"({"api_version":1,"name":"a3-silent","protocol_id":"A3_SILENT","display_name":"A3 silent","display_name_en":"A3 silent","entry":"parser.lua","runtime":"lua","version":"1.0.0"})";
+    // 与 host-exit-uaf-probe 的 make_plugin 保持一致。has_parser:true(A-5):
+    // 声明外置解析器能力,握手后注册表归属 = 注册 id("a3-silent")。
+    const QByteArray manifest = R"({"api_version":1,"name":"a3-silent","protocol_id":"A3_SILENT","display_name":"A3 silent","display_name_en":"A3 silent","entry":"parser.lua","runtime":"lua","version":"1.0.0","has_parser":true})";
     check("plugin manifest written", write_file(pdir + QStringLiteral("/plugin.json"), manifest));
     check("parser stub written", write_file(pdir + QStringLiteral("/parser.lua"),
                                             QByteArrayLiteral("-- A3 probe stub: never executed\n")));
@@ -173,8 +181,9 @@ int main(int argc, char** argv) {
                      });
     pm.load_all(plugins);
     check("silent plugin ready", spin_until([&] { return pm.is_plugin_protocol(kId); }, 20000));
-    check("registry entry present before timeout",
-          protocol_owner_plugin_id(kId) == kId);
+    // A-5:归属 = 注册唯一 id(清单 name),不再是裸 protocol_id
+    check("registry entry present before timeout (owner = registration id)",
+          protocol_owner_plugin_id(kId) == QStringLiteral("a3-silent"));
 
     // 工作线程调 parse_via_plugin:fake host 不回 ParseRequest,5 秒超时返回 false。
     std::atomic<bool> done{false};
@@ -202,7 +211,7 @@ int main(int argc, char** argv) {
     check("A3: registry entry already gone before GUI pump",
           protocol_owner_plugin_id(kId).isEmpty());
     check("A3: find_protocol_for_owner returns null (no builtin for new id)",
-          find_protocol_for_owner(kId, kId) == nullptr);
+          find_protocol_for_owner(kId, QStringLiteral("a3-silent")) == nullptr);
     check("A3: plugin no longer a plugin protocol", !pm.is_plugin_protocol(kId));
     worker.join();
 

@@ -259,6 +259,11 @@ bool PluginManager::is_plugin_protocol(const QString& protocol_id) const {
     return rt && rt->ready && !rt->disabled;
 }
 
+quint32 PluginManager::plugin_capabilities(const QString& protocol_id) const {
+    const PluginRuntime* rt = find_runtime(protocol_id);
+    return rt ? rt->capabilities : 0;
+}
+
 bool PluginManager::plugin_needs_restart(const QString& protocol_id) const {
     const PluginRuntime* rt = find_runtime(protocol_id);
     if (rt) return rt->disabled.load();
@@ -486,45 +491,60 @@ void PluginManager::handle_message(const QString& plugin_id,
         ds >> api_ver >> name >> proto;
         int wire_ver = 1;   // 旧版 host 的 Hello 无格式版本字段,按 v1 布局对待(下方校验会拒绝)
         if (!ds.atEnd()) ds >> wire_ver;
-        QByteArray p;
-        QDataStream o(&p, QIODevice::WriteOnly);
-        o.setVersion(plugin_ipc::kStreamVersion);
+        // 第 5 字段:能力位(见 plugin_ipc::kCapability*);旧版 host 不发,按 0 对待
+        // (仍可 ready,但不注册外置解析器)。只信线上的值,不信清单。
+        quint32 caps = 0;
+        if (!ds.atEnd()) ds >> caps;
         QString reason;
         if (api_ver != plugin_ipc::kApiVersion || proto != rt->manifest.protocol_id)
             reason = QStringLiteral("api_version/protocol mismatch");
         else if (wire_ver != plugin_ipc::kWireFormatVersion)
             reason = QStringLiteral("wire_format_version mismatch");
         const bool ok = reason.isEmpty();
-        o << ok;
-        o << reason;
-        // 排队到 IPC 线程写出;之后的请求同样排队,FIFO 保证 HelloAck 先发
-        post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::HelloAck), p);
+        // 注册唯一 id:manager 在握手时赋予 = 插件的注册名(manifest.name,非
+        // 线上 name 字段——id 须由 manager 自有清单定,不能由对端自报)。
+        // 空 = 未注册外置解析器(无 has_parser 能力位,或注册失败)。
+        QString reg_id;
         if (ok && !rt->disabled.load()) {
             rt->last_pong_ms = steady_ms();
             rt->first_unanswered_ping_ms = 0;
             touch_activity(rt);   // 刚握手算活动:新插件前 idle_ms 内仍按活动间隔 Ping
             rt->ready = true;
+            rt->capabilities = caps;
             // 注册到协议注册表(协议 id → 代理;显示名取自 plugin.json,供界面协议列表)
-            // 归属 = 插件 protocol_id(写覆盖层);同归属重复握手不再重复登记
-            // (防引用计数膨胀)。外置路径:与内置同名共存为 Ext 条目,永不影子内置;
-            // 同 id 已被另一插件登记时注册失败(先到先得),本插件仍保持 ready
-            // (仍可作二次分析),只是协议不进下拉框。
+            // 门控:has_parser 能力位才注册;未声明能力的老插件/面板插件不再进
+            // 下拉框(仍保持 ready,可作面板/二次分析)。归属 = 注册唯一 id(写
+            // 覆盖层);同归属重复握手不再重复登记(防引用计数膨胀)。外置路径:
+            // 与内置同名共存为 Ext 条目,永不影子内置;同 id 已被另一插件登记时
+            // 注册失败(先到先得),本插件仍保持 ready,只是协议不进下拉框。
             const QString pid = rt->manifest.protocol_id;
-            if (protocol_owner_plugin_id(pid) != pid) {
-                if (!register_external_parser_provider(
-                        pid, rt->manifest.display_name,
-                        rt->manifest.display_name_en,
-                        [pid]() { return make_plugin_parser(pid); },
-                        200, pid)) {
-                    qWarning() << "PluginManager: plugin" << plugin_id
-                               << "failed to register external protocol" << pid
-                               << "(id already held by another plugin)";
+            if (caps & plugin_ipc::kCapabilityHasParser) {
+                reg_id = rt->manifest.name;
+                if (protocol_owner_plugin_id(pid) != reg_id) {
+                    if (!register_external_parser_provider(
+                            pid, rt->manifest.display_name,
+                            rt->manifest.display_name_en,
+                            [pid]() { return make_plugin_parser(pid); },
+                            200, reg_id)) {
+                        qWarning() << "PluginManager: plugin" << plugin_id
+                                   << "failed to register external protocol" << pid
+                                   << "(id already held by another plugin)";
+                        reg_id.clear();
+                    }
                 }
             }
+            rt->registration_id = reg_id;
             emit plugin_status_changed(plugin_id, QStringLiteral("ready"));
         } else if (!ok) {
             disable_plugin(plugin_id, QStringLiteral("handshake failed"));
         }
+        // HelloAck 须在注册之后组装(带注册 id);仍在同一次 handle_message 内
+        // 发出,排队到 IPC 线程写出,之后的请求同样排队,FIFO 保证 HelloAck 先发。
+        QByteArray p;
+        QDataStream o(&p, QIODevice::WriteOnly);
+        o.setVersion(plugin_ipc::kStreamVersion);
+        o << ok << reason << reg_id;
+        post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::HelloAck), p);
         break;
     }
     case plugin_ipc::MsgType::Error: {
@@ -662,7 +682,8 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
         // lambda:超时与 GUI 事件泵之间的窗口里条目仍在,代理继续拒帧、按归属
         // 取解析器仍拿到已死代理。GUI lambda 只保留状态/退役收尾,不再注销
         // (重复注销无害,但单点更清晰;GUI disable_plugin 路径的注销照旧)。
-        unregister_parser_for_owner(rt->manifest.protocol_id, protocol_id);
+        // 归属 = 注册唯一 id(未注册时为空,注销为无操作)。
+        unregister_parser_for_owner(rt->manifest.protocol_id, rt->registration_id);
         const QString reason = r.reject_reason;
         QMetaObject::invokeMethod(this, [this, rt, protocol_id, reason, corrupt]() {
             if (rt->retired.load()) return;
@@ -703,8 +724,9 @@ void PluginManager::disable_plugin(const QString& plugin_id,
     rt->ready = false;
     wake_waiters(rt);   // 等待中的请求立即失败返回,不必等满超时
     fail_async(rt);     // 在途异步图形请求排队失败回调(不在本调用内重入回调)
-    // 按归属注销:只摘本插件的覆盖条目(引用计数 -1),不动他人/内置
-    unregister_parser_for_owner(rt->manifest.protocol_id, plugin_id);
+    // 按归属注销:只摘本插件的覆盖条目(引用计数 -1),不动他人/内置;
+    // 归属 = 注册唯一 id(未注册时为空,注销为无操作)
+    unregister_parser_for_owner(rt->manifest.protocol_id, rt->registration_id);
     emit plugin_status_changed(plugin_id, QStringLiteral("disabled: ") + reason);
     shutdown_runtime(rt);
 }

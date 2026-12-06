@@ -185,16 +185,24 @@ bool test_plugin(const QString& host_bin, const QString& plugin_dir,
         QString plugin_name2;
         int api_ver = 0;
         int wire_ver = 0;
+        // A-5:第 5 字段能力位。三个受测插件都是面板插件(清单未声明能力),
+        // 真实 host 应发 capabilities=0;缺失字段按 0 对待(旧版 host)。
+        quint32 caps = 0;
+        bool caps_present = false;
         if (ok) {
             QDataStream ds(rr.payload);
             ds.setVersion(plugin_ipc::kStreamVersion);
             ds >> api_ver >> plugin_name2 >> plugin_id >> wire_ver;
+            if (!ds.atEnd()) { ds >> caps; caps_present = true; }
             ok = (api_ver == plugin_ipc::kApiVersion &&
                   wire_ver == plugin_ipc::kWireFormatVersion);
         }
         check(ok, QStringLiteral("Hello handshake"),
               ok ? QStringLiteral("plugin_id=%1").arg(plugin_id) : rr.error);
         mark(ok);
+        check(caps_present && caps == 0, QStringLiteral("Hello capabilities (panel plugin: none)"),
+              QStringLiteral("caps=%1").arg(caps));
+        mark(caps_present && caps == 0);
         // 回 HelloAck
         QByteArray p = make_payload([](QDataStream& ds) {
             ds << true << QString();
