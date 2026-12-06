@@ -24,11 +24,12 @@
 
 
 NW_2026_Parser::NW_2026_Parser() {
-    // BPLC 版委托解析器走注册表(no-shadow:取到的恒为内置 NW_2021);注册表未登记
-    // 内置协议时回退直接构造。NW_2026 始终要求编译/链接 NW_2021:注册表委托与
-    // 直接构造回退都依赖 NW_2021_Parser,单编本文件链接不过(须同时编
-    // protocolfactory.cpp 与 nw_2021_parser.cpp);这不是链接可选依赖。
-    m_legacy = make_parser_by_id(QStringLiteral("NW_2021"));
+    // BPLC 版委托解析器只取内置层(make_builtin_parser_by_id,裁定⑤);
+    // 内置层未登记内置协议时回退直接构造。NW_2026 始终要求编译/链接
+    // NW_2021:内置层委托与直接构造回退都依赖 NW_2021_Parser,单编本文件
+    // 链接不过(须同时编 protocolfactory.cpp 与 nw_2021_parser.cpp);
+    // 这不是链接可选依赖。
+    m_legacy = make_builtin_parser_by_id(QStringLiteral("NW_2021"));
     m_legacy_nw2021 = dynamic_cast<NW_2021_Parser*>(m_legacy.get());
     if (!m_legacy) {
         m_legacy = std::make_unique<NW_2021_Parser>();
