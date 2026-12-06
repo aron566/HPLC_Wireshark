@@ -334,6 +334,17 @@ p_plugin_protocol_registry_probe() {   # 分层注册表(no-shadow/Ext):内置�
     build plugin/protocol-registry-probe || return 1
     run protocol-registry 60 "$UT/plugin/protocol-registry-probe/build/protocol_registry_probe/protocol_registry_probe" && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_plugin_parse_timeout_unregister_probe() {   # A3: 解析超时后工作线程内同步注销注册表条目,fake host 应答 Ping 但不回 ParseRequest
+    build plugin/plugin-parse-timeout-unregister-probe || return 1
+    local d; d=$(rundir plugin-parse-timeout-unregister)
+    cp "$UT/plugin/plugin-parse-timeout-unregister-probe/build/plugin_parse_timeout_unregister_probe/plugin_parse_timeout_unregister_probe" "$d/" || return 1
+    (cd "$d" && run plugin-parse-timeout-unregister 120 ./plugin_parse_timeout_unregister_probe) && OUT="$LOGD/plugin-parse-timeout-unregister.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
+p_plugin_plugin_proxy_fallback_probe() {   # A2: 逐帧懒回退到内置解析器(无运行时),回退只取内置层、永不取 Ext 条目
+    build plugin/plugin-proxy-fallback-probe || return 1
+    run plugin-proxy-fallback 60 "$UT/plugin/plugin-proxy-fallback-probe/build/plugin_proxy_fallback_probe/plugin_proxy_fallback_probe" && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_host_exit_uaf_probe() {   # 宿主退出/崩溃时 QProcess 在自身信号里被 delete(UAF),ASan+UBSan + 释放填充
     build plugin/host-exit-uaf-probe || return 1
     local d; d=$(rundir host-exit-uaf)
