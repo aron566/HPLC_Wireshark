@@ -46,6 +46,7 @@ isEmpty(PROTOBUF_ROOT) {
         PB_SENTINEL = $$PB_ROOT/include/google/protobuf/port_def.inc
         PB_SENTINEL2 = $$PB_ROOT/lib/libprotobuf.a
         PB_SENTINEL3 = $$PB_ROOT/bin/protoc
+        win32: PB_SENTINEL3 = $$PB_ROOT/bin/protoc.exe
         PB_SENTINEL4 = $$ABSL_ROOT/lib/cmake/absl/abslConfig.cmake
         !exists($$PB_SENTINEL)|!exists($$PB_SENTINEL2)|!exists($$PB_SENTINEL3)|!exists($$PB_SENTINEL4) {
             # 注：提示信息用英文，qmake message()/error() 输出 UTF-8，在中文 Windows 的
