@@ -37,10 +37,15 @@ private slots:
 
 private:
     void send_message(plugin_ipc::MsgType t, const QByteArray& payload);
-    void handle_message(plugin_ipc::MsgType t, QDataStream& ds);
+    /// @brief 分发一帧。payload 为解信封后的原始载荷:QDataStream 消息
+    ///        从 ds 读,protobuf 载荷(MsduInfoFeed)直接读 payload。
+    void handle_message(plugin_ipc::MsgType t, QDataStream& ds,
+                        const QByteArray& payload);
     void handle_parse_request(QDataStream& ds);
     void handle_render_request(QDataStream& ds);
     void handle_graphics_event(QDataStream& ds);
+    /// @brief A-1 feed:解 protobuf MsduInfoFeed,调后端 on_msdu_info
+    void handle_msdu_feed(const QByteArray& payload);
 
     QString            m_socket_name;
     PluginManifest     m_manifest;

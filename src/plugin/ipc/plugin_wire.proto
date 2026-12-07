@@ -10,3 +10,140 @@ message Envelope {
   uint32 message_type = 2;
   bytes payload = 3;
 }
+
+// A-1 MsduInfo feed (MsgType::MsduInfoFeed = 12, app -> host, best-effort,
+// no seq, no ack). First business protobuf message on the wire: the payload
+// is the protobuf message itself, NOT the QDataStream MsduInfo codec (that
+// codec silently drops cascade / cascade_break_len / orig_srcs / orig_dsts /
+// topo_extra_events / trans_direction_flag; the proto carries all six).
+// Field set (user 2026-12-07): scalars + summary + TEI/MAC learning pairs +
+// topo events, WITHOUT the field tree and WITHOUT the raw MSDU body.
+// Field numbers are stable API once shipped; excluded slots are reserved
+// (tree = 23, msdu_body = 29) so they can be added later without renumbering.
+
+message TeiMacPair {
+  uint32 tei = 1;  // 12-bit TEI
+  uint64 mac = 2;  // 48-bit MAC
+}
+
+// Generic (TEI, value) pair for TopoEvent vectors whose value is not a MAC:
+// routes / up_routes (u16), rssi_entries (dBm), neighbor_rates (%),
+// neighbor_snrs (dB), node_link_types (0=PLC/1=RF). One message for all of
+// them: overloading TeiMacPair would lie about the value's type in the
+// public contract.
+message TeiValuePair {
+  uint32 tei = 1;
+  sint32 value = 2;
+}
+
+message CommRateInfo {
+  uint32 tei = 1;
+  uint32 down = 2;  // %
+  uint32 up = 3;    // %
+}
+
+// Values mirror TopoEventKind in src/common/bplcframe.h, in order.
+// Proto enums must start at 0; the C++ order is preserved (DiscoverList=0
+// ... PowerOn=14) so a static_cast is a valid conversion.
+enum TopoEventKind {
+  TOPO_EVENT_KIND_DISCOVER_LIST = 0;
+  TOPO_EVENT_KIND_ASSOC_REQ = 1;
+  TOPO_EVENT_KIND_ASSOC_CNF = 2;
+  TOPO_EVENT_KIND_ASSOC_GATHER_IND = 3;
+  TOPO_EVENT_KIND_ASSOC_IND = 4;
+  TOPO_EVENT_KIND_CHANGE_PROXY_REQ = 5;
+  TOPO_EVENT_KIND_CHANGE_PROXY_CNF = 6;
+  TOPO_EVENT_KIND_LEAVE_IND = 7;
+  TOPO_EVENT_KIND_SUCCESS_RATE = 8;
+  TOPO_EVENT_KIND_CCO_RESTART = 9;
+  TOPO_EVENT_KIND_STA_RESTART = 10;
+  TOPO_EVENT_KIND_OTHER = 11;
+  TOPO_EVENT_KIND_CHANNEL_INFO = 12;
+  TOPO_EVENT_KIND_POWER_OFF = 13;
+  TOPO_EVENT_KIND_POWER_ON = 14;
+}
+
+message TopoEvent {
+  TopoEventKind kind = 1;
+  uint32 nid = 2;
+  uint64 cco_mac = 3;
+  repeated TeiMacPair nodes = 4;
+  repeated TeiValuePair routes = 5;      // (child TEI, parent/proxy TEI)
+  repeated TeiValuePair up_routes = 6;   // (STA TEI, next-hop TEI)
+  uint32 discover_src_tei = 7;
+  repeated uint32 neighbor_teis = 8;
+  bool neighbor_teis_present = 9;
+  repeated uint64 leaves = 10;
+  repeated CommRateInfo comm_rates = 11;
+  bool is_rf = 12;
+  bool is_rf_known = 13;
+  repeated TeiValuePair rssi_entries = 14;     // (TEI, dBm estimate)
+  repeated TeiValuePair neighbor_rates = 15;   // (TEI, receive rate %)
+  repeated TeiValuePair neighbor_snrs = 16;    // (TEI, SNR dB)
+  uint32 proxy_tei = 17;    // 0xFFFF = none
+  sint32 proxy_up_rate = 18;    // -1 = none
+  sint32 proxy_down_rate = 19;  // -1 = none
+  sint32 min_link_rate = 20;    // -1 = none
+  uint32 rf_hop = 21;
+  uint32 rf_role = 22;
+  sint32 link_type = 23;    // -1 = not in frame
+  uint32 module_type = 24;  // 0xFF = none
+  repeated TeiValuePair node_link_types = 25;  // (TEI, 0=PLC/1=RF)
+  sint32 proxy_comm_rate = 26;       // -1 = none
+  sint32 proxy_down_comm_rate = 27;  // -1 = none
+  sint32 min_comm_rate = 28;         // -1 = none
+  repeated uint32 child_teis = 29;
+  sint32 restart_count = 30;  // -1 = unknown
+  uint64 sender_mac = 31;
+  string desc = 32;
+  int64 epoch_ms = 33;
+  int64 frame_index = 34;  // -1 at feed time (GUI-assigned later); carried as-is
+}
+
+message MsduInfo {
+  bool present = 1;
+  bool simple_head = 2;
+  uint32 msdu_seq = 3;
+  sint32 msdu_src_tei = 4;   // -1 = none
+  sint32 msdu_dst_tei = 5;   // -1 = none
+  sint32 msdu_send_type = 6;  // -1 = none
+  uint64 msdu_src_mac = 7;
+  uint64 msdu_dst_mac = 8;
+  uint64 sta_mac = 9;
+  uint32 vlan_tag = 10;
+  uint32 msdu_type = 11;
+  uint32 restart_count = 12;        // 0xFF = unknown
+  uint32 broadcast_direction = 13;  // 0xFF = unknown
+  uint32 route_hops_left = 14;      // 0xFF = unknown
+  uint32 business_id = 15;          // 0xFF = non-APP
+  uint32 app_packet_type = 16;      // 0xFF = non-APP
+  uint32 mme_type = 17;             // 0xFFFF = none
+  uint32 trans_direction_flag = 18;  // 0xFF = non-APP
+  sint32 total_len = 19;            // -1 = unknown
+  bool cascade = 20;
+  sint32 cascade_break_len = 21;    // -1 = none
+  string summary = 22;
+  reserved 23;  // tree (MsduFieldNode): excluded from the feed by user decision
+  repeated TeiMacPair tei_mac_pairs = 24;
+  repeated TeiMacPair orig_srcs = 25;
+  repeated TeiMacPair orig_dsts = 26;
+  TopoEvent topo_event = 27;
+  repeated TopoEvent topo_extra_events = 28;
+  reserved 29;  // msdu_body (bytes): excluded from the feed by user decision
+}
+
+message FrameMeta {  // correlation / context for the feed item
+  int64 epoch_ms = 1;
+  uint32 ntb_timestamp = 2;  // PhysicalMeta::timestamp, 25 MHz tick
+  int64 arrival_us = 3;      // BplcFrame::arrival_us (monotonic us)
+  uint32 net_id = 4;         // MpduInfo::net_id
+  uint32 channel = 5;        // PhysicalMeta::channel
+  bool is_rf = 6;
+  uint32 protocol = 7;  // entry_protocol_id() value (kProtocol* + plugin bit)
+  bool accepted = 8;    // always true for the feed (only accepted frames feed)
+}
+
+message MsduInfoFeed {
+  FrameMeta meta = 1;
+  MsduInfo msdu = 2;
+}

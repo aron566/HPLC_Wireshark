@@ -24,6 +24,7 @@
 #include <memory>
 
 #include "plugin_ipc.h"
+#include "plugin_feed.h"
 #include "plugin_serialization.h"
 #include "plugin_parser_proxy.h"
 #include "protocolfactory.h"
@@ -32,6 +33,9 @@
 namespace {
 constexpr int kHandshakeTimeoutMs = 10000;
 constexpr int kParseTimeoutMs = 5000;
+/// @brief A-1 feed 背压上限:某订阅者 socket 待写字节超过此值时丢弃该帧
+///        (best-effort 语义允许丢帧;不断开、不禁用,下帧照常发)
+constexpr qint64 kFeedMaxBytesToWrite = 256 * 1024;
 constexpr int kGraphicsTimeoutMs = 5000;     ///< 异步图形请求超时
 constexpr int kDisableKillTimeoutMs = 2000;  ///< disable 后 host 未退出的兜底 kill 等待
 constexpr int kAsyncSweepIntervalMs = 50;    ///< 超时扫描粒度
@@ -589,6 +593,49 @@ void PluginManager::post_message(PluginRuntime* rt, quint8 type,
     QMetaObject::invokeMethod(m_ipc_ctx, [this, rt, type, payload]() {
         if (!rt->retired.load()) send_message(rt, type, payload);
     }, Qt::QueuedConnection);
+}
+
+void PluginManager::post_feed_message(PluginRuntime* rt, const QByteArray& payload) {
+    if (!m_ipc_ctx) return;
+    // 背压检查必须在 IPC 线程做(socket 归属);排队 lambda 内复查 retired/socket。
+    auto send_checked = [this, rt, payload]() {
+        if (rt->retired.load() || !rt->socket) return;
+        if (rt->socket->bytesToWrite() > kFeedMaxBytesToWrite) return;  // 慢订阅者:丢弃该帧
+        send_message(rt, static_cast<quint8>(plugin_ipc::MsgType::MsduInfoFeed), payload);
+    };
+    if (QThread::currentThread() == m_ipc_thread) {
+        send_checked();
+        return;
+    }
+    QMetaObject::invokeMethod(m_ipc_ctx, send_checked, Qt::QueuedConnection);
+}
+
+void PluginManager::broadcast_msdu_feed(const ParseResult& r, const BplcFrame& frame) {
+    QList<PluginRuntime*> runtimes;
+    {
+        QReadLocker rl(&m_plugins_lock);
+        if (m_plugins.isEmpty()) return;
+        runtimes = m_plugins.values();
+    }
+    // 先看有没有订阅者:无订阅者时不编码,避免每帧白白序列化。
+    // capabilities 只在握手时写一次、写后才置 ready;ready(原子)为真时读它是安全的。
+    auto subscribed = [](const PluginRuntime* rt) {
+        return rt->ready.load() && !rt->disabled.load() && !rt->retired.load() &&
+               rt->connected.load() &&
+               (rt->capabilities & plugin_ipc::kCapabilitySubscribeMsduInfo);
+    };
+    bool any = false;
+    for (const PluginRuntime* rt : runtimes) {
+        if (subscribed(rt)) { any = true; break; }
+    }
+    if (!any) return;
+    const QByteArray payload = plugin_feed::encode_msdu_feed(r, frame);
+    if (payload.isEmpty()) return;  // 编码失败(不应发生):丢弃该帧
+    for (PluginRuntime* rt : runtimes) {
+        if (!subscribed(rt)) continue;
+        // feed 不算活动:不调 touch_activity(见头文件注释)
+        post_feed_message(rt, payload);
+    }
 }
 
 quint64 PluginManager::begin_request(PluginRuntime* rt) {

@@ -30,10 +30,12 @@ HEADERS += \
     script_painter.h \
     ../plugin_api/iplugin.h \
     ../plugin_api/iprotocolparserplugin.h \
+    ../plugin_api/imsdufeedplugin.h \
     ../plugin_api/igraphicsplugin.h \
     ../plugin_api/plugin_manifest.h \
     ../ipc/plugin_ipc.h \
     ../ipc/plugin_wire.pb.h \
+    ../ipc/plugin_feed.h \
     ../ipc/plugin_serialization.h
 
 # 节点图标(与主程序 TopoWindow 同源),供 ScriptPainter::draw_icon
@@ -48,4 +50,5 @@ SOURCES += \
     lua_backend.cpp \
     script_painter.cpp \
     ../ipc/plugin_wire.pb.cc \
+    ../ipc/plugin_feed.cpp \
     ../ipc/plugin_serialization.cpp

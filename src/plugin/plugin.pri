@@ -11,11 +11,13 @@ DEPENDPATH  += $$PWD/plugin_api $$PWD/ipc $$PWD/manager
 HEADERS += \
     $$PWD/plugin_api/iplugin.h \
     $$PWD/plugin_api/iprotocolparserplugin.h \
+    $$PWD/plugin_api/imsdufeedplugin.h \
     $$PWD/plugin_api/igraphicsplugin.h \
     $$PWD/plugin_api/plugin_manifest.h \
     $$PWD/ipc/plugin_ipc.h \
     $$PWD/ipc/plugin_wire.pb.h \
     $$PWD/ipc/plugin_serialization.h \
+    $$PWD/ipc/plugin_feed.h \
     $$PWD/manager/plugin_manager.h \
     $$PWD/manager/plugin_parser_proxy.h \
     $$PWD/manager/plugin_graphics_view.h
@@ -23,6 +25,7 @@ HEADERS += \
 SOURCES += \
     $$PWD/ipc/plugin_wire.pb.cc \
     $$PWD/ipc/plugin_serialization.cpp \
+    $$PWD/ipc/plugin_feed.cpp \
     $$PWD/manager/plugin_manager.cpp \
     $$PWD/manager/plugin_parser_proxy.cpp \
     $$PWD/manager/plugin_graphics_view.cpp

@@ -39,6 +39,18 @@
 ///   on_frame_selected(frameIndex, forceHistory)  // 主帧列表选中变化;
 ///     forceHistory=true 时强制历史冻结(双击),否则插件按是否为最新帧
 ///     自行决定 live/历史;未定义时静默忽略
+///   on_msdu_info(msdu)  // A-1 feed:内置解析出完整 MSDU 时通知(仅订阅者,
+///     清单 subscribe_msdu_info=true);未定义时静默忽略;须快速返回(通知,无回复)
+///     msdu = { present, simpleHead, msduSeq, srcTei, dstTei, sendType,
+///       srcMac/dstMac/staMac: "aa:bb:cc:dd:ee:ff"|null, vlanTag, msduType,
+///       restartCount, broadcastDirection, routeHopsLeft, businessId,
+///       appPacketType, mmeType, transDirectionFlag, totalLen, cascade,
+///       cascadeBreakLen, summary, teiMacPairs: [{tei, mac}], origSrcs,
+///       origDsts, topoEvent: evt|null, topoExtraEvents: [evt],
+///       meta: { epochMs, ntbTimestamp, arrivalUs, netId, channel, isRf,
+///         protocol, accepted } };evt 为完整拓扑事件(见 build_feed_topo_
+///       event_object),rssi/neighborRates/neighborSnrs/nodeLinkTypes 为
+///       [{tei, value}](值分别为 dBm/接收率%/SNR dB/0=载波1=无线)
 /// 图形 API(Phase3, manifest graphics=true 时):
 ///   function render(p, w, h)  // p: ScriptPainter
 ///   function on_event(type, x, y, button, modifiers, delta) -> bool(needs_redraw)
@@ -161,6 +173,13 @@ public:
     /// @brief 调用脚本全局函数 on_frame_selected(frameIndex, forceHistory)
     /// @details 函数未定义时静默忽略;脚本异常记入调试输出,不中断喂帧
     void notify_frame_selected(qint64 frameIndex, bool force_history) override;
+    /// @brief A-1 feed:调用脚本全局函数 on_msdu_info(msdu)
+    /// @details 只发给声明了 subscribe_msdu_info 的插件;函数未定义时静默
+    ///          忽略;脚本异常记入调试输出,不中断喂帧。msdu 形状见文件头注释
+    ///          (标量+摘要+学习对+拓扑事件+meta;无字段树、无原始 MSDU 体)。
+    ///          须快速返回(通知,无回复)。
+    void on_msdu_info(const MsduInfo& msdu,
+                      const plugin_ipc::MsduFeedMeta& meta) override;
 
 private:
     bool convert_fields(const QJSValue& js_fields, QVector<MsduFieldNode>* out,

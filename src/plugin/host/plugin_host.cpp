@@ -7,6 +7,7 @@
 #include <QTimer>
 
 #include "plugin_backend.h"
+#include "plugin_feed.h"
 #include "plugin_serialization.h"
 
 PluginHost::PluginHost(const QString& socket_name, const QString& plugin_dir,
@@ -116,7 +117,7 @@ void PluginHost::on_ready_read() {
         }
         QDataStream ds(payload);
         ds.setVersion(plugin_ipc::kStreamVersion);
-        handle_message(static_cast<plugin_ipc::MsgType>(t), ds);
+        handle_message(static_cast<plugin_ipc::MsgType>(t), ds, payload);
     }
 }
 
@@ -140,8 +141,12 @@ void PluginHost::send_message(plugin_ipc::MsgType t, const QByteArray& payload) 
     m_socket.flush();
 }
 
-void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds) {
+void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds,
+                                const QByteArray& payload) {
     switch (t) {
+    case plugin_ipc::MsgType::MsduInfoFeed:
+        handle_msdu_feed(payload);
+        break;
     case plugin_ipc::MsgType::HelloAck: {
         bool ok = false; QString reason;
         ds >> ok >> reason;
@@ -174,6 +179,22 @@ void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds) {
     default:
         break;
     }
+}
+
+void PluginHost::handle_msdu_feed(const QByteArray& payload) {
+    // feed 只发给已完成握手的插件;HelloAck 与 feed 走同一 socket、按序
+    // 到达,正常情况下 m_hello_done 恒真。万一竞态先到(worker 线程的 feed
+    // 排队抢在 HelloAck 之前),丢弃该帧即可(best-effort,不补发)。
+    if (!m_hello_done || !m_backend) return;
+    MsduInfo msdu;
+    plugin_ipc::MsduFeedMeta meta;
+    if (!plugin_feed::decode_msdu_feed(payload, &msdu, &meta)) {
+        // 解码失败:丢弃 + 告警,不回复、不停用插件(feed 由 manager 生成,
+        // 损坏是 manager 侧 bug,不是插件 bug)。
+        qWarning() << "PluginHost: dropping malformed MsduInfoFeed";
+        return;
+    }
+    m_backend->on_msdu_info(msdu, meta);
 }
 
 void PluginHost::handle_parse_request(QDataStream& ds) {

@@ -76,6 +76,12 @@ public:
     // ---- 主界面 → 插件通知 ----
     /// @brief 调用脚本全局函数 on_frame_selected(frameIndex, forceHistory)
     void notify_frame_selected(qint64 frameIndex, bool force_history) override;
+    /// @brief A-1 feed:调用脚本全局函数 on_msdu_info(msdu)
+    /// @details 只发给声明了 subscribe_msdu_info 的插件;函数未定义时静默
+    ///          忽略。msdu 形状与 JS 的 on_msdu_info 对齐(标量+摘要+学习对
+    ///          +拓扑事件+meta;无字段树、无原始 MSDU 体)。须快速返回。
+    void on_msdu_info(const MsduInfo& msdu,
+                      const plugin_ipc::MsduFeedMeta& meta) override;
 
 private:
     /// @brief 在 lua_pcall 内执行 body(经 C 函数 protected_entry);body 中未被内层
@@ -89,6 +95,8 @@ private:
     bool handle_graphics_event_impl(const GraphicsEvent& e, QString* err);
     QString call_text_function_impl(const char* name, QString* err);
     void notify_frame_selected_impl(qint64 frameIndex, bool force_history);
+    void on_msdu_info_impl(const MsduInfo& msdu,
+                           const plugin_ipc::MsduFeedMeta& meta);
 
     /// @brief Lua fields 表(数组) → MsduFieldNode 树(递归)。表在栈顶
     bool convert_fields(QVector<MsduFieldNode>* out, QString* err, int depth = 0);

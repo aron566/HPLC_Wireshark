@@ -42,7 +42,7 @@ constexpr int kStreamVersion = QDataStream::Qt_6_5;
 ///          二次分析),但不注册外置解析器。位含义:
 ///          bit0 has_parser:提供外置解析器,进协议下拉框(Ext);
 ///          bit1 subscribe_msdu_info:订阅 A-1 MsduInfo feed(Subscribe
-///          MsduInfo;feed 尚未实现,先占位);
+///          MsduInfo;见 MsgType::MsduInfoFeed);
 ///          bit2 provides_windows:外置解析器自带窗口(供 A-2 隐藏宿主视图时判断)。
 ///          能力位由清单声明(host 按 plugin.json 生成),manager 只信线上的值。
 constexpr quint32 kCapabilityHasParser = 1u << 0;
@@ -58,6 +58,13 @@ enum class MsgType : quint8 {
     HelloAck = 2,       ///< app→host: {ok:bool, reason:QString, registration_id:QString}
     ParseRequest = 10,  ///< app→host: {seq:quint64, frame:BplcFrame, msdu:MsduState, filter:ParseFilter}
     ParseResponse = 11, ///< host→app: {seq:quint64, result:ParseResult, msdu:MsduState}
+    /// @brief A-1 MsduInfo feed:app→host,protobuf MsduInfoFeed 载荷(见
+    ///        plugin_wire.proto)。best-effort:无 seq、无 ack、无回复;
+    ///        只发给声明了 subscribe_msdu_info 能力位的插件;只发
+    ///        present==true 的完整 MSDU 帧;不含字段树与原始 MSDU 体。
+    ///        行号不进 feed(解析时尚未分配,见 a1-feed-design.md §1.4),
+    ///        关联键为 (epoch_ms, ntb_timestamp, arrival_us)。
+    MsduInfoFeed = 12,
     Ping = 20,          ///< app→host: {seq:quint64} 心跳
     Pong = 21,          ///< host→app: {seq:quint64}
     Shutdown = 30,      ///< app→host: 优雅退出
@@ -68,6 +75,22 @@ enum class MsgType : quint8 {
     GraphicsEventMsg = 52, ///< app→host: {seq:quint64, event:GraphicsEvent} 鼠标/滚轮/缩放
     EventAck = 53,       ///< host→app: {seq:quint64, needs_redraw:bool}
     RequestRedraw = 54,  ///< host→app: {} 插件主动请求重绘(如动画/数据更新)
+};
+
+/// @brief A-1 feed 条目的元信息(proto FrameMeta 的域内镜像)
+/// @details 供插件后端接口(IPluginBackend::on_msdu_info)使用,使后端
+///          不必依赖 protobuf 生成类型。字段含义同 plugin_wire.proto
+///          的 FrameMeta;protocol 取 entry_protocol_id() 值(kProtocol*
+///          + 插件位);accepted 恒为 true(只发接受帧)。
+struct MsduFeedMeta {
+    qint64  epoch_ms = 0;
+    quint32 ntb_timestamp = 0;  ///< PhysicalMeta::timestamp,25 MHz tick
+    qint64  arrival_us = 0;     ///< BplcFrame::arrival_us(单调 µs)
+    quint32 net_id = 0;         ///< MpduInfo::net_id
+    quint32 channel = 0;        ///< PhysicalMeta::channel
+    bool    is_rf = false;
+    quint32 protocol = 0;
+    bool    accepted = false;
 };
 
 /// @brief 单个长度前缀帧的 Protobuf Envelope 上限,超过视为协议错误

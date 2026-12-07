@@ -16,6 +16,10 @@
 #include "iprotocolparser.h"
 #include "plugin_manifest.h"
 
+namespace plugin_ipc {
+struct MsduFeedMeta;  // 定义见 plugin_ipc.h(A-1 feed 条目元信息)
+} // namespace plugin_ipc
+
 /// @brief 插件后端接口
 class IPluginBackend {
 public:
@@ -71,6 +75,16 @@ public:
     ///          缺省无操作,脚本未定义 on_frame_selected 时静默忽略。
     virtual void notify_frame_selected(qint64 /*frameIndex*/,
                                        bool /*force_history*/) {}
+
+    // ---- A-1 MsduInfo feed ----
+    /// @brief 内置解析结果 feed 通知(订阅者插件)
+    /// @details manager 在内置解析出完整 MSDU 后发来;缺省无操作,脚本未
+    ///          定义 on_msdu_info 时静默忽略。meta 为帧关联信息(见
+    ///          plugin_ipc::MsduFeedMeta,关联键为 epoch_ms/ntb/arrival_us)。
+    ///          通知,无回复:实现须快速返回,慢处理会拖慢同进程的解析响应
+    ///          (见 a1-feed-design.md §3.3)。
+    virtual void on_msdu_info(const MsduInfo& /*msdu*/,
+                              const plugin_ipc::MsduFeedMeta& /*meta*/) {}
 
     // ---- 图形能力(Phase3,缺省无) ----
     /// @brief 是否提供图形能力

@@ -8,6 +8,7 @@
 #include "plugin_backend.h"
 #include "igraphicsplugin.h"
 #include "iprotocolparserplugin.h"
+#include "imsdufeedplugin.h"
 
 /// @brief native (C++) 插件后端
 class NativeBackend : public IPluginBackend {
@@ -20,6 +21,10 @@ public:
     QString protocol_id() const override;
     ParseResult parse(const BplcFrame& frame, MsduState& msdu,
                       const ParseFilter& filter, QString* err) override;
+
+    /// @brief A-1 feed:转发给实现 IMsduFeedPlugin 的插件实例;未实现则忽略
+    void on_msdu_info(const MsduInfo& msdu,
+                      const plugin_ipc::MsduFeedMeta& meta) override;
 
     // ---- 图形(Phase3) ----
     bool has_graphics() const override;
@@ -34,6 +39,7 @@ private:
                                                 ///< shutdown 先于 unload 删除)
     IProtocolParserPlugin* m_plugin = nullptr;  ///< 不拥有(可空,纯图形插件)
     IGraphicsPlugin* m_graphics = nullptr;      ///< 不拥有(可空)
+    IMsduFeedPlugin* m_feed = nullptr;          ///< 不拥有(可空,未实现 feed 接口)
     IProtocolParser* m_parser = nullptr;        ///< 拥有(可空)
     QString m_protocol_id;
 };

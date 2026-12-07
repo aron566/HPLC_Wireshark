@@ -352,6 +352,16 @@ p_plugin_hello_capabilities_probe() {   # A-5: Hello 能力位 + 注册唯一 id
     (cd "$d" && run hello-capabilities 120 ./hello_capabilities_probe) && OUT="$LOGD/hello-capabilities.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_msdu_feed_probe() {   # A-1: MsduInfo feed(manager → 订阅插件,protobuf),逐字段等于直接内置解析(重定向 A-11)
+    build plugin/msdu-feed-probe || return 1
+    local d; d=$(rundir msdu-feed)
+    cp "$UT/plugin/msdu-feed-probe/build/msdu_feed_probe/msdu_feed_probe" "$d/" || return 1
+    (cd "$d" && run msdu-feed 120 ./msdu_feed_probe \
+        "$FP/nw_frame_20261022_full.bin" "$FP/nw_frame_20261022.bin" \
+        "$UT/protocol-nw/learn-probe/crafted/craft_gather.bin" \
+        "$UT/protocol-nw/learn-probe/crafted/craft_cascade.bin") && OUT="$LOGD/msdu-feed.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_host_exit_uaf_probe() {   # 宿主退出/崩溃时 QProcess 在自身信号里被 delete(UAF),ASan+UBSan + 释放填充
     build plugin/host-exit-uaf-probe || return 1
     local d; d=$(rundir host-exit-uaf)

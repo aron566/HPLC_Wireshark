@@ -903,6 +903,7 @@ jobs:
           plugin/plugin-parse-timeout-unregister-probe
           plugin/plugin-proxy-fallback-probe
           plugin/hello-capabilities-probe
+          plugin/msdu-feed-probe
           common/i18n-concurrency-probe
           app/updater-filename-probe
           app/frame-dispatcher-lifetime-probe

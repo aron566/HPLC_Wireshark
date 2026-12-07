@@ -181,6 +181,17 @@ public:
                         const BplcFrame& frame, MsduState& msdu,
                         const ParseFilter& filter, ParseResult* result);
 
+    /// @brief A-1 MsduInfo feed:把一次内置解析结果广播给订阅者(任意线程
+    ///        调用,典型是解析 worker 线程;best-effort,永不阻塞)
+    /// @details 只发给 ready && !disabled && !retired && connected 且
+    ///          声明了 subscribe_msdu_info 能力位的插件;调用方保证只在
+    ///          内置解析结果上调用(r.accept 且 r.msdu.present,粒度门在
+    ///          调用点)。无订阅者时不编码。feed 不算活动,不调
+    ///          touch_activity(否则高频 feed 会把订阅者永远钉在"活动"
+    ///          状态,心跳空闲退避失效)。慢订阅者由 post_feed_message
+    ///          在 IPC 线程上按待写字节丢帧(背压,见实现)。
+    void broadcast_msdu_feed(const ParseResult& r, const BplcFrame& frame);
+
     // ---- 图形(Phase3) ----
     /// @brief 插件是否有图形能力
     bool has_graphics(const QString& protocol_id) const;
@@ -249,6 +260,10 @@ private:
     void send_message(PluginRuntime* rt, quint8 type, const QByteArray& payload);
     /// @brief 任意线程发消息:排队到 IPC 线程写 socket(已在 IPC 线程则直接写)
     void post_message(PluginRuntime* rt, quint8 type, const QByteArray& payload);
+    /// @brief A-1 feed 专用发送:与 post_message 相同,但在 IPC 线程上多一
+    ///        道背压检查(socket 待写字节超 kFeedMaxBytesToWrite 时丢弃该
+    ///        帧,不断开、不禁用)。检查必须在 IPC 线程做(socket 归属)。
+    void post_feed_message(PluginRuntime* rt, const QByteArray& payload);
     /// @brief 分配 seq 并登记为等待响应(须在发请求前调用,防响应先到被丢)
     quint64 begin_request(PluginRuntime* rt);
     /// @brief 等 seq 的响应帧(任意非 IPC 线程:条件变量;停用/退役/断线即返回)

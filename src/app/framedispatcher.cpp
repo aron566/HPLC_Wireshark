@@ -4,6 +4,8 @@
 #include "protocolfactory.h"
 #include "appconfig.h"
 #include "parse_anomaly.h"
+#include "plugin_manager.h"
+#include "plugin_parser_proxy.h"
 #include "QsLog.h"
 
 #include <QElapsedTimer>
@@ -71,6 +73,14 @@ void DispatcherWorker::on_frame(const BplcFrame& frame, quint64 credit_gen) {
                      .arg(m_frame_count.load() + 1).arg(r.reject_reason));
     r.meta.seg_start = frame.meta.seg_start;
     r.meta.replay_time_tag = frame.meta.replay_time_tag;
+    // A-1 MsduInfo feed:内置解析结果广播给订阅的二次分析插件。挂点须在
+    // prepare_entry 之前(prepare_entry 会移走 r.msdu);只发接受帧的完整
+    // MSDU(r.accept && r.msdu.present);外置解析器选中时 m_parser 是
+    // PluginParserProxy,结果不是内置解析,不发(插件自己已有该帧)。
+    // broadcast 本身是 best-effort、排队到 IPC 线程写出,不阻塞解析线程。
+    if (r.accept && r.msdu.present &&
+        dynamic_cast<const PluginParserProxy*>(m_parser.get()) == nullptr)
+        PluginManager::instance().broadcast_msdu_feed(r, frame);
     // 条目在解析线程预构建(字段移动 + 搜索文本 + 插件模板),GUI 线程只补序号/时间
     PreparedEntryPtr prepared = prepare_entry(std::move(r));
     prepared->credit_gen = credit_gen;   // 额度代号透传到 GUI 归还处
