@@ -14,6 +14,10 @@ REPO = $$PWD/../../..
 INCLUDEPATH += $$REPO/src $$REPO/src/app $$REPO/src/common $$REPO/src/io $$REPO/src/protocol $$REPO/src/protocol/common $$REPO/3rdparty/qslog
 include($$REPO/3rdparty/qslog/QsLog.pri)
 include($$REPO/src/protocol/protocol.pri)
+# A-1: framedispatcher.cpp 现调 PluginManager(须编 plugin_manager.cpp 及
+# 其依赖,并找 plugin_manager.h/plugin_ipc.h):复用 plugin.pri(与
+# frame-dispatcher-lifetime-probe 同做法,编同一 framedispatcher.cpp)。
+include($$REPO/src/plugin/plugin.pri)
 
 SOURCES += plugin_unregister_fallback_probe.cpp \
            $$REPO/src/app/framedispatcher.cpp \

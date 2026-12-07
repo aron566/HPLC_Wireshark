@@ -9,7 +9,9 @@ TEMPLATE = app
 REPO = $$PWD/../../..
 DEFINES += BPLC_REPO_DIR=\\\"$$REPO\\\"
 INCLUDEPATH += $$REPO/src/plugin $$REPO/src/common $$REPO/src/protocol \
-               $$REPO/src/plugin/plugin_api $$REPO/src/plugin/host
+               $$REPO/src/plugin/plugin_api $$REPO/src/plugin/host $$REPO/src/plugin/ipc
+# A-1: js/lua_backend.cpp 现含 plugin_ipc.h(须找 plugin_wire.pb.h 与 protobuf 头)。
+include($$REPO/3rdparty/protobuf/protobuf.pri)
 
 SOURCES += lua_sandbox_probe.cpp \
     $$REPO/src/plugin/host/lua_backend.cpp \

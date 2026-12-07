@@ -4,7 +4,10 @@ CONFIG -= app_bundle
 TARGET = replay_gui
 TEMPLATE = app
 
-INCLUDEPATH += $$PWD/.. $$PWD/../../common $$PWD/../../protocol $$PWD/../plugin_api $$PWD/../host
+INCLUDEPATH += $$PWD/.. $$PWD/../../common $$PWD/../../protocol $$PWD/../plugin_api $$PWD/../host $$PWD/../ipc
+# A-1: js/lua_backend.cpp 现含 plugin_ipc.h(须找 plugin_wire.pb.h 与
+# protobuf 头):与同目录 backend_direct_test.pro 同做法。
+include(../../../3rdparty/protobuf/protobuf.pri)
 
 SOURCES += replay_gui_main.cpp \
     replay_gui.cpp \
