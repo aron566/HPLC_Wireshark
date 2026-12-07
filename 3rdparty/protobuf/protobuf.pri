@@ -129,8 +129,12 @@ isEmpty(PROTOBUF_ROOT) {
     #   （protobuf-targets.cmake 的 INTERFACE_LINK_LIBRARIES；libupb 只被 libprotoc
     #   需要，我们不链它）。静态库单遍链接有顺序要求：absl glob 必须包在
     #   --start-group/--end-group 里，否则报大量 undefined reference。
-    #   Windows 分支（--start-group 在 MinGW ld 下是否同样有效、系统库是否只需
-    #   -ladvapi32）未经实测，待 U2/U3 补验。
+    #   Windows 分支：--start-group 在 MinGW ld 下同样有效；系统库除 -ladvapi32
+    #   外还需 -ldbghelp（libabsl_symbolize.a 用 DbgHelp 的 SymSetOptions/
+    #   SymInitialize/SymFromAddr）。顺序关键：-ldbghelp 必须放在 --end-group
+    #   之后——ld 单遍解析，crashpad 那边先带的 -ldbghelp 在 group 之前，
+    #   轮到它时 symbolize 的引用还没出现，补不上（实测：build-windows
+    #   run 47673705735 只报这 3 个未定义引用）。
     LIBS += -Wl,--start-group
     LIBS += -L$$PB_ROOT/lib -lprotobuf
     LIBS += $$files($$ABSL_ROOT/lib/libabsl_*.a)
@@ -138,6 +142,7 @@ isEmpty(PROTOBUF_ROOT) {
     LIBS += -Wl,--end-group
     unix: LIBS += -lpthread
     win32: LIBS += -ladvapi32
+    win32: LIBS += -ldbghelp
 
     # protoc 优先用子库编出的；普通构建不需要 protoc（生成代码已签入）。
     PROTOC = $$PB_ROOT/bin/protoc
