@@ -62,6 +62,36 @@ BPLC_STA_Monitor.exe
 
 程序配置文件和导出文件默认位于程序目录或用户选择的位置。
 
+### 2.3 Linux（压缩包 / AppImage）
+
+发布页提供两种 x86_64 Linux 包，任选其一：
+
+- 压缩包 `BPLC_STA_Monitor_v<版本>_linux_x86_64.tar.gz`，解压即用：
+
+```bash
+tar -xzf BPLC_STA_Monitor_v<版本>_linux_x86_64.tar.gz
+cd usr/bin
+./run.sh
+```
+
+  请经 `run.sh` 启动（它设置库路径与 Qt 插件路径），不要直接运行 `BPLC_STA_Monitor`。配置文件、日志（`logs/`）、崩溃库（`crashpad_db/`）和市场安装的插件（`plugins/`）都在 `usr/bin/` 下。
+
+- AppImage `BPLC_STA_Monitor_v<版本>_linux_x86_64.AppImage`，单文件：
+
+```bash
+chmod +x BPLC_STA_Monitor_v<版本>_linux_x86_64.AppImage
+./BPLC_STA_Monitor_v<版本>_linux_x86_64.AppImage
+```
+
+  没有 FUSE 的环境（容器、部分精简系统）加 `--appimage-extract-and-run` 参数运行。镜像挂载点只读，配置文件改放用户配置目录 `~/.config/ZbMonitor/BPLC_STA_Monitor/config.ini`；日志（`logs/`）、崩溃库（`crashpad_db/`）和市场安装的插件（`plugins/`）改放用户数据目录 `~/.local/share/ZbMonitor/BPLC_STA_Monitor/`。两处分别遵循 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`。
+
+系统要求与注意事项：
+
+- 在 Ubuntu 24.04（glibc 2.39）上构建，需要 glibc 2.39 或更新的发行版；更老的系统启动时会报 `GLIBC_2.xx not found`。
+- glibc、OpenGL、X11/xcb 核心库、fontconfig/freetype、dbus/glib 等系统库不随包，由系统提供，常见桌面发行版均已自带。
+- 例外：`libgpg-error.so.0` 留在包内，精简系统也能直接启动。
+- 程序内置更新下载的是压缩包；使用 AppImage 的，请到发布页手动下载新版 AppImage 替换。
+
 ## 3. 快速开始
 
 ### 3.1 实时串口采集
@@ -343,7 +373,7 @@ TIME: 2026-09-07 18:43:00.123
 <程序目录>\config.ini
 ```
 
-首次启动时自动创建。删除后下次启动会重新生成默认配置。
+首次启动时自动创建。删除后下次启动会重新生成默认配置。AppImage 方式运行时为 `~/.config/ZbMonitor/BPLC_STA_Monitor/config.ini`（遵循 `XDG_CONFIG_HOME`）。
 
 主要配置项：
 
@@ -394,7 +424,7 @@ db_path=
 
 程序崩溃时自动生成 minidump 转储文件（`*.dmp`），便于定位问题：
 
-- 默认使用 crashpad 后端，崩溃后 dump 落在 exe 同目录 `crashpad_db\pending\` 下（可用 `[crash] db_path` 改路径）。
+- 默认使用 crashpad 后端，崩溃后 dump 落在 exe 同目录 `crashpad_db\pending\` 下（可用 `[crash] db_path` 改路径）；AppImage 方式运行时落在用户数据目录 `~/.local/share/ZbMonitor/BPLC_STA_Monitor/crashpad_db/pending/` 下（遵循 `XDG_DATA_HOME`）。
 - 在 `[crash] dsn` 填入 Sentry DSN（或设环境变量 `SENTRY_DSN`）后，崩溃会自动上报到 Sentry 服务端；不填则只本地落盘，不产生网络流量。
 - `backend` 可选 `auto`（默认，优先 sentry）、`sentry`、`crashpad`；所选后端安装失败时会自动回退，程序照常启动，只是无崩溃捕获。
 - 命令行加 `--self-crash-test` 可触发一次确定性崩溃，用于验证转储功能是否正常（会生成一份 dump）。
@@ -518,11 +548,12 @@ db_path=
 
 - FCH CRC24 错误
 - PB 配置非法
-- PB 块超出帧长
 - 帧长过短
 - 链路、NetID、TEI 或帧类型被解析过滤器拒绝
 
 查看 `Destination` 或 `Info` 列中的拒绝原因。
+
+PB 块未收全（帧长不足以容纳声明的 PB）不会 DROP：帧照常显示 FCH/SOF 字段，已收到的 MAC 字段尽量解析，`Info` 标注「截断」，行标红；截断帧不参与拓扑学习。
 
 ### 11.4 Delta 异常
 

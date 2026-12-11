@@ -10,6 +10,7 @@
 ///   P  只翻 PB 块尾 CRC24 的 3 个字节之一(MSDU 字节含 CRC32 完好)
 ///   M  翻 PB 块尾 CRC24 一字节 + 翻 MSDU 帧尾 CRC32 一字节(PB 坏且 MSDU 坏)
 ///   F  翻 FCH 一字节
+///   T  截到 FCH + 半个 PB(PB 截断):照收、FC 字段不变、不学习、行红;国网摘要标「截断」
 /// 行色经真实 PacketListModel 的 ForegroundRole 读回。
 /// 用法:./pb_crc_red_probe <repo-root>   exit 0 = 全部断言通过
 #include <QCoreApplication>
@@ -135,7 +136,7 @@ int main(int argc, char** argv) {
     }
 
     for (int k = 0; k < 4; ++k) {
-        int cands = 0, nP = 0, nP_ok = 0, nM = 0, nM_ok = 0, nF = 0;
+        int cands = 0, nP = 0, nP_ok = 0, nM = 0, nM_ok = 0, nF = 0, nT = 0, nT_ok = 0;
         QVector<PacketEntry> rows;
         QVector<QString> tags;
         for (const Input& in : inputs) {
@@ -211,6 +212,32 @@ int main(int argc, char** argv) {
                     rows.append(e); tags.append(QStringLiteral("%1 M%2").arg(in.src).arg(i));
                 }
             }
+            // T:PB 截断(只留 FCH + 半个 PB)⇒ 照收、FC 字段不变、已收块为 0、摘要标「截断」、
+            //   无学习、红(四个解析器同口径;国网此前整帧拒收)
+            {
+                const QByteArray m = in.data.left(moff + 16 + L / 2);
+                const ParseResult r = run(k, m, in.from_raw);
+                ++nT;
+                const PacketEntry e = entry_of(r);
+                const bool kept = r.accept && r.mpdu.fch_crc_ok && same_fc(r, g)
+                    && !r.mpdu.pb_crc_ok && r.mpdu.pb_crc_oks.isEmpty() && r.mpdu.pb_num == 1;
+                CHECK(kept, "%s %s T: PB truncated => accepted, FC fields unchanged (accept=%d reason='%s')",
+                      kName[k], src, int(r.accept), qPrintable(r.reject_reason));
+                // 摘要「截断」后缀:国网两解析器断言;南网 2021 无此后缀(南网 2026 仅部分路径带),不断言
+                const bool marked = k < 2
+                    || r.msdu.summary.contains(QStringLiteral("截断"))
+                    || r.msdu.summary.contains(QStringLiteral("truncated"));
+                CHECK(marked, "%s %s T: summary marks truncation (summary='%s')", kName[k], src,
+                      qPrintable(r.msdu.summary));
+                const bool no_learn = r.msdu.tei_mac_pairs.isEmpty() && r.msdu.orig_srcs.isEmpty()
+                    && r.msdu.topo_event.kind == TopoEventKind::Other
+                    && r.msdu.topo_extra_events.isEmpty();
+                CHECK(no_learn, "%s %s T: truncated frame does not learn (pairs=%d)", kName[k], src,
+                      int(r.msdu.tei_mac_pairs.size()));
+                CHECK(frame_crc_red(e), "%s %s T: row red", kName[k], src);
+                if (kept && marked && no_learn && frame_crc_red(e)) ++nT_ok;
+                rows.append(e); tags.append(QStringLiteral("%1 T").arg(in.src));
+            }
         }
         // UI:真实 PacketListModel 的 ForegroundRole
         int red_rows = 0;
@@ -225,9 +252,47 @@ int main(int argc, char** argv) {
                 else CHECK(false, "%s %s: model row not red", kName[k], qPrintable(tags.value(i)));
             }
         }
-        std::printf("PROTO %s candidates=%d fc_drop=%d pbbad_msduok=%d/%d pbbad_msdubad=%d/%d red_rows=%d/%d\n",
-                    kName[k], cands, nF, nP_ok, nP, nM_ok, nM, red_rows, int(rows.size()));
+        std::printf("PROTO %s candidates=%d fc_drop=%d pbbad_msduok=%d/%d pbbad_msdubad=%d/%d pbtrunc=%d/%d red_rows=%d/%d\n",
+                    kName[k], cands, nF, nP_ok, nP, nM_ok, nM, nT_ok, nT, red_rows, int(rows.size()));
         CHECK(cands >= 2, "%s: at least 2 usable fixture frames (got %d)", kName[k], cands);
+    }
+    // ACK 选择确认帧行色(接收状态异常即标红):
+    //   GW_2026:RxPBNum(0-3=1-4 块) 覆盖的低位中任一 RxStatus 位为 0 ⇒ 红;全过 ⇒ 黄
+    //   GW_2022:RxRes=1 ⇒ 红,0 ⇒ 黄
+    {
+        struct AckCase { quint8 proto, pbnum, status, rxres; bool red; const char* name; };
+        const AckCase cs[] = {
+            {kProtocolGw2026, 0, 0x0, 0, true,  "2026 1PB fail"},
+            {kProtocolGw2026, 0, 0x1, 0, false, "2026 1PB ok"},
+            {kProtocolGw2026, 0, 0xE, 0, true,  "2026 1PB fail, high bits set"},
+            {kProtocolGw2026, 1, 0x1, 0, true,  "2026 2PB partial (PB2 fail)"},
+            {kProtocolGw2026, 1, 0x3, 0, false, "2026 2PB ok"},
+            {kProtocolGw2026, 3, 0x0, 0, true,  "2026 4PB all fail"},
+            {kProtocolGw2026, 3, 0x7, 0, true,  "2026 4PB partial (PB4 fail)"},
+            {kProtocolGw2026, 3, 0xF, 0, false, "2026 4PB ok"},
+            {kProtocolGw2022, 0, 0x0, 1, true,  "2022 RxRes=1"},
+            {kProtocolGw2022, 0, 0x1, 0, false, "2022 RxRes=0"},
+        };
+        const QColor kAckOk(196, 181, 79);
+        QVector<PacketEntry> rows;
+        for (const auto& c : cs) {
+            PacketEntry e;
+            e.accepted = true; e.protocol = c.proto;
+            e.mpdu.frame_type = 2;
+            e.mpdu.fch_crc_checked = true; e.mpdu.fch_crc_ok = true;
+            e.mpdu.ack_rx_pb_num = c.pbnum; e.mpdu.ack_rx_status = c.status; e.mpdu.ack_rx_res = c.rxres;
+            CHECK(!frame_crc_red(e), "ACK %s: not red via frame_crc_red (isolates ACK rule)", c.name);
+            rows.append(e);
+        }
+        PacketListModel model;
+        for (int i = 0; i < rows.size(); ++i) { rows[i].index = i + 1; rows[i].search_text = make_search_text(rows[i]); }
+        model.append_packets(rows);
+        int n = 0;
+        for (const auto& c : cs) {
+            const QColor fg = model.data(model.index(n++, PacketListModel::COL_INFO), Qt::ForegroundRole).value<QColor>();
+            CHECK(fg == (c.red ? kRed : kAckOk), "ACK %s: expected %s", c.name, c.red ? "red" : "ack-ok");
+        }
+        std::printf("ACK color cases=%d\n", n);
     }
     std::printf(g_fail ? "RESULT: FAIL (%d failed, %d ok)\n" : "RESULT: ALL PASS (%d failed, %d ok)\n", g_fail, g_ok);
     return g_fail ? 1 : 0;

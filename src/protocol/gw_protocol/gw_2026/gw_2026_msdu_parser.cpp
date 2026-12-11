@@ -920,6 +920,15 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
         seq.rel_start = rel_base + 6; seq.rel_len = 1;
         out.tree.append(seq);
     }
+    // 拓扑事件:无线/载波发现列表 → DiscoverList(发送节点快照)。头只带发送节点 MAC,
+    // 发送节点 TEI 在 MPDU 源 TEI:此处登记 {TEI=0, MAC} 占位,由协议解析器拿到
+    // mpdu.src_tei 后经 rfdl_bind_sender 回填并学习 TEI→MAC(见 rfdl_learn.h)。
+    // 载波版站点属性 IE 自带发送方 TEI 的学习对照旧保留(两者同值时回填去重)。
+    out.topo_event.kind = TopoEventKind::DiscoverList;
+    out.topo_event.sender_mac = sender_mac;
+    if (sender_mac) out.topo_event.nodes.append({0, sender_mac});
+    out.topo_event.desc = (carrier ? trl::L("载波发现列表: STA %1") : trl::L("无线发现列表: STA %1"))
+                              .arg(mac_str(sender_mac));
 
     // TLV 循环:信息单元类型(7b)+长度类型(1b)+长度(1/2B)+内容
     int pos = 7;
@@ -940,7 +949,9 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
         const int len_bytes = long_len ? 2 : 1;
         if (pos + len_bytes > d.size()) { pa::warn("gw_2026:ie_overflow", QStringLiteral("IE len hdr @%1 exceeds %2").arg(pos).arg(d.size())); break; }
         quint32 elen = (quint8)d[pos];
-        if (len_bytes == 2) elen = ((quint32)(quint8)d[pos] << 8) | (quint8)d[pos + 1];
+        // 2B 长度小端(低字节在前),与全规约多字节字段约定一致;实抓 0x82 04 00 → 4,
+        // 与 MSDULen 精确吻合(大端误读为 1024 会越界截断后续信息单元)
+        if (len_bytes == 2) elen = (quint32)(quint8)d[pos] | ((quint32)(quint8)d[pos + 1] << 8);
         {
             MsduFieldNode l;
             l.name = QStringLiteral("IE[%1] Len [%2b]").arg(ie_idx).arg(len_bytes * 8);
@@ -969,7 +980,8 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
                     append_summary(out, trl::L(" (站点属性截断)"));
                 } else {
                 // TEI→MAC 学习(HDC2.0 4-2 表57/表58:头 MAC@0-5 为发送节点 MAC,IE TEI@0 为发送节点 TEI):
-                // 单跳 MSDU 无 MSDU_BASE 头,头对覆盖不到;无线版 HDC2.0 4-2 表86 IE 无发送方 TEI,故仅载波分支学。
+                // 单跳 MSDU 无 MSDU_BASE 头,头对覆盖不到;无线版 HDC2.0 4-2 表86 IE 无发送方 TEI,
+                // 其 TEI 由 MPDU 源 TEI 回填(rfdl_bind_sender,见 parse_rfdl 头部)。
                 const quint16 sender_tei = (quint16)get_bits(content, 0, 0, 12);
                 if (sender_tei && sender_mac) out.tei_mac_pairs.append({sender_tei, sender_mac});
                 out.topo_event.proxy_tei = (quint16)get_bits(content, 1, 4, 12);
@@ -3646,6 +3658,8 @@ struct I18nReg {
         trl::register_en(" (关联汇总截断)", " (Assoc Gather truncated)");
         trl::register_en(" (信道冲突截断)", " (Channel Conflict truncated)");
         trl::register_en("发现列表消息", "Discovery List Message");
+        trl::register_en("无线发现列表: STA %1", "RF Discovery List: STA %1");
+        trl::register_en("载波发现列表: STA %1", "Carrier Discovery List: STA %1");
         trl::register_en("载波发现列表消息", "Carrier Discovery List Message");
         trl::register_en("信道评估参数更新", "Channel Evaluation Param Update");
         trl::register_en("单跳 MSDU 类型 %1", "Simple MSDU type %1");

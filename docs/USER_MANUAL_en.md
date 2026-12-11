@@ -60,6 +60,36 @@ If the `release/` or installation directory contains the required Qt runtime DLL
 BPLC_STA_Monitor.exe
 ```
 
+### 2.3 Linux (tar.gz / AppImage)
+
+Two x86_64 Linux packages are published; use either one:
+
+- Tarball `BPLC_STA_Monitor_v<version>_linux_x86_64.tar.gz`, run in place after extracting:
+
+```bash
+tar -xzf BPLC_STA_Monitor_v<version>_linux_x86_64.tar.gz
+cd usr/bin
+./run.sh
+```
+
+  Always start through `run.sh` (it sets the library path and the Qt plugin path); do not run `BPLC_STA_Monitor` directly. The configuration file, logs (`logs/`), crash database (`crashpad_db/`) and plugins installed from the market (`plugins/`) all live under `usr/bin/`.
+
+- AppImage `BPLC_STA_Monitor_v<version>_linux_x86_64.AppImage`, a single file:
+
+```bash
+chmod +x BPLC_STA_Monitor_v<version>_linux_x86_64.AppImage
+./BPLC_STA_Monitor_v<version>_linux_x86_64.AppImage
+```
+
+  Where FUSE is unavailable (containers, some minimal systems), add `--appimage-extract-and-run`. The image mount is read-only, so the configuration file moves to the user config directory `~/.config/ZbMonitor/BPLC_STA_Monitor/config.ini`, and logs (`logs/`), the crash database (`crashpad_db/`) and market plugins (`plugins/`) move to the user data directory `~/.local/share/ZbMonitor/BPLC_STA_Monitor/`. These honor `XDG_CONFIG_HOME` and `XDG_DATA_HOME` respectively.
+
+Requirements and notes:
+
+- Built on Ubuntu 24.04 (glibc 2.39); a distribution with glibc 2.39 or newer is required. Older systems fail at startup with `GLIBC_2.xx not found`.
+- System libraries (glibc, OpenGL, core X11/xcb, fontconfig/freetype, dbus/glib) are not bundled and come from the system; common desktop distributions already ship them.
+- Exception: `libgpg-error.so.0` stays bundled, so minimal systems can start directly.
+- The built-in updater downloads the tarball. AppImage users should download the new AppImage from the release page and replace the old file.
+
 ## 3. Quick Start
 
 ### 3.1 Live Serial Capture
@@ -335,7 +365,7 @@ Configuration path:
 <application directory>\config.ini
 ```
 
-The file is created on first launch. Deleting it causes defaults to be regenerated on the next launch.
+The file is created on first launch. Deleting it causes defaults to be regenerated on the next launch. When run as an AppImage the file lives at `~/.config/ZbMonitor/BPLC_STA_Monitor/config.ini` (honors `XDG_CONFIG_HOME`).
 
 Main settings:
 
@@ -386,7 +416,7 @@ Language and theme changes made in the `Start` dialog are normally saved immedia
 
 The program generates a minidump crash dump (`*.dmp`) on crash to help diagnose issues:
 
-- By default the crashpad backend writes dumps to `crashpad_db\pending\` next to the executable (change with `[crash] db_path`).
+- By default the crashpad backend writes dumps to `crashpad_db\pending\` next to the executable (change with `[crash] db_path`); when run as an AppImage the dumps land under the user data directory at `~/.local/share/ZbMonitor/BPLC_STA_Monitor/crashpad_db/pending/` (honors `XDG_DATA_HOME`).
 - Set a Sentry DSN in `[crash] dsn` (or the `SENTRY_DSN` environment variable) to auto-upload crashes to a Sentry server; leave it empty to store locally only, with no network traffic.
 - `backend` accepts `auto` (default, prefers sentry), `sentry`, or `crashpad`; if the selected backend fails to install, it falls back automatically and the program still starts normally, just without crash capture.
 - Run with `--self-crash-test` to trigger a deterministic crash and verify capture works (produces one dump).
@@ -510,11 +540,12 @@ Common causes:
 
 - FCH CRC24 failure
 - Invalid PB configuration
-- PB block exceeds frame length
 - Frame too short
 - Link, NetID, TEI, or frame-type rejection by a parser filter
 
 Check the `Destination` or `Info` column for the rejection reason.
+
+A frame whose PB blocks are not fully received (frame shorter than the declared PB) is not dropped: FCH/SOF fields are shown, received MAC fields are parsed as far as possible, `Info` is marked "truncated", and the row is red. Truncated frames do not feed topology learning.
 
 ### 11.4 Delta Looks Wrong
 

@@ -15,6 +15,7 @@
 #include "gw_2026_coord_parser.h"
 #include "common/fieldtools.h"
 #include "common/msdu_crc_state.h"
+#include "common/rfdl_learn.h"
 #include "common/bcd.h"
 #include "crc.h"
 #include "QsLog.h"
@@ -264,7 +265,8 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     break;
             }
         }
-        // FC 校验失败:不在此拒收,继续按 2.0 解析得到更具体的错误信息
+        // FC 校验失败:不在此拒收,落到下方再次 parse_mpdu_base,由其以同一条 FC CRC24 错误拒收;
+        // 版本号不可信,故不委托 GW_2022(与 Lua 入口先读版本再分发不同,见 packet-gw_2022.lua)
     }
 
     QString err;
@@ -283,9 +285,11 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
     if (ft == GW_2026_FrameType::SOF) {
         // SOF:FC 字段 + 多 PB 重组(sof 模块)
         bool msdu_span_clean = false;
+        QByteArray partial_body;   // PB 截断时的已收前缀体流(仅展示)
         err = gw_2026_sof::assemble(r.payload_for_log, r.mpdu, msdu, r.msdu_body,
                                     r.meta.is_rf ? 0xFF : (quint8)r.meta.channel,
-                                    r.meta.is_rf, &msdu_span_clean);
+                                    r.meta.is_rf, &msdu_span_clean,
+                                    &partial_body);
         if (!err.isEmpty()) { r.reject_reason = err; r.accept = false; return r; }
         // MSDU 重组完整:解析 MAC 层字段
         if (!r.msdu_body.isEmpty()) {
@@ -383,7 +387,18 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     }
                 }
             }
+        } else if (!partial_body.isEmpty()) {
+            // PB 截断照收:已收前缀体流尽力解析 MAC 字段,仅作展示。体流未经完整
+            // PB CRC 校验,剥离学习字段(不进拓扑、不学 TEI→MAC);帧仍按
+            // pb_crc_ok=false 标红,统计不计入「MSDU 重组完成」。
+            // 无完整块(仅残块)时体流自 FCH 16B + 1B 块头起连续,可映射 raw 高亮。
+            r.msdu = msdu_crc_strip_learning(GW_2026_MsduParser::parse(partial_body));
+            r.msdu_body = partial_body;
+            r.msdu_raw_base = (r.mpdu.pb_crc_oks.isEmpty()) ? 17 : -1;
         }
+        if (r.mpdu.pb_num > 0 && r.mpdu.pb_crc_oks.size() < int(r.mpdu.pb_num))
+            append_summary(r.msdu, trl::L(" (截断: PB 块不完整, 声明 %1 块仅收到 %2 块)")
+                .arg(r.mpdu.pb_num).arg(r.mpdu.pb_crc_oks.size()));
         // 多站点帧(OFDMA/TDA,HDC2.0 4-2 表10/11/12/13):各站 MSDU 只组装进 sof_stations,
         // 从未进通用解析;逐站解析仅合并学习(对 + 头对 + 首个 topo 事件),不改显示。
         // 注意:sof_parser 只在**站内序列号落位成功**时才填 st.msdu(否则留空),
@@ -400,6 +415,9 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             if (msdu_crc_allows_learning(candidate, pb_fallback_ok))
                 merge_msdu_learn(r.msdu, candidate);
         }
+        // 单跳发现列表(含聚合子帧/多站点合并进来的事件):发送节点 TEI 取 MPDU 源 TEI,
+        // 回填 DiscoverList 占位并学 TEI→MAC
+        rfdl_bind_sender(r.msdu, r.mpdu.src_tei);
     } else if (ft == GW_2026_FrameType::BEACON) {
         // BEACON:FC 摘要 + 载荷区解析(beacon 模块)
         r.mpdu.beacon_timestamp = (quint32)get_bits_unchecked(p, 4, 0, 32);
@@ -471,6 +489,7 @@ namespace {
 struct I18nRegParser {
     I18nRegParser() {
         trl::register_en("空帧", "Empty Frame");
+        trl::register_en(" (截断: PB 块不完整, 声明 %1 块仅收到 %2 块)", " (truncated: %1 PB declared, %2 received)");
         trl::register_en("帧长过短", "Frame Too Short");
         trl::register_en("剥头后载荷过短(<4B)", "Payload Too Short After Header (<4B)");
         trl::register_en("剥头后空载荷", "Empty Payload After Header");

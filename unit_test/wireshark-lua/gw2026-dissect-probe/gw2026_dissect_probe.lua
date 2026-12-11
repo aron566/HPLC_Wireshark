@@ -1,5 +1,5 @@
 -- gw2026-dissect-probe: 无头 Lua 探针 (不依赖 tshark/Wireshark)
--- stub tvb/TreeItem/Proto/ProtoField/Field, 加载 packet-gw_2026.lua, 喂 V6 构造帧,
+-- stub tvb/TreeItem/Proto/ProtoField/Field, 加载 packet-gw_2026.lua(R15 另加载 packet-gw_2022.lua 入口), 喂 V6 构造帧,
 -- 记录 tree:add 的 (field_name, value, range_len) → 断言 A 批 A1-A6 字段值。
 --
 -- 运行: lua gw2026_dissect_probe.lua <plugin_dir>
@@ -47,7 +47,12 @@ local function make_range(bytes, off, len)
     setmetatable(r, {
         __index = function(_, k)
             if k == "uint" then
-                return function() return bytes[off + 1] or 0 end
+                -- 与 Wireshark TvbRange:uint() 一致:多字节按大端读(1 字节时即该字节)
+                return function()
+                    local v = 0
+                    for i = 0, len - 1 do v = v * 256 + (bytes[off + 1 + i] or 0) end
+                    return v
+                end
             elseif k == "le_uint" then
                 return function()
                     local v = 0
@@ -185,7 +190,7 @@ local ProtoField = {
 -- =========================================================================
 -- 加载插件, 捕获 gw.dissector
 -- =========================================================================
-local function load_plugin()
+local function load_plugin(plugin_name)
     local dissector_fn = nil
     local G = {}
     for k, v in pairs(_G) do G[k] = v end
@@ -216,7 +221,7 @@ local function load_plugin()
     end
     setmetatable(G, { __index = function(_, k) return new_stub() end })
 
-    local chunk, err = loadfile(PLUGIN_DIR .. "/" .. PLUGIN, "t", G)
+    local chunk, err = loadfile(PLUGIN_DIR .. "/" .. (plugin_name or PLUGIN), "t", G)
     if not chunk then return nil, "loadfile: " .. tostring(err) end
     local ok, perr = pcall(chunk)
     if not ok then return nil, "加载报错: " .. tostring(perr) end
@@ -231,6 +236,13 @@ end
 -- SOF 帧构造: 给定 MMe body (不含 MMe 头 4B), 返回完整 MPDU bytes (1-based)
 -- FC(16B) + PB头(1B) + MSDU头(16B) + MMe头(4B) + MMe body + MSDU CRC32(4B)
 -- =========================================================================
+-- 补零到 FC 16B + 声明 PB(520B):合成帧按完整物理块长度送入,
+-- 避免被当作 PB 截断帧(截断会追加告警,干扰"无告警"类断言)
+local function pad_to_pb(f)
+    for i = #f + 1, 16 + 520 do f[i] = 0x00 end
+    return f
+end
+
 local function build_sof(mmtype, mme_body)
     local msdu_len = 4 + #mme_body   -- MMe 头 4B + body (11bit 字段)
     local f = {}
@@ -280,7 +292,7 @@ local function build_sof(mmtype, mme_body)
     -- MSDU CRC32 4B (body 之后, 不参与 body_tvb)
     local crc_off = mm + 4 + #mme_body
     f[crc_off+1] = 0x00; f[crc_off+2] = 0x00; f[crc_off+3] = 0x00; f[crc_off+4] = 0x00
-    return f
+    return pad_to_pb(f)
 end
 
 -- =========================================================================
@@ -1720,6 +1732,71 @@ do
     check("R13 奇数块数 RxPBNum=3 (4,2,2)", values(rec, "sack.rx_pb_num")[1], 3)
     check("R13 奇数块数 RxStatus=0xA (4,4,4)", values(rec, "sack.rx_status")[1], 0xA)
     check("R13 奇数块数 byte8 保留=0x5A", values(rec, "sack.rf_rsv8")[1], 0x5A)
+end
+
+print("\n== R14 发现列表 2B 信息单元长度小端 + 非位图邻居位流基址(表85/表88) ==")
+do
+    -- 单跳头(version=1, 消息类型0=无线发现列表, MSDU长度14) + STA MAC + 序号
+    -- + IE 0x82(类型2 非位图, 长度类型=2B) 长度 04 00(小端=4) + 内容 04 02 60 a5
+    local f = zero_frame(16 + 72)
+    f[1] = 1; f[11] = 8; f[13] = 0x10; f[17] = 0xC0
+    local sh = hex("01 00 0e 00  00 00 00 00 00 12  90  82 04 00  04 02 60 a5")
+    for i, b in ipairs(sh) do f[17 + i] = b end
+    local rec = run_dissector(dissector_fn, f)
+    check("R14 IE 2B 长度按小端=4", values(rec, "rfdl.ie.len")[1], 4)
+    check("R14 IE 内容未越界截断", has_warning(rec, "信息单元长度越界") or has_warning(rec, "IE length out of range"), false)
+    -- 组合类型4(TEI12+Rcv8+SNR4):04 | 02 60 a5 → TEI=2 接收率=86 SNR=10
+    -- (邻居位流须以 IE 内容为基址,而非 MAC tvb 起点)
+    check("R14 邻居 TEI=2", values(rec, "rfdl.nbr.tei")[1], 2)
+    check("R14 邻居接收率=86", values(rec, "rfdl.nbr.rate")[1], 86)
+    check("R14 邻居 SNR=10", values(rec, "rfdl.nbr.snr")[1], 10)
+end
+
+print("\n== R15 packet-gw_2022.lua 入口: 版本0 实抓无线发现列表(表123/125 2B 长度小端) ==")
+do
+    -- GW_2026 会话下标准版本号=0 的 HRF 单跳无线发现列表实抓帧(MPDU 88B,源 TEI=1)。
+    -- packet-gw_2022.lua 是 GW 插件真实入口(先读版本号再分发),此前无任何探针跑它的解剖器;
+    -- 与 C++ gw2026-mme-probe rfdl-le 用同一帧,三项邻居值两侧对齐。
+    local dis22, err22 = load_plugin("packet-gw_2022.lua")
+    check("R15 packet-gw_2022.lua 加载", err22, nil)
+    if dis22 then
+        local f = hex("01 21 3b 87 01 f0 ff 01 b9 20 00 22 00 2c 69 10"
+            .. " c0 01 00 1e 00 00 00 00 00 00 12 90 00 0e 00 00 00 00 00 12 00 40 00 64 64 64 40 09"
+            .. " 82 04 00 04 02 60 a5 82 ed 1c 08 00 00 25"
+            .. string.rep(" 00", 27) .. " eb 3b d8")
+        local rec = run_dissector(dis22, f, 46)
+        local v22 = function(name) return field_vals(rec, "gw_2022." .. name) end
+        check("R15 IE[1] 2B 长度按小端=4", v22("rfdl.ie.len")[2], 4)
+        check("R15 邻居 TEI=2", v22("rfdl.nbr.tei")[1], 2)
+        check("R15 邻居接收率=86", v22("rfdl.nbr.rate")[1], 86)
+        check("R15 邻居 SNR=10", v22("rfdl.nbr.snr")[1], 10)
+    end
+end
+
+print("\n== R16 PB 截断照收: 残块呈现 + 截断告警(国网 2022 入口 / 2026 解剖器) ==")
+do
+    -- 国网 2022 无线 SOF(表30):载荷 PB 大小码 2 → 72B,实收 FCH 16B + 23B(残块)。
+    -- FCH CRC24 正确;残块头 c0(START|END seq0)与已收 MAC 头照常呈现,追加截断告警。
+    local dis22 = load_plugin("packet-gw_2022.lua")
+    if dis22 then
+        local f = hex("01 21 3b 87 01 20 00 03 d0 20 00 20 00 f2 f0 b8"
+            .. " c0 10 00 02" .. string.rep(" 00", 16) .. " dc c3 40")
+        local rec = run_dissector(dis22, f, 46)
+        check("R16 2022 截断告警", has_warning(rec, "截断") or has_warning(rec, "Truncated"), true)
+        check("R16 2022 残块 PB 体已呈现", #field_vals(rec, "gw_2022.pb.body"), 1)
+        check("R16 2022 残块 MAC 源 TEI", field_vals(rec, "gw_2022.mac.ostei")[1], 1)
+    end
+    -- 国网 2026 SOF:声明 1 块 × 520B,只收前 60B
+    local full = build_sof(0x0003, {})
+    local cut = {}
+    for i = 1, 60 do cut[i] = full[i] end
+    local rec = run_dissector(dissector_fn, cut)
+    check("R16 2026 截断告警", has_warning(rec, "截断") or has_warning(rec, "Truncated"), true)
+    check("R16 2026 残块 PB 体已呈现", #field_vals(rec, "gw_2026.pb.body"), 1)
+    -- 完整长度帧不报截断
+    local rec_full = run_dissector(dissector_fn, full)
+    check("R16 2026 完整帧无截断告警",
+        has_warning(rec_full, "截断") or has_warning(rec_full, "Truncated"), false)
 end
 
 -- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。

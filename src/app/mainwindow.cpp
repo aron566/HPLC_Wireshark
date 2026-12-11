@@ -63,7 +63,8 @@
 
 namespace {
 // 当前版本与仓库信息(介绍页见 kIntroPageUrl;更新检查地址见 config.ini [general] update_url)
-const QString kAppVersion = QStringLiteral("2.2.0");
+// 版本号取自工程文件 VERSION(编译宏 APP_VERSION_STRING),勿硬编码。
+const QString kAppVersion = QStringLiteral(APP_VERSION_STRING);
 const QString kModuleName = QStringLiteral("BPLC STA Monitor");
 const QString kAuthorName = QStringLiteral("aron566");
 const QString kAuthorEmail = QStringLiteral("aron566@163.com");
@@ -1180,8 +1181,9 @@ void MainWindow::on_open_plugin_market() {
     // 卸载后安装/删除失败:立即恢复加载(不必等关闭对话框)
     auto reload_all = [this]() {
         load_plugin_dirs(m_plugin_search_dirs);
-        PluginManager::instance().load_all(
-            QCoreApplication::applicationDirPath() + QStringLiteral("/plugins"));
+        PluginManager::instance().load_all(QStringList()
+            << QCoreApplication::applicationDirPath() + QStringLiteral("/plugins")
+            << PluginMarket::default_install_dir());
     };
     dlg.set_reload_cb(reload_all);
     dlg.exec();

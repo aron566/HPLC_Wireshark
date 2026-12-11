@@ -272,7 +272,7 @@ jobs:
               fail=1
             fi
           }
-          expect "total=15 accepted=15 msdu_pairs=16"
+          expect "total=15 accepted=15 msdu_pairs=18"
           expect "ofdma_tda_stations=4 gather=1 assoc_cnf=5 discover=5"
           # README 里说的"洞":短 MSDU 头的 AssocCnf 也必须学到站点 5
           if grep -F "FRAME 2 " build/learn_report.txt | grep -qF "pairs=[5:aa:bb:cc:dd:ee:05]"; then
@@ -638,11 +638,12 @@ jobs:
       # 三条旧中文子串断言改为中英双接受(check_substr), 调用行不变, 不计入增量。
       # 两侧单独实测: 本地 336(320+16)、用户侧 329(320+9);合入后默认/中文/裸跑三跑均为 489,
       # 336+329-345=320, 两侧新增无重叠。
+      # 之后另增 R15 等至 499;+ 6(R16 PB 截断照收: 国网 2022 入口 3, 2026 解剖器 3) = 505。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (489/489 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (505/505 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,

@@ -45,7 +45,8 @@ chmod +x AppDir/usr/bin/bplc-plugin-host
 cp 3rdparty/install/crashpad/bin/crashpad_handler AppDir/usr/bin/
 chmod +x AppDir/usr/bin/crashpad_handler
 # 配置文件【不入包】: 用户的 config.ini 绝不拷进发行包, 示范模板也不带。
-# 程序首次启动时会在 exe 同目录自动生成带注释的完整配置模板(src/app/appconfig.h)。
+# 程序首次启动时自动生成带注释的完整配置模板(压缩包为程序同目录;
+# AppImage 内挂载点只读,改走用户配置目录,见 src/app/appconfig.h)。
 # 附 Wireshark 解析插件:全量复制,仅剔除强平台相关的文件
 # (Windows 批处理 .bat、dissector C 源码 .c 不进 Linux 包,其余 .lua/.py/
 # 测试 pcap/文档等平台中立文件全部保留)
@@ -74,9 +75,12 @@ for f in frame_wrap.sh frame_wrap_gui.py README.md; do
     fi
 done
 echo "frame_wrap 分发件自检通过: 3 个"
-# ldd 收集所有 .so 依赖(含 Qt6)
-ldd AppDir/usr/bin/BPLC_STA_Monitor | grep -o '/[^ ]*\.so[^ ]*' | sort -u | while read -r lib; do
-    cp -L "$lib" AppDir/usr/lib/ 2>/dev/null || true
+# ldd 收集所有 .so 依赖(含 Qt6):主程序、插件宿主、崩溃转储辅助进程
+for exe in BPLC_STA_Monitor bplc-plugin-host crashpad_handler; do
+    [ -f "AppDir/usr/bin/$exe" ] || continue
+    ldd "AppDir/usr/bin/$exe" 2>/dev/null | grep -o '/[^ ]*\.so[^ ]*' | sort -u | while read -r lib; do
+        cp -L "$lib" AppDir/usr/lib/ 2>/dev/null || true
+    done
 done
 # Qt 插件(xcb 平台插件等)
 QT_PLUGINS="$(qmake -query QT_INSTALL_PLUGINS 2>/dev/null)"
@@ -87,6 +91,10 @@ if [ -n "$QT_PLUGINS" ] && [ -d "$QT_PLUGINS/platforms" ]; then
     # TLS 后端(更新检查/Sentry 上报走 HTTPS,缺它则 "No functional TLS backend")
     cp -r "$QT_PLUGINS/tls" AppDir/usr/lib/qt6/plugins/ 2>/dev/null || \
         echo "::warning::未找到 Qt TLS 插件($QT_PLUGINS/tls),HTTPS 功能将不可用"
+    # Wayland 平台插件运行时还要加载外壳/装饰/图形集成插件,缺了窗口建不出来
+    for d in wayland-shell-integration wayland-decoration-client wayland-graphics-integration-client; do
+        if [ -d "$QT_PLUGINS/$d" ]; then cp -r "$QT_PLUGINS/$d" AppDir/usr/lib/qt6/plugins/; fi
+    done
 fi
 # SQL 驱动(TOPO 历史存 SQLite:QSqlDatabase("QSQLITE") 打开数据库,缺它则
 # 驱动加载失败、拓扑历史写不进库)。只拷用到的 libqsqlite.so,不拷整目录
@@ -104,14 +112,69 @@ else
     echo "::error::未找到 Qt SQLite 驱动($QT_PLUGINS/sqldrivers/libqsqlite.so),TOPO 历史数据库将无法打开" >&2
     exit 1
 fi
+# 插件自身的依赖:上面的 ldd 只看主程序,平台插件依赖的 libQt6XcbQpa /
+# libQt6WaylandClient / libxcb-* 等不在其中,缺了在真实桌面上起不了界面
+# (offscreen 不需要它们,离屏自检测不出来)。对 Qt 安装目录里的原插件跑 ldd
+# (插件 RUNPATH 为 $ORIGIN/../../lib,在原位置才能解析到 Qt 库),
+# 把解析到的库收进 usr/lib;系统库随后按 excludelist 统一剔除。
+missing=0
+for plug in $(cd AppDir/usr/lib/qt6/plugins && find . -name '*.so'); do
+    src="$QT_PLUGINS/${plug#./}"
+    [ -f "$src" ] || continue
+    out="$(ldd "$src")"
+    if printf '%s\n' "$out" | grep -q 'not found'; then
+        echo "::warning::插件 ${plug#./} 有未解析依赖(构建机缺库):"
+        printf '%s\n' "$out" | grep 'not found'
+        case "$plug" in ./platforms/libqxcb.so|./platforms/libqwayland.so) missing=1 ;; esac
+    fi
+    printf '%s\n' "$out" | grep -o '/[^ ]*\.so[^ ]*' | sort -u | while read -r lib; do
+        if [ ! -e "AppDir/usr/lib/$(basename "$lib")" ]; then cp -L "$lib" AppDir/usr/lib/ 2>/dev/null || true; fi
+    done
+done
+if [ "$missing" -ne 0 ]; then
+    echo "::error::xcb/wayland 平台插件依赖不全,打出来的包在桌面上起不了界面" >&2
+    exit 1
+fi
+for lib in libQt6XcbQpa.so.6 libQt6WaylandClient.so.6; do
+    [ -f "AppDir/usr/lib/$lib" ] || { echo "::error::平台插件依赖 $lib 未收进 usr/lib" >&2; exit 1; }
+done
 echo "收集到 $(ls AppDir/usr/lib/*.so* 2>/dev/null | wc -l) 个库"
+# 系统库不打进包(按 AppImage excludelist,另加 dbus/glib),压缩包与 AppImage
+# 共用:glibc 全家、libstdc++/libgcc_s、GL、X11/xcb 核心库、fontconfig/freetype、
+# dbus/glib 由目标系统提供。run.sh/AppRun 把 usr/lib 排在库路径最前,若包里
+# 带 libc,系统 ld-linux 会加载包里的 libc,版本不配即启动崩溃;打包的 libGL
+# 还会绕开显卡驱动。带 libc 也不能放宽兼容下限(下限取决于构建机 glibc)。
+# Qt 自身的库与 libxcb-cursor 等扩展库不在此列,保留。
+# 例外:libgpg-error.so.0 不进剔除清单,直接留在包里:包里留的 libsystemd →
+# libgcrypt 依赖它,精简系统上未必有,剔掉会启动失败。
+for lib in ld-linux.so.2 ld-linux-x86-64.so.2 libanl.so.1 libBrokenLocale.so.1 \
+    libcidn.so.1 libc.so.6 libdl.so.2 libm.so.6 libmvec.so.1 \
+    libnss_compat.so.2 libnss_dns.so.2 libnss_files.so.2 libnss_hesiod.so.2 \
+    libnss_nisplus.so.2 libnss_nis.so.2 libpthread.so.0 libresolv.so.2 \
+    librt.so.1 libthread_db.so.1 libutil.so.1 libstdc++.so.6 libGL.so.1 \
+    libEGL.so.1 libGLdispatch.so.0 libGLX.so.0 libOpenGL.so.0 libdrm.so.2 \
+    libglapi.so.0 libgbm.so.1 libxcb.so.1 libX11.so.6 libX11-xcb.so.1 \
+    libwayland-client.so.0 libasound.so.2 libfontconfig.so.1 libfreetype.so.6 \
+    libharfbuzz.so.0 libcom_err.so.2 libexpat.so.1 libgcc_s.so.1 \
+    libICE.so.6 libSM.so.6 libusb-1.0.so.0 libuuid.so.1 \
+    libz.so.1 libjack.so.0 libpipewire-0.3.so.0 libxcb-dri3.so.0 \
+    libxcb-dri2.so.0 libfribidi.so.0 libgmp.so.10 libdbus-1.so.3 \
+    libglib-2.0.so.0 libgobject-2.0.so.0; do
+    rm -f "AppDir/usr/lib/$lib"
+done
+# 自检:Qt 主库必须还在,系统库必须已剔除
+[ -f AppDir/usr/lib/libQt6Core.so.6 ] || { echo "错误: 剔除系统库后 Qt 主库丢失" >&2; exit 1; }
+for lib in libc.so.6 libstdc++.so.6 libGL.so.1 libX11.so.6 libdbus-1.so.3; do
+    [ ! -e "AppDir/usr/lib/$lib" ] || { echo "错误: 系统库 $lib 未剔除" >&2; exit 1; }
+done
+echo "系统库已按 excludelist 剔除,剩余 $(ls AppDir/usr/lib/*.so* 2>/dev/null | wc -l) 个库"
 
 echo "== 3/4 启动脚本"
 cat > AppDir/usr/bin/run.sh <<'EOF'
 #!/usr/bin/env bash
 # 解压即用启动器:设置库路径后启动主程序
 HERE="$(cd "$(dirname "$0")" && pwd)"
-export LD_LIBRARY_PATH="$HERE/../lib:$LD_LIBRARY_PATH"
+export LD_LIBRARY_PATH="$HERE/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export QT_PLUGIN_PATH="$HERE/../lib/qt6/plugins"
 exec "$HERE/BPLC_STA_Monitor" "$@"
 EOF
@@ -138,8 +201,11 @@ cd usr/bin
 - \`usr/bin/run.sh\` — 启动器(设置库路径与 Qt 插件路径)
 - \`usr/bin/bplc-plugin-host\` — 插件宿主进程(须与主程序同目录,勿删除)
 - \`usr/bin/crashpad_handler\` — 崩溃转储辅助进程(须与主程序同目录,勿删除)
-- 配置文件由程序首次启动时在程序同目录自动生成(带注释的完整模板); 包内不含任何配置文件
-- \`usr/lib/\` — Qt6 及第三方运行时库
+- 配置文件由程序首次启动时自动生成(带注释的完整模板); 包内不含任何配置文件
+  (压缩包为程序同目录,AppImage 为用户配置目录)
+- \`usr/lib/\` — Qt6 及第三方运行时库(glibc、OpenGL、X11、fontconfig、dbus 等
+  系统库不随包,由系统提供;需 glibc 不低于构建机版本,即 Ubuntu 24.04 / glibc 2.39
+  或更新的发行版;例外:\`libgpg-error.so.0\` 留在包里,精简系统也能直接启动)
 - \`usr/share/bplc_sta_monitor/wireshark_support_plugins/\` — Wireshark 解析插件
   (\`packet-*.lua\` 放 Wireshark 插件目录,\`bplc_serial_extcap.py\` 为 extcap 抓包接口)
 - \`tools/frame_wrap/\` — 原始报文 → 0x3C/0x3E 封装 txt GUI 工具
@@ -158,6 +224,12 @@ for m in docs/USER_MANUAL_zh-CN.md docs/USER_MANUAL_en.md; do
 done
 
 echo "== 4/4 打包 tar.gz"
+# APPDIR_ONLY:只做到 AppDir 就停,供 package_appimage.sh 复用(不打 tar.gz、
+# 不生成符号包);AppDir 留在原地,调用方继续加工。
+if [ -n "$APPDIR_ONLY" ]; then
+    echo "APPDIR_ONLY: AppDir 已就绪,跳过 tar.gz 与符号包"
+    exit 0
+fi
 mkdir -p dist
 PKG="dist/BPLC_STA_Monitor_v${VER}_linux_${ARCH}.tar.gz"
 tar -czf "$PKG" -C AppDir .
