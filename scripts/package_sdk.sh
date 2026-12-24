@@ -8,8 +8,8 @@
 # 布局:
 #   sdk/plugin_wire.proto   发布契约(唯一)
 #   sdk/plugin_api/*.h      native 纯标准库头
-#   sdk/docs/*.md           PLUGIN_SDK 开发指南 + PROTOBUF_IPC /
-#                           HOST_API / MARKET 契约文档
+#   sdk/docs/*.md           PLUGIN_DEVELOPMENT 开发手册 + PLUGIN_SDK
+#                           指南 + PROTOBUF_IPC / HOST_API / MARKET
 #   sdk/examples/<示例>/    9 个示例插件源码(native 2 / js 3 / lua 4)
 set -e
 cd "$(dirname "$0")/.."
@@ -20,15 +20,16 @@ mkdir -p "$DEST/plugin_api" "$DEST/docs" "$DEST/examples"
 
 cp src/plugin/ipc/plugin_wire.proto "$DEST/"
 cp src/plugin/plugin_api/*.h "$DEST/plugin_api/"
-cp src/plugin/docs/PLUGIN_SDK.md src/plugin/docs/PROTOBUF_IPC.md \
-   src/plugin/docs/HOST_API.md src/plugin/docs/MARKET.md "$DEST/docs/"
+cp docs/PLUGIN_DEVELOPMENT.md src/plugin/docs/PLUGIN_SDK.md \
+   src/plugin/docs/PROTOBUF_IPC.md src/plugin/docs/HOST_API.md \
+   src/plugin/docs/MARKET.md "$DEST/docs/"
 # 示例全量(源码+清单+.pro,合计约 184KB):.pro 是仓内构建文件,
 # SDK 内独立构建命令见 PLUGIN_SDK.md §5。
 cp -r src/plugin/examples/. "$DEST/examples/"
 
 # 自检:件数与仓库源逐字节一致,漏拷/拷旧直接失败,不让残缺 SDK 流出去。
-# 期望件数 = 1(.proto) + plugin_api 头 + 4(docs) + 示例文件。
-exp=$((1 + $(ls src/plugin/plugin_api/*.h | wc -l) + 4 \
+# 期望件数 = 1(.proto) + plugin_api 头 + 5(docs) + 示例文件。
+exp=$((1 + $(ls src/plugin/plugin_api/*.h | wc -l) + 5 \
        + $(find src/plugin/examples -type f | wc -l)))
 n=$(find "$DEST" -type f | wc -l)
 if [ "$n" -ne "$exp" ]; then
@@ -45,6 +46,7 @@ check src/plugin/ipc/plugin_wire.proto "$DEST/plugin_wire.proto"
 for f in src/plugin/plugin_api/*.h; do
     check "$f" "$DEST/plugin_api/$(basename "$f")"
 done
+check docs/PLUGIN_DEVELOPMENT.md "$DEST/docs/PLUGIN_DEVELOPMENT.md"
 for f in PLUGIN_SDK.md PROTOBUF_IPC.md HOST_API.md MARKET.md; do
     check "src/plugin/docs/$f" "$DEST/docs/$f"
 done

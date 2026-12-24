@@ -1,5 +1,8 @@
 # 插件开发指南（SDK）
 
+> **规范总览见同目录 `PLUGIN_DEVELOPMENT.md`《插件开发指导手册》**
+> （选型、输入输出、义务清单、发布流程）；本文是从零上手流程。
+
 第三方从零写一个 BPLC STA Monitor 插件的入口文档。契约只有一份：
 发布的 `plugin_wire.proto`（wire 11）。native / js / lua 三种插件
 跨边界只传 protobuf 字节（脚本侧由宿主桥成对象），不传 C++ 结构体、
