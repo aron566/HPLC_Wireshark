@@ -161,15 +161,36 @@ isEmpty(PROTOBUF_ROOT) {
     !exists($$PROTOC): PROTOC = $$[QT_HOST_BINS]/protoc
     !exists($$PROTOC): PROTOC = protoc
 } else {
-    # 外部前缀模式：沿用老逻辑（-lprotobuf），absl 由外部前缀自带。
-    # 注意：系统 libprotobuf 3.21 没有 absl 依赖；3.21 的 protoc 生成代码
-    # 与签入的 v36.2 生成代码不兼容，不要混用。
+    # 外部前缀模式（L11①）：PROTOBUF_ROOT 指向外部 protobuf 安装前缀
+    # （include/ + lib/，lib64/ 亦可）。v22+ 的 libprotobuf 依赖 absl 与
+    # utf8_validity，只链 -lprotobuf 必报 undefined reference；故与 vendored
+    # 分支同口径：--start-group 包住 protobuf + 前缀内全部 libabsl_*.a +
+    # libutf8_validity（存在才链），win32 补 -ladvapi32/-ldbghelp（group 后）。
+    # 前缀内无 absl 时（如系统 libprotobuf 3.21）glob 为空、照常只链
+    # -lprotobuf；但 3.21 的 protoc 生成代码与签入的 v36.2 生成代码不兼容，
+    # 不要混用。前缀不存在/缺头缺库时明确报错，不再 win32 无条件 error。
+    !exists($$PROTOBUF_ROOT/include/google/protobuf/port_def.inc): \
+        error("protobuf: PROTOBUF_ROOT=$$PROTOBUF_ROOT has no include/google/protobuf/port_def.inc; point PROTOBUF_ROOT at a protobuf install prefix, or unset it to use the vendored build")
+    PB_EXT_LIBDIR = $$PROTOBUF_ROOT/lib
+    !exists($$PB_EXT_LIBDIR/libprotobuf.a):!exists($$PB_EXT_LIBDIR/libprotobuf.so):!exists($$PB_EXT_LIBDIR/protobuf.lib) {
+        exists($$PROTOBUF_ROOT/lib64/libprotobuf.a)|exists($$PROTOBUF_ROOT/lib64/libprotobuf.so): PB_EXT_LIBDIR = $$PROTOBUF_ROOT/lib64
+    }
+    !exists($$PB_EXT_LIBDIR/libprotobuf.a):!exists($$PB_EXT_LIBDIR/libprotobuf.so):!exists($$PB_EXT_LIBDIR/protobuf.lib): \
+        error("protobuf: no libprotobuf in $$PROTOBUF_ROOT/lib or lib64; point PROTOBUF_ROOT at a protobuf install prefix, or unset it to use the vendored build")
     INCLUDEPATH += $$PROTOBUF_ROOT/include
     DEPENDPATH += $$PROTOBUF_ROOT/include
-    LIBS += -L$$PROTOBUF_ROOT/lib -lprotobuf
-    win32: error("Protocol Buffers runtime not found. Set PROTOBUF_ROOT to its install directory.")
+    LIBS += -Wl,--start-group
+    LIBS += -L$$PB_EXT_LIBDIR -lprotobuf
+    LIBS += $$files($$PB_EXT_LIBDIR/libabsl_*.a)
+    exists($$PB_EXT_LIBDIR/libutf8_validity.a): LIBS += -L$$PB_EXT_LIBDIR -lutf8_validity
+    LIBS += -Wl,--end-group
+    unix: LIBS += -lpthread
+    win32: LIBS += -ladvapi32
+    win32: LIBS += -ldbghelp
 
-    PROTOC = $$[QT_HOST_BINS]/protoc
+    PROTOC = $$PROTOBUF_ROOT/bin/protoc
+    win32: PROTOC = $$PROTOBUF_ROOT/bin/protoc.exe
+    !exists($$PROTOC): PROTOC = $$[QT_HOST_BINS]/protoc
     !exists($$PROTOC): PROTOC = protoc
 }
 
