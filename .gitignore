@@ -49,7 +49,8 @@ __pycache__/
 
 # ---- 崩溃转储模块:第三方构建产物与测试数据(不提交) ----
 3rdparty/build/
-3rdparty/install/
+# 不带尾斜杠:同时忽略目录与 worktree 间共享 install 用的符号链接
+/3rdparty/install
 3rdparty/received/
 3rdparty/sentry-native/
 src/crash/tests/build/
