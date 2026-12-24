@@ -286,7 +286,32 @@ int main(int argc, char** argv) {
     check("duplicate Hello: plugin still ready",
           pm.is_plugin_protocol(QStringLiteral("A5_PARSER")));
 
+    // --- L2:stop_all 按归属注销 ---
+    // 他人归属的覆盖层条目不得被 stop_all 误摘;本插件条目即使同归属
+    // 重复注册使 ref_count=2,stop_all 后也须排空无残留(重载不撞旧条目)。
+    // 旧代码 unregister_parser(pid) 忽略归属:panel 运行时未注册
+    // (registration_id 为空),同 id 的他人条目会被它误摘,本断言 FAIL。
+    check("L2 setup: other-owner entry registered",
+          register_external_parser_provider(
+              QStringLiteral("A5_PANEL"), QString(), QString(),
+              []() -> std::unique_ptr<IProtocolParser> { return nullptr; }, 200,
+              QStringLiteral("l2-other")));
+    check("L2 setup: same-owner re-register bumps ref_count to 2",
+          register_external_parser_provider(
+              QStringLiteral("A5_PARSER"), QString(), QString(),
+              []() -> std::unique_ptr<IProtocolParser> { return nullptr; }, 200,
+              QStringLiteral("a5-parser")) &&
+              override_ref_count(QStringLiteral("A5_PARSER")) == 2);
+
     pm.stop_all();
+    check("L2: stop_all drains own entry despite ref_count 2",
+          protocol_owner_plugin_id(QStringLiteral("A5_PARSER")).isEmpty() &&
+              override_ref_count(QStringLiteral("A5_PARSER")) == 0);
+    check("L2: stop_all leaves other-owner entry intact",
+          protocol_owner_plugin_id(QStringLiteral("A5_PANEL")) ==
+              QStringLiteral("l2-other"));
+    unregister_parser_for_owner(QStringLiteral("A5_PANEL"),
+                                QStringLiteral("l2-other"));
     QTimer::singleShot(0, &app, &QCoreApplication::quit);
     app.exec();
     QFile::remove(host);

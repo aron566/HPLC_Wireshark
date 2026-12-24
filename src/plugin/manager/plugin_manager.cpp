@@ -175,8 +175,15 @@ void PluginManager::stop_all() {
         rt->retired.store(true);
         wake_waiters(rt);
         fail_async(rt);   // 在途异步图形请求以失败结束(排队回调;上下文已销毁则丢弃)
-        // 停机清理:强制摘除覆盖层条目(忽略引用计数/归属,内置层本就不受影响)
-        unregister_parser(rt->manifest.protocol_id);
+        // 停机清理(L2):按归属注销,只摘本插件自己的覆盖层条目,不动
+        // 他人/内置(旧 unregister_parser(pid) 忽略归属,同 id 条目若已
+        // 被他人持有会被误摘)。同归属重复注册使 ref_count>1 时逐次
+        // 注销排空,保证 stop_all 后无残留、重载重新注册不撞旧条目;
+        // 未注册(registration_id 为空)时注销为无操作。
+        while (unregister_parser_for_owner(rt->manifest.protocol_id,
+                                           rt->registration_id) &&
+               override_ref_count(rt->manifest.protocol_id) > 0) {
+        }
     }
     // 第二遍(IPC 线程,同步):发 Shutdown、断开并释放 socket/server。
     // 先断开 socket 的信号,免得 disconnected 再排队 disable_plugin。
