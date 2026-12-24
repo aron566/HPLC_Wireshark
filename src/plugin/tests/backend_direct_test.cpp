@@ -133,11 +133,17 @@ bool test_decoded_frame_contract() {
     const QString probe_js = QStringLiteral(
         "function get_info() { return {name:'probe', protocolId:'PROBE_2024'}; }\n"
         "var seen = {index:-1, epochMs:-1, topoKind:'?', accepted:false,\n"
-        "            frameType:-1, srcTei:-1, msduPresent:false, msduSummary:'?'};\n"
+        "            frameType:-1, srcTei:-1, msduPresent:false, msduSummary:'?', sig:'?'};\n"
         "function parse(frame) {\n"
         "  seen.index = frame.index;\n"
         "  seen.epochMs = frame.epochMs;\n"
         "  seen.topoKind = frame.topoEvent ? frame.topoEvent.kind : 'none';\n"
+        "  if (frame.topoEvent) { var e = frame.topoEvent;\n"
+        "    seen.sig = e.rssiEntries[0].tei + ':' + e.rssiEntries[0].dbm + ','\n"
+        "      + e.neighborRates[0].tei + ':' + e.neighborRates[0].rate + ','\n"
+        "      + e.neighborSnrs[0].tei + ':' + e.neighborSnrs[0].snr + ','\n"
+        "      + e.proxyTei + ':' + e.proxyUpRate + ':' + e.proxyDownRate + ':'\n"
+        "      + e.minLinkRate + ':' + e.rfHop + ':' + e.rfRole; }\n"
         "  seen.accepted = frame.accepted;\n"
         "  if (frame.mpdu) { seen.frameType = frame.mpdu.frameType;\n"
         "                    seen.srcTei = frame.mpdu.srcTei; }\n"
@@ -150,11 +156,18 @@ bool test_decoded_frame_contract() {
     const QString probe_lua = QStringLiteral(
         "function get_info() return {name='probe', protocolId='PROBE_2024'} end\n"
         "seen = {index=-1, epochMs=-1, topoKind='?', accepted=false,\n"
-        "        frameType=-1, srcTei=-1, msduPresent=false, msduSummary='?'}\n"
+        "        frameType=-1, srcTei=-1, msduPresent=false, msduSummary='?', sig='?'}\n"
         "function parse(frame)\n"
         "  seen.index = frame.index\n"
         "  seen.epochMs = frame.epochMs\n"
         "  seen.topoKind = frame.topoEvent and frame.topoEvent.kind or 'none'\n"
+        "  if frame.topoEvent then local e = frame.topoEvent\n"
+        "    seen.sig = string.format('%d:%d,%d:%d,%d:%d,%d:%d:%d:%d:%d:%d',\n"
+        "      e.rssiEntries[1].tei, e.rssiEntries[1].dbm,\n"
+        "      e.neighborRates[1].tei, e.neighborRates[1].rate,\n"
+        "      e.neighborSnrs[1].tei, e.neighborSnrs[1].snr,\n"
+        "      e.proxyTei, e.proxyUpRate, e.proxyDownRate,\n"
+        "      e.minLinkRate, e.rfHop, e.rfRole) end\n"
         "  seen.accepted = frame.accepted\n"
         "  if frame.mpdu then seen.frameType = frame.mpdu.frameType\n"
         "                    seen.srcTei = frame.mpdu.srcTei end\n"
@@ -164,11 +177,11 @@ bool test_decoded_frame_contract() {
         "  return {summary='ok'}\n"
         "end\n"
         "function get_seen()\n"
-        "  return string.format('%d|%d|%s|%s|%d|%d|%s|%s',\n"
+        "  return string.format('%d|%d|%s|%s|%d|%d|%s|%s|%s',\n"
         "    seen.index, seen.epochMs, seen.topoKind,\n"
         "    seen.accepted and 'true' or 'false',\n"
         "    seen.frameType, seen.srcTei,\n"
-        "    seen.msduPresent and 'true' or 'false', seen.msduSummary)\n"
+        "    seen.msduPresent and 'true' or 'false', seen.msduSummary, seen.sig)\n"
         "end\n");
 
     struct Case { QString runtime; QString entry; QString code; };
@@ -226,7 +239,18 @@ bool test_decoded_frame_contract() {
         frame.msdu_present = true;
         frame.msdu_summary = QStringLiteral("MMeDiscoverNodeList");
         TopoEvent te;
-        te.kind = TopoEventKind::DiscoverList;
+        // 南网单跳无线发现列表形态:kind=Other,只带信道/信号质量数据,
+        // 脚本侧仍须收到 topoEvent 及全部信号字段
+        te.kind = TopoEventKind::Other;
+        te.rssi_entries = {{7, -70}};
+        te.neighbor_rates = {{7, 88}};
+        te.neighbor_snrs = {{7, 12}};
+        te.proxy_tei = 3;
+        te.proxy_up_rate = 91;
+        te.proxy_down_rate = 92;
+        te.min_link_rate = 93;
+        te.rf_hop = 2;
+        te.rf_role = 1;
         te.nid = 0xCDA1D5;
         te.frame_index = 42;
         te.epoch_ms = 1700000000123LL;
@@ -242,11 +266,9 @@ bool test_decoded_frame_contract() {
         const QString seen = backend->call_text_function("get_seen", &cerr);
         check(cerr.isEmpty(), QStringLiteral("contract %1 get_seen").arg(c.runtime), cerr);
         mark(cerr.isEmpty());
-        const bool fields_ok = seen.contains(QStringLiteral("42|1700000000123|discoverList"))
-                               || seen.contains(QStringLiteral("\"index\":42"))
-                                  || (seen.contains(QStringLiteral("42"))
-                                      && seen.contains(QStringLiteral("1700000000123"))
-                                      && seen.contains(QStringLiteral("discoverList"), Qt::CaseInsensitive));
+        const bool fields_ok = seen.contains(QStringLiteral("42|1700000000123|other"))
+                               || (seen.contains(QStringLiteral("\"index\":42"))
+                                   && seen.contains(QStringLiteral("\"topoKind\":\"other\"")));
         check(fields_ok, QStringLiteral("contract %1 frame fields").arg(c.runtime), seen);
         mark(fields_ok);
         // 标量透传:accepted/mpdu 真值/msdu 摘要必须完整到达脚本侧
@@ -256,9 +278,13 @@ bool test_decoded_frame_contract() {
                && seen.contains(QStringLiteral("\"frameType\":1"))
                && seen.contains(QStringLiteral("\"srcTei\":5"))
                && seen.contains(QStringLiteral("\"msduPresent\":true")))
-            : seen.contains(QStringLiteral("42|1700000000123|discoverList|true|1|5|true|MMeDiscoverNodeList")));
+            : seen.contains(QStringLiteral("42|1700000000123|other|true|1|5|true|MMeDiscoverNodeList")));
         check(scalar_ok, QStringLiteral("contract %1 scalar pass-through").arg(c.runtime), seen);
         mark(scalar_ok);
+        // 信道/信号质量:kind=other 的南网形态事件与全部信号字段须到达脚本侧
+        const bool sig_ok = seen.contains(QStringLiteral("7:-70,7:88,7:12,3:91:92:93:2:1"));
+        check(sig_ok, QStringLiteral("contract %1 channel signal fields").arg(c.runtime), seen);
+        mark(sig_ok);
         check(jumped == 42, QStringLiteral("contract %1 host.jumpToFrame").arg(c.runtime),
               QStringLiteral("jumped=%1").arg(jumped));
         mark(jumped == 42);
@@ -382,6 +408,54 @@ end)");
     return all_ok;
 }
 
+/// 信道数据判据 + 多站点合并顺序(插件投递门禁与 topo_input 共用判据)
+bool test_topo_channel_gate_and_merge() {
+    printf("\n=== topo channel gate / segment merge ===\n");
+    bool ok_all = true;
+    auto t = [&](bool ok, const char* name) { check(ok, QString::fromUtf8(name)); ok_all &= ok; };
+    TopoEvent empty;
+    TopoEvent sig; sig.rssi_entries = {{7, -70}};
+    TopoEvent proxy; proxy.proxy_tei = 3; proxy.proxy_up_rate = 91;
+    TopoEvent proxy0; proxy0.proxy_tei = 0;           // proto 缺省 0:不算代理
+    TopoEvent rates_only; rates_only.proxy_up_rate = 0; rates_only.min_link_rate = 0;
+    TopoEvent disc; disc.kind = TopoEventKind::DiscoverList;
+    t(!topo_event_for_plugin(empty) && !topo_event_has_channel_info(empty), "gate: empty other dropped");
+    t(topo_event_for_plugin(sig) && topo_event_has_channel_info(sig), "gate: other+rssi delivered");
+    t(topo_event_for_plugin(proxy), "gate: other+proxy tei delivered");
+    t(!topo_event_has_channel_info(proxy0), "gate: proxy_tei=0 not channel info");
+    t(!topo_event_has_channel_info(rates_only), "gate: rates without proxy tei not channel info");
+    t(topo_event_for_plugin(disc), "gate: discover delivered");
+    {   // 首段仅信道、后段真事件:真事件占首位,信道挪后续
+        TopoEvent first; QVector<TopoEvent> extras;
+        topo_merge_segment_event(first, extras, sig);
+        topo_merge_segment_event(first, extras, disc);
+        t(first.kind == TopoEventKind::DiscoverList && extras.size() == 1
+          && extras[0].rssi_entries == sig.rssi_entries, "merge: real event displaces channel-only first");
+    }
+    {   // 首段真事件、后段仅信道:信道进后续
+        TopoEvent first; QVector<TopoEvent> extras;
+        topo_merge_segment_event(first, extras, disc);
+        topo_merge_segment_event(first, extras, sig);
+        t(first.kind == TopoEventKind::DiscoverList && extras.size() == 1, "merge: channel-only after real goes to extras");
+    }
+    {   // 两个真事件:先到先占,与原行为一致;空段不并入
+        TopoEvent first; QVector<TopoEvent> extras;
+        TopoEvent cnf; cnf.kind = TopoEventKind::AssocCnf;
+        topo_merge_segment_event(first, extras, disc);
+        topo_merge_segment_event(first, extras, empty);
+        topo_merge_segment_event(first, extras, cnf);
+        t(first.kind == TopoEventKind::DiscoverList && extras.size() == 1
+          && extras[0].kind == TopoEventKind::AssocCnf, "merge: real events keep arrival order, empty skipped");
+    }
+    {   // 仅信道段落在空首位
+        TopoEvent first; QVector<TopoEvent> extras;
+        topo_merge_segment_event(first, extras, sig);
+        t(first.kind == TopoEventKind::Other && topo_event_has_channel_info(first) && extras.isEmpty(),
+          "merge: channel-only fills empty first");
+    }
+    return ok_all;
+}
+
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
     QCommandLineParser cli;
@@ -418,6 +492,7 @@ int main(int argc, char* argv[]) {
     all_ok &= test_plugin(ex_dir, "lua_report", std_frames, false);
     all_ok &= test_decoded_frame_contract();
     all_ok &= test_settings_env();
+    all_ok &= test_topo_channel_gate_and_merge();
 
     printf("\n========================================\n");
     printf("Total: %d passed, %d failed\n", g_pass, g_fail);

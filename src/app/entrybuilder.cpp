@@ -36,7 +36,9 @@ PreparedEntryPtr prepare_entry(ParseResult&& r) {
     pf.raw_wire = e.raw_wire;
     pf.data = e.raw_wire.isEmpty() ? e.raw_bytes : e.raw_wire;
     pf.arrival_us = r.arrival_us;
-    if (e.msdu.topo_event.kind != TopoEventKind::Other)
+    // kind=Other 但带信道数据的帧(南网单跳无线发现列表)也要复制,
+    // 否则插件拿不到信号强度/接收率/信噪比与代理链路质量
+    if (topo_event_for_plugin(e.msdu.topo_event))
         pf.topo_event = e.msdu.topo_event;
     // 标量透传:主程序已解析好的单值直接给插件
     pf.accepted = e.accepted;

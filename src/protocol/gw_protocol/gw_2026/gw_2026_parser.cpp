@@ -91,12 +91,8 @@ static void merge_msdu_learn(MsduInfo& dst, const MsduInfo& src) {
             add_orig_dst((quint16)src.msdu_dst_tei, src.msdu_dst_mac);
         for (const auto& p : src.orig_dsts) add_orig_dst(p.tei, p.mac);
     }
-    if (src.topo_event.kind != TopoEventKind::Other) {
-        if (dst.topo_event.kind == TopoEventKind::Other)
-            dst.topo_event = src.topo_event;
-        else
-            dst.topo_extra_events.append(src.topo_event);
-    }
+    // 真拓扑事件优先占首位;kind=Other 但带信道数据的段(无线发现列表)也并入,不丢信号数据
+    topo_merge_segment_event(dst.topo_event, dst.topo_extra_events, src.topo_event);
     // 稳健性:src 若本身已是合并结果,其 extras 一并传递(单站解析时恒空)。
     for (const auto& e : src.topo_extra_events) dst.topo_extra_events.append(e);
 }
