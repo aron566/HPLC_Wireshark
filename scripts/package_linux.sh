@@ -269,6 +269,18 @@ LD_LIBRARY_PATH=../lib ./hplc_mcp_server --listen 127.0.0.1 --port 9477 \\
 - \`tools/frame_wrap/\` — 原始报文 → 0x3C/0x3E 封装 txt GUI 工具
   (Linux 用 \`./tools/frame_wrap/frame_wrap.sh\` 启动,需 python3 + tkinter)
 - \`docs/\` — 用户手册(中英文)
+
+## 系统依赖
+
+图形库 \`libEGL.so.1\` 不随包(按 AppImage excludelist 由系统提供)。干净的
+Debian 13 等精简系统默认没有它,启动会报
+\`error while loading shared libraries: libEGL.so.1\`,装上即可:
+
+\`\`\`bash
+sudo apt install libegl1
+\`\`\`
+
+桌面版 Ubuntu/Debian 通常已自带,无需额外安装。
 - \`sdk/\` — 插件开发 SDK(发布契约 \`plugin_wire.proto\`、\`plugin_api\` 头、示例源码;开发指南 \`sdk/docs/PLUGIN_SDK.md\`)
 
 ## 详细文档
