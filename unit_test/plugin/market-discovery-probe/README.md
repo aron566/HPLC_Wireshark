@@ -32,6 +32,11 @@
   官方 feed 远端失败 → 缓存（source 固定为请求的官方地址，缓存里被改写的 source 不采信）→ 缓存损坏/远端体无 `plugins` 数组 → 内置副本；离线首次运行 → 内置 + 无社区；
   topic 为空/非法 → 关闭（不调 API）、换 topic 不复用旧缓存、`BPLC_MARKET_TOPIC=` 关闭；
   重入时作废上一轮只发一次 `loaded`；默认 fetcher 读 `file://` feed、拒绝 `ftp://` 回落缓存。
+- 官方校验锚定（`parse_anchor_manifest` / `anchor_url` / `sha256_hex`）：先直连官方校验服务器取
+  `/api/manifest`（`BPLC_MARKET_ANCHOR_URL` 覆盖、`off` 关闭，永不走镜像），feed 与聚合目录经镜像下载的
+  字节对上清单 sha256 → `Verified`；篡改 → 硬失败（feed 只剩内置副本、目录拒用且不回落实时搜索/缓存，
+  错误点名期望/实际/来源）；服务器不可达、未发布（sha256 null）、清单地址与实际文件不一致 → 回落现状
+  并明示未锚定；清单畸形（非 JSON / version≠1 / sha256 非法）拒绝。
 
 ## 构建与运行
 
@@ -41,4 +46,4 @@ QT_ROOT=/path/to/Qt/6.11.3/gcc_64 bash build.sh
 ```
 
 无输入文件（feed / 搜索结果现场合成；缓存写在临时目录，`BPLC_MARKET_CACHE_DIR` 指向临时目录）。
-预期：`RESULT: ALL PASS (140 checks)`，exit 0。CI 由 `unit_test/ci/probe_suite.sh` 登记并钉死检查数。
+预期：`RESULT: ALL PASS (168 checks)`，exit 0。CI 由 `unit_test/ci/probe_suite.sh` 登记并钉死检查数。

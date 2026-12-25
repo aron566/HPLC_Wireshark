@@ -9,7 +9,8 @@
 ///          缓存原子写读、回落顺序(远端 → 缓存 → 内置)、topic TTL / 强制刷新 / 限流保留结果、
 ///          topic 关闭、社区来源不走镜像(官方 feed/聚合目录才走)、同名社区并列(entry_key)与
 ///          替换判定(replace_target)、聚合目录解析校验(版本/topic/48 h/逐条复核/stars 排序)与
-///          来源顺序(聚合目录 → 实时搜索 → 缓存,BPLC_MARKET_CATALOG 前插/off)、并发上限、重入作废。
+///          来源顺序(聚合目录 → 实时搜索 → 缓存,BPLC_MARKET_CATALOG 前插/off)、并发上限、重入作废、
+///          官方校验锚定(清单解析/锚定通过/篡改硬失败/服务器不可达与未发布回落明示)。
 ///          预期输出 `RESULT: ALL PASS (N checks)`,exit 0。
 #include <QCoreApplication>
 #include <QDateTime>
@@ -878,7 +879,8 @@ int main(int argc, char** argv) {
         check(run_load(lc, true, &r) && r.topic_source == MarketTopicSource::Catalog &&
                   r.topic_tier == MarketTier::Remote && r.catalog_url == kCat,
               "catalog loader: community plugins from the aggregated catalog");
-        check(cnet.search_calls == 0 && cnet.calls == QStringList{mirror + kCat},
+        check(cnet.search_calls == 0 &&
+                  cnet.calls == QStringList({market_discovery::anchor_url(), mirror + kCat}),
               "catalog loader: no GitHub search and no per-repo fetch when catalog is valid");
         check(r.plugins.size() == 4 && r.topic_repo_count == 2,
               "catalog loader: 2 official + 2 same-named community entries");
@@ -908,8 +910,9 @@ int main(int argc, char** argv) {
                   r.catalog_error.contains("48 h") && snet.search_calls == 1 &&
                   find(r.plugins, "comm-b") != nullptr,
               "catalog loader: stale catalog -> live GitHub search");
-        check(snet.calls.indexOf(mirror + kCat) == 0 &&
-                  snet.calls.indexOf(market_discovery::search_url("bplc-plugin")) == 1,
+        check(snet.calls.indexOf(market_discovery::anchor_url()) == 0 &&
+                  snet.calls.indexOf(mirror + kCat) == 1 &&
+                  snet.calls.indexOf(market_discovery::search_url("bplc-plugin")) == 2,
               "catalog loader: fallback order catalog -> search");
         // 目录与搜索都失败 → 磁盘缓存
         FakeNet dead;
@@ -942,7 +945,8 @@ int main(int argc, char** argv) {
             "carol", "c", 1, QJsonArray{plugin_obj("comm-c", QJsonArray{version_obj("1.0.0")})})}));
         lc.fetcher = pnet.fn();
         check(run_load(lc, true, &r) && r.topic_source == MarketTopicSource::Catalog &&
-                  r.catalog_url == custom && pnet.calls == QStringList{custom} &&
+                  r.catalog_url == custom &&
+                  pnet.calls == QStringList({market_discovery::anchor_url(), custom}) &&
                   find(r.plugins, "comm-c") != nullptr,
               "catalog loader: prepended catalog tried first, never mirrored");
         // 前插地址无效 → 退到官方目录
@@ -951,9 +955,201 @@ int main(int argc, char** argv) {
         qnet.routes[mirror + kCat] = ok_body(catalog_bytes(cat_items));
         lc.fetcher = qnet.fn();
         check(run_load(lc, true, &r) && r.catalog_url == kCat &&
-                  qnet.calls == QStringList({custom, mirror + kCat}),
+                  qnet.calls == QStringList({market_discovery::anchor_url(), custom, mirror + kCat}),
               "catalog loader: invalid prepended catalog falls through to the official catalog");
         qunsetenv("BPLC_MARKET_CATALOG");
+    }
+
+    // ---------------- 16. 官方校验锚定(Magpie 式) ----------------
+    {
+        const QString kAnchor = market_discovery::anchor_url();
+        check(kAnchor == "https://market.aron566.dpdns.org/api/manifest",
+              "anchor: default manifest URL is the official verification server");
+        qputenv("BPLC_MARKET_ANCHOR_URL", "off");
+        check(market_discovery::anchor_url().isEmpty(), "anchor: BPLC_MARKET_ANCHOR_URL=off disables");
+        qputenv("BPLC_MARKET_ANCHOR_URL", "https://anchor.example/manifest");
+        check(market_discovery::anchor_url() == "https://anchor.example/manifest",
+              "anchor: BPLC_MARKET_ANCHOR_URL overrides");
+        qunsetenv("BPLC_MARKET_ANCHOR_URL");
+        check(market_discovery::sha256_hex(QByteArray()) ==
+                  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "anchor: sha256_hex matches the empty-input vector");
+
+        auto manifest_bytes = [](const QJsonValue& feed_sha, const QJsonValue& comm_sha,
+                                 const QString& feed_url = kOfficialUrl,
+                                 const QString& comm_url = QString()) {
+            return QJsonDocument(QJsonObject{
+                {"version", 1},
+                {"generated_at", "2026-12-25T00:00:00Z"},
+                {"feed", QJsonObject{{"url", feed_url}, {"sha256", feed_sha}}},
+                {"community", QJsonObject{{"url", comm_url.isEmpty()
+                                                      ? market_discovery::default_catalog_url()
+                                                      : comm_url},
+                                          {"sha256", comm_sha}}},
+                {"packages", QJsonArray{}}})
+                .toJson();
+        };
+        // 清单解析:已发布 / 未发布(null)/ 畸形
+        {
+            MarketAnchorManifest m;
+            QString err;
+            const QString sha = market_discovery::sha256_hex(official_feed);
+            check(market_discovery::parse_anchor_manifest(
+                      manifest_bytes(sha, QJsonValue::Null), &m, &err) &&
+                      m.feed_sha256 == sha && m.community_sha256.isEmpty() &&
+                      m.feed_url == kOfficialUrl,
+                  "anchor: manifest parses, null sha256 = unpublished");
+            check(!market_discovery::parse_anchor_manifest(
+                      manifest_bytes(QStringLiteral("xyz"), QJsonValue::Null), &m, &err) &&
+                      !err.isEmpty(),
+                  "anchor: malformed sha256 rejected");
+            check(!market_discovery::parse_anchor_manifest("not json", &m, &err),
+                  "anchor: non-JSON manifest rejected");
+            check(!market_discovery::parse_anchor_manifest(
+                      R"({"version":2,"feed":{},"community":{}})", &m, &err),
+                  "anchor: manifest version != 1 rejected");
+        }
+
+        const QByteArray cat_body = catalog_bytes(QJsonArray{cat_item(
+            "alice", "a", 2,
+            QJsonArray{plugin_obj("comm-a", QJsonArray{version_obj("1.0.0")})})});
+        const QString feed_sha = market_discovery::sha256_hex(official_feed);
+        const QString cat_sha = market_discovery::sha256_hex(cat_body);
+        auto anchor_loader = [&](MarketLoader& l, FakeNet& anet, const QString& cdir) {
+            make_loader(l);
+            l.fetcher = anet.fn();
+            l.cache_dir_override = cdir;
+        };
+
+        // 场景一:锚定通过(feed 与目录都经镜像下载,字节对上官方清单)
+        {
+            FakeNet anet;
+            anet.routes[kAnchor] = ok_body(manifest_bytes(feed_sha, cat_sha));
+            anet.routes[mirror + kCat] = ok_body(cat_body);
+            MarketLoader la;
+            anchor_loader(la, anet, tmp.filePath("anchor-ok-cache"));
+            check(run_load(la, true, &r) && r.official_tier == MarketTier::Remote &&
+                      r.topic_source == MarketTopicSource::Catalog,
+                  "anchor ok: feed and catalog load as before");
+            check(r.official_anchor == MarketAnchorState::Verified &&
+                      r.catalog_anchor == MarketAnchorState::Verified &&
+                      r.anchor_error.isEmpty(),
+                  "anchor ok: both files verified against the official manifest");
+            check(anet.calls.first() == kAnchor && !anet.calls.contains(mirror + kAnchor),
+                  "anchor ok: manifest fetched first, direct, never mirrored");
+            check(find(r.plugins, "comm-a") != nullptr && find(r.plugins, "lua-diag") != nullptr,
+                  "anchor ok: official and community entries listed");
+        }
+
+        // 场景二:篡改硬失败——feed 字节与清单不符(镜像改写)
+        {
+            const QByteArray tampered = feed_bytes(QJsonArray{
+                plugin_obj("js-topo", QJsonArray{version_obj("9.9.9")}, "mallory"),
+                plugin_obj("evil", QJsonArray{version_obj("1.0.0")}, "mallory")});
+            FakeNet anet;
+            anet.routes[kAnchor] = ok_body(manifest_bytes(feed_sha, cat_sha));
+            anet.routes[mirror + kCat] = ok_body(cat_body);
+            FakeNet toff;
+            toff.routes[kOfficialUrl] = ok_body(tampered, mirror);
+            MarketLoader lb;
+            anchor_loader(lb, anet, tmp.filePath("anchor-ok-cache"));  // 缓存里已有好 feed
+            lb.official_fetcher = toff.fn();
+            check(run_load(lb, true, &r), "anchor tamper feed: load finished");
+            check(r.official_anchor == MarketAnchorState::Mismatch &&
+                      r.official_tier == MarketTier::Embedded,
+                  "anchor tamper feed: hard fail, embedded copy only (cache not used)");
+            check(find(r.plugins, "evil") == nullptr,
+                  "anchor tamper feed: tampered entries never listed");
+            check(r.official_error.contains(feed_sha) &&
+                      r.official_error.contains(market_discovery::sha256_hex(tampered)) &&
+                      r.official_error.contains(mirror + kOfficialUrl),
+                  "anchor tamper feed: error names expected / actual / source");
+            check(r.catalog_anchor == MarketAnchorState::Verified &&
+                      find(r.plugins, "comm-a") != nullptr,
+                  "anchor tamper feed: catalog still anchored and listed");
+        }
+
+        // 场景二b:篡改硬失败——聚合目录字节与清单不符,不回落实时搜索/缓存
+        {
+            const QByteArray tampered_cat = catalog_bytes(QJsonArray{cat_item(
+                "mallory", "a", 99,
+                QJsonArray{plugin_obj("comm-evil", QJsonArray{version_obj("1.0.0")})})});
+            FakeNet anet;
+            anet.routes[kAnchor] = ok_body(manifest_bytes(feed_sha, cat_sha));
+            anet.routes[mirror + kCat] = ok_body(tampered_cat);
+            anet.routes[market_discovery::search_url("bplc-plugin")] =
+                ok_body(search_bytes(QJsonArray{repo_item("r2", "p")}));
+            anet.routes[repo_raw("r2", "p")] = net.routes.value(repo_raw("r2", "p"));
+            MarketLoader lc2;
+            anchor_loader(lc2, anet, tmp.filePath("anchor-ok-cache"));  // 有 topic 缓存也不用
+            check(run_load(lc2, true, &r), "anchor tamper catalog: load finished");
+            check(r.catalog_anchor == MarketAnchorState::Mismatch &&
+                      r.topic_tier == MarketTier::None &&
+                      r.topic_source == MarketTopicSource::None,
+                  "anchor tamper catalog: hard fail, no community entries");
+            check(anet.search_calls == 0 && find(r.plugins, "comm-evil") == nullptr &&
+                      find(r.plugins, "comm-a") == nullptr,
+                  "anchor tamper catalog: no live-search or cache fallback");
+            check(r.catalog_error.contains(cat_sha) &&
+                      r.catalog_error.contains(market_discovery::sha256_hex(tampered_cat)) &&
+                      r.catalog_error.contains(mirror + kCat),
+                  "anchor tamper catalog: error names expected / actual / source");
+            check(r.official_anchor == MarketAnchorState::Verified &&
+                      find(r.plugins, "lua-diag") != nullptr,
+                  "anchor tamper catalog: official feed unaffected");
+        }
+
+        // 场景三:服务器不可达 → 回落现状并明示未锚定
+        {
+            FakeNet anet;
+            anet.routes[kAnchor] = fail("Host not found");
+            anet.routes[mirror + kCat] = ok_body(cat_body);
+            MarketLoader ld;
+            anchor_loader(ld, anet, tmp.filePath("anchor-down-cache"));
+            check(run_load(ld, true, &r) && r.official_tier == MarketTier::Remote &&
+                      r.topic_source == MarketTopicSource::Catalog &&
+                      find(r.plugins, "comm-a") != nullptr,
+                  "anchor down: status-quo loading still works");
+            check(r.official_anchor == MarketAnchorState::Unanchored &&
+                      r.catalog_anchor == MarketAnchorState::Unanchored &&
+                      r.anchor_error.contains(QStringLiteral("未锚定")),
+                  "anchor down: explicitly unanchored, never shown verified");
+        }
+
+        // 未发布(sha256 null,当前服务器现状)→ 回落现状并明示未锚定
+        {
+            FakeNet anet;
+            anet.routes[kAnchor] =
+                ok_body(manifest_bytes(QJsonValue::Null, QJsonValue::Null));
+            anet.routes[mirror + kCat] = ok_body(cat_body);
+            MarketLoader le2;
+            anchor_loader(le2, anet, tmp.filePath("anchor-unpub-cache"));
+            check(run_load(le2, true, &r) && r.official_tier == MarketTier::Remote &&
+                      r.topic_source == MarketTopicSource::Catalog,
+                  "anchor unpublished: status-quo loading still works");
+            check(r.official_anchor == MarketAnchorState::Unanchored &&
+                      r.catalog_anchor == MarketAnchorState::Unanchored &&
+                      r.anchor_error.contains(QStringLiteral("未发布")),
+                  "anchor unpublished: explicitly unanchored (not published)");
+        }
+
+        // 清单地址与实际文件不一致(清单指向另一文件)→ 不锚定,不误杀
+        {
+            FakeNet anet;
+            anet.routes[kAnchor] = ok_body(manifest_bytes(
+                feed_sha, cat_sha,
+                QStringLiteral("https://example.invalid/other/feed.json")));
+            anet.routes[mirror + kCat] = ok_body(cat_body);
+            MarketLoader lf;
+            anchor_loader(lf, anet, tmp.filePath("anchor-url-cache"));
+            check(run_load(lf, true, &r) && r.official_tier == MarketTier::Remote &&
+                      find(r.plugins, "lua-diag") != nullptr,
+                  "anchor url mismatch: feed still loads (no false hard fail)");
+            check(r.official_anchor == MarketAnchorState::Unanchored &&
+                      r.anchor_error.contains(QStringLiteral("不一致")) &&
+                      r.catalog_anchor == MarketAnchorState::Verified,
+                  "anchor url mismatch: feed unanchored with reason, catalog verified");
+        }
     }
 
     if (g_fails == 0)

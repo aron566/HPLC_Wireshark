@@ -97,13 +97,23 @@ The only mirrored files are those of the official market repository: the
 official `market.json` and the aggregated community catalog
 (`dist/community.json`, see below). The mirror is a fallback for networks
 where the origin is unreachable (in `auto` mode, mainland-China egress;
-see the strategy above), not a default trust expansion: the catalog shares
-the official feed's trust surface (the frozen stance — feed and `sha256`
-travel the same source). The risk is explicit: a compromised mirror could
-rewrite the whole catalog (community package URLs, `sha256`, and
-repo/source/author fields) and client-side checks would still pass, exactly
-as it could rewrite the official feed. This is accepted for the official
-repository's files only; it does not extend to community sources.
+see the strategy above); the source of these two files (origin or mirror)
+does not matter because both are anchored to the official verification
+server (Magpie-style): before loading, the client fetches
+`https://market.aron566.dpdns.org/api/manifest` directly (never mirrored;
+`BPLC_MARKET_ANCHOR_URL` overrides, `off` disables) and the downloaded
+bytes' SHA-256 must equal the manifest value (the manifest URL must also
+match the file actually requested). A mismatch is a hard failure: the file
+is rejected with an error naming expected / actual / source, with no
+fallback to a mirror-supplied checksum, the disk cache, or live search
+(the official list falls back only to the compiled-in copy). Community
+package checksums stay inside the catalog, so anchoring the catalog
+closes the trust chain. If the verification server is unreachable, the
+manifest is unpublished (`sha256: null`), or its URL names a different
+file, loading falls back to the previous same-source behaviour and the
+status line explicitly says 未锚定校验 (not anchored) — never shown as
+verified. Anchored loads show 官方校验已锚定； a mismatch shows
+官方校验不一致，已拒绝该文件.
 
 ## Community plugins (GitHub topic discovery)
 

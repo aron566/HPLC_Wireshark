@@ -133,6 +133,11 @@ struct I18nRegMarket {
         trl::register_en("社区插件：加载失败", "Community Plugins: Load Failed");
         trl::register_en("社区插件：聚合目录", "Community Plugins: Aggregated Catalog");
         trl::register_en("社区插件：GitHub 实时搜索", "Community Plugins: Live GitHub Search");
+        trl::register_en("官方校验已锚定", "Officially Verified (Anchored)");
+        trl::register_en("官方校验不一致，已拒绝该文件",
+                         "Official Verification Mismatch, File Rejected");
+        trl::register_en("官方校验服务不可达，未锚定校验",
+                         "Official Verification Service Unreachable, Not Anchored");
         trl::register_en("替换已安装插件", "Replace Installed Plugin");
         trl::register_en("将替换已安装的 %1（来源 %2）。\n是否继续？",
                          "This Will Replace the Installed %1 (Source %2).\nContinue?");
@@ -470,6 +475,18 @@ void PluginMarketDialog::on_market_loaded(const MarketLoadResult& r) {
         notes << trl::L("社区插件：缓存");
     else if (r.topic_tier == MarketTier::None && !r.topic_error.isEmpty())
         notes << trl::L("社区插件：加载失败");
+    // 官方校验锚定:已锚定才显示已验证;不一致硬失败点名;其余明示未锚定原因
+    if (r.official_anchor == MarketAnchorState::Mismatch ||
+        r.catalog_anchor == MarketAnchorState::Mismatch)
+        notes << trl::L("官方校验不一致，已拒绝该文件");
+    else if (r.official_anchor == MarketAnchorState::Verified &&
+             (r.topic_source != MarketTopicSource::Catalog ||
+              r.catalog_anchor == MarketAnchorState::Verified))
+        notes << trl::L("官方校验已锚定");
+    else if (!r.anchor_error.isEmpty())
+        notes << r.anchor_error;
+    else
+        notes << trl::L("官方校验服务不可达，未锚定校验");
     m_status_note = notes.isEmpty() ? QString()
                                     : QStringLiteral("  ·  ") + notes.join(QStringLiteral("  ·  "));
     m_feed = r.plugins;

@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -38,6 +39,19 @@ struct I18nRegMarketDiscovery {
         trl::register_en("GitHub 接口限流", "GitHub API Rate Limited");
         trl::register_en("无效的 topic：%1", "Invalid Topic: %1");
         trl::register_en("聚合目录无效：%1", "Invalid Community Catalog: %1");
+        trl::register_en("官方校验服务不可达，未锚定校验",
+                         "Official Verification Service Unreachable, Not Anchored");
+        trl::register_en("官方校验清单未发布，未锚定校验",
+                         "Official Verification Manifest Not Published, Not Anchored");
+        trl::register_en("官方校验清单与当前文件地址不一致，未锚定校验",
+                         "Official Verification Manifest URL Mismatch, Not Anchored");
+        trl::register_en("官方校验已关闭，未锚定校验",
+                         "Official Verification Disabled, Not Anchored");
+        trl::register_en("官方校验不一致：期望 %1，实际 %2，来源 %3",
+                         "Official Verification Mismatch: Expected %1, Got %2, Source %3");
+        trl::register_en("官方校验清单无效：%1", "Invalid Official Verification Manifest: %1");
+        trl::register_en("官方列表未远端下载，未锚定校验",
+                         "Official List Not Downloaded, Not Anchored");
     }
 };
 const I18nRegMarketDiscovery g_i18n_reg_market_discovery;
@@ -48,6 +62,7 @@ const char kTopicCacheFile[] = "topic.json";
 const char kEmbeddedFeed[] = ":/market/market.json";
 const char kOfficialCatalog[] =
     "https://raw.githubusercontent.com/aron566/BPLC_Plugin_Market/dist/community.json";
+const char kAnchorManifest[] = "https://market.aron566.dpdns.org/api/manifest";
 
 /// GitHub 登录名:字母数字与连字符,≤ 39
 bool valid_owner(const QString& s) {
@@ -286,6 +301,71 @@ bool market_discovery::is_official_catalog_url(const QString& url) {
     return url == default_catalog_url();
 }
 
+QString market_discovery::anchor_url() {
+    const QString env = qEnvironmentVariable("BPLC_MARKET_ANCHOR_URL").trimmed();
+    if (env.compare(QStringLiteral("off"), Qt::CaseInsensitive) == 0) return QString();
+    return env.isEmpty() ? QString::fromLatin1(kAnchorManifest) : env;
+}
+
+QString market_discovery::sha256_hex(const QByteArray& body) {
+    return QString::fromLatin1(
+        QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex());
+}
+
+bool market_discovery::parse_anchor_manifest(const QByteArray& json,
+                                             MarketAnchorManifest* out,
+                                             QString* err) {
+    auto fail = [err](const QString& why) {
+        if (err) *err = trl::L("官方校验清单无效：%1").arg(why);
+        return false;
+    };
+    QJsonParseError pe;
+    const QJsonDocument doc = QJsonDocument::fromJson(json, &pe);
+    if (pe.error != QJsonParseError::NoError || !doc.isObject())
+        return fail(QStringLiteral("not a JSON object"));
+    const QJsonObject root = doc.object();
+    if (root.value(QStringLiteral("version")).toInt(-1) != 1)
+        return fail(QStringLiteral("unsupported version"));
+    MarketAnchorManifest m;
+    m.generated_at = root.value(QStringLiteral("generated_at")).toString();
+    auto section = [&root, &fail](const char* name, QString* url, QString* sha) {
+        const QJsonValue v = root.value(QLatin1String(name));
+        if (!v.isObject()) return fail(QStringLiteral("missing %1").arg(QLatin1String(name)));
+        const QJsonObject o = v.toObject();
+        *url = o.value(QStringLiteral("url")).toString();
+        const QJsonValue sv = o.value(QStringLiteral("sha256"));
+        if (sv.isNull() || sv.isUndefined()) {
+            sha->clear();   // 未发布:不锚定,回落现状并明示
+            return true;
+        }
+        if (!sv.isString()) return fail(QStringLiteral("%1 sha256 not a string").arg(QLatin1String(name)));
+        *sha = sv.toString().trimmed().toLower();
+        if (!PluginMarket::is_sha256_hex(*sha))
+            return fail(QStringLiteral("%1 sha256 malformed").arg(QLatin1String(name)));
+        return true;
+    };
+    if (!section("feed", &m.feed_url, &m.feed_sha256)) return false;
+    if (!section("community", &m.community_url, &m.community_sha256)) return false;
+    if (out) *out = m;
+    return true;
+}
+
+namespace {
+/// 对照官方清单校验一份下载字节:清单未发布该文件、或清单 url 与实际请求地址
+/// 不一致(清单指向另一文件)时不锚定;已发布且地址一致时必须逐字节对上。
+MarketAnchorState check_anchor(const QString& expected_sha,
+                               const QString& manifest_url,
+                               const QString& actual_url, const QByteArray& body,
+                               QString* actual_sha) {
+    if (expected_sha.isEmpty() || manifest_url != actual_url)
+        return MarketAnchorState::Unanchored;
+    const QString actual = market_discovery::sha256_hex(body);
+    if (actual_sha) *actual_sha = actual;
+    return actual == expected_sha ? MarketAnchorState::Verified
+                                  : MarketAnchorState::Mismatch;
+}
+}  // namespace
+
 bool market_discovery::parse_catalog(const QByteArray& json, const QString& topic,
                                      qint64 now_secs, QList<MarketTopicRepo>* repos,
                                      QList<QByteArray>* feeds, QString* err) {
@@ -405,6 +485,8 @@ struct MarketLoader::Run {
     QString cache_dir;
     QString topic;
     QString mirror_prefix;
+    MarketAnchorManifest anchor;   ///< 官方校验清单(anchor_fetched 时有效)
+    bool    anchor_fetched = false;
     MarketLoadResult result;
     QList<MarketPlugin> official;
     QList<MarketPlugin> unofficial;
@@ -518,7 +600,46 @@ void MarketLoader::load(const QString& feed_url, bool force_remote) {
                                   : market_discovery::default_topic();
     run->result.topic = run->topic;
     m_max_in_flight = 0;
-    load_official(run);
+    load_anchor(run);
+}
+
+/// 先取官方校验清单(直连官方服务器,永不走镜像),再下 feed/聚合目录比对;
+/// 服务器不可达/未发布/已关闭只记录未锚定原因,回落现状,不阻塞加载。
+void MarketLoader::load_anchor(const std::shared_ptr<Run>& run) {
+    const QString url = market_discovery::anchor_url();
+    if (url.isEmpty()) {
+        run->result.anchor_error = trl::L("官方校验已关闭，未锚定校验");
+        qInfo("[market] anchor: disabled, unanchored");
+        load_official(run);
+        return;
+    }
+    if (QUrl(run->feed_url).scheme().toLower() != QStringLiteral("https")) {
+        // 本地 file:// 等开发 feed 不与官方清单比对
+        run->result.anchor_error = trl::L("官方校验清单与当前文件地址不一致，未锚定校验");
+        load_official(run);
+        return;
+    }
+    QPointer<MarketLoader> self(this);
+    fetcher(url, [self, run, url](const MarketFetchResult& r) {
+        if (!self || run->gen != self->m_generation) return;
+        QString err = r.error;
+        if (r.ok && market_discovery::parse_anchor_manifest(r.body, &run->anchor, &err)) {
+            run->anchor_fetched = true;
+            if (run->anchor.feed_sha256.isEmpty() &&
+                run->anchor.community_sha256.isEmpty())
+                run->result.anchor_error = trl::L("官方校验清单未发布，未锚定校验");
+            qInfo("[market] anchor: manifest %s generated_at=%s feed_sha256=%s community_sha256=%s",
+                  qPrintable(url), qPrintable(run->anchor.generated_at),
+                  run->anchor.feed_sha256.isEmpty() ? "(unpublished)" : qPrintable(run->anchor.feed_sha256),
+                  run->anchor.community_sha256.isEmpty() ? "(unpublished)" : qPrintable(run->anchor.community_sha256));
+        } else {
+            if (err.isEmpty()) err = QStringLiteral("fetch failed");
+            run->result.anchor_error = trl::L("官方校验服务不可达，未锚定校验");
+            qWarning("[market] anchor: %s unreachable/invalid (%s), unanchored fallback",
+                     qPrintable(url), qPrintable(err));
+        }
+        self->load_official(run);
+    });
 }
 
 void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
@@ -526,6 +647,38 @@ void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
     official_fetcher(run->feed_url, [self, run](const MarketFetchResult& r) {
         if (!self || run->gen != self->m_generation) return;
         QString err = r.error;
+        if (r.ok && run->anchor_fetched) {
+            // 官方校验锚定:清单已发布且地址一致时,下载字节必须对上清单值
+            QString actual;
+            const MarketAnchorState st = check_anchor(
+                run->anchor.feed_sha256, run->anchor.feed_url, run->feed_url,
+                r.body, &actual);
+            if (st == MarketAnchorState::Mismatch) {
+                // 硬失败:拒用该文件,不回落镜像自带校验和、也不用磁盘缓存
+                // (缓存可能来自锚定前的镜像);只剩编译进来的内置副本。
+                const QString source = r.mirror_prefix.isEmpty()
+                                           ? run->feed_url
+                                           : r.mirror_prefix + run->feed_url;
+                run->mirror_prefix = r.mirror_prefix;  // 前缀只是传输,目录另有锚定
+                run->result.official_anchor = MarketAnchorState::Mismatch;
+                run->result.official_error =
+                    trl::L("官方校验不一致：期望 %1，实际 %2，来源 %3")
+                        .arg(run->anchor.feed_sha256, actual, source);
+                qWarning("[market] anchor: official feed MISMATCH expected=%s actual=%s source=%s, rejected",
+                         qPrintable(run->anchor.feed_sha256), qPrintable(actual),
+                         qPrintable(source));
+                self->official_embedded(run);
+                return;
+            }
+            if (st == MarketAnchorState::Verified) {
+                run->result.official_anchor = MarketAnchorState::Verified;
+                qInfo("[market] anchor: official feed verified sha256=%s", qPrintable(actual));
+            } else if (run->result.anchor_error.isEmpty()) {
+                run->result.anchor_error = run->anchor.feed_sha256.isEmpty()
+                    ? trl::L("官方校验清单未发布，未锚定校验")
+                    : trl::L("官方校验清单与当前文件地址不一致，未锚定校验");
+            }
+        }
         if (r.ok) {
             QString perr;
             QList<MarketPlugin> list;
@@ -557,6 +710,9 @@ void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
             err = perr;
         }
         run->result.official_error = err;
+        if (run->anchor_fetched && !run->anchor.feed_sha256.isEmpty() &&
+            run->result.anchor_error.isEmpty())
+            run->result.anchor_error = trl::L("官方列表未远端下载，未锚定校验");
         qWarning("[market] official feed remote failed (%s), falling back",
                  qPrintable(err));
         // 回落 1:磁盘缓存
@@ -577,21 +733,27 @@ void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
                 return;
             }
         }
-        // 回落 2:编译进来的内置副本(source 记为官方默认地址,来源标签仍显示官方市场)
-        const QByteArray emb = market_discovery::embedded_feed();
-        QString perr;
-        const QList<MarketPlugin> list = PluginMarket::parse_feed(
-            emb, &perr,
-            QStringLiteral("https://raw.githubusercontent.com/aron566/"
-                           "BPLC_Plugin_Market/main/market.json"));
-        if (!emb.isEmpty() && perr.isEmpty()) {
-            run->official = list;
-            run->result.official_tier = MarketTier::Embedded;
-        } else {
-            run->result.official_tier = MarketTier::None;
-        }
-        self->load_topic(run);
+        // 回落 2:编译进来的内置副本
+        self->official_embedded(run);
     });
+}
+
+/// 内置副本(source 记为官方默认地址,来源标签仍显示官方市场);
+/// 远端/缓存都不可用、或锚定校验不一致硬失败时用它。
+void MarketLoader::official_embedded(const std::shared_ptr<Run>& run) {
+    const QByteArray emb = market_discovery::embedded_feed();
+    QString perr;
+    const QList<MarketPlugin> list = PluginMarket::parse_feed(
+        emb, &perr,
+        QStringLiteral("https://raw.githubusercontent.com/aron566/"
+                       "BPLC_Plugin_Market/main/market.json"));
+    if (!emb.isEmpty() && perr.isEmpty()) {
+        run->official = list;
+        run->result.official_tier = MarketTier::Embedded;
+    } else {
+        run->result.official_tier = MarketTier::None;
+    }
+    load_topic(run);
 }
 
 void MarketLoader::load_topic(const std::shared_ptr<Run>& run) {
@@ -625,8 +787,42 @@ void MarketLoader::try_catalog(const std::shared_ptr<Run>& run, int index) {
                                   ? PluginMarket::resolve_market_url(url, run->mirror_prefix)
                                   : url;
     QPointer<MarketLoader> self(this);
-    fetcher(fetch_url, [self, run, index, url](const MarketFetchResult& r) {
+    fetcher(fetch_url, [self, run, index, url, fetch_url](const MarketFetchResult& r) {
         if (!self || run->gen != self->m_generation) return;
+        if (r.ok && run->anchor_fetched &&
+            market_discovery::is_official_catalog_url(url)) {
+            // 官方校验锚定:聚合目录字节须对上清单值(来源直连/镜像不限);
+            // 自定义前插目录不锚定,沿用现状。社区包 sha256 在目录内,
+            // 目录被锚定后信任链闭合。
+            QString actual;
+            const MarketAnchorState st = check_anchor(
+                run->anchor.community_sha256, run->anchor.community_url, url,
+                r.body, &actual);
+            if (st == MarketAnchorState::Mismatch) {
+                // 硬失败:目录拒用,不回落实时搜索/缓存(防镜像整表改写后
+                // 静默换源掩盖篡改),社区条目本轮为空并明示原因。
+                run->result.catalog_anchor = MarketAnchorState::Mismatch;
+                run->result.catalog_error =
+                    trl::L("官方校验不一致：期望 %1，实际 %2，来源 %3")
+                        .arg(run->anchor.community_sha256, actual, fetch_url);
+                run->result.topic_error = run->result.catalog_error;
+                run->result.topic_tier = MarketTier::None;
+                qWarning("[market] anchor: community catalog MISMATCH expected=%s actual=%s source=%s, rejected",
+                         qPrintable(run->anchor.community_sha256), qPrintable(actual),
+                         qPrintable(fetch_url));
+                self->finish(run);
+                return;
+            }
+            if (st == MarketAnchorState::Verified) {
+                run->result.catalog_anchor = MarketAnchorState::Verified;
+                qInfo("[market] anchor: community catalog verified sha256=%s",
+                      qPrintable(actual));
+            } else if (run->result.anchor_error.isEmpty()) {
+                run->result.anchor_error = run->anchor.community_sha256.isEmpty()
+                    ? trl::L("官方校验清单未发布，未锚定校验")
+                    : trl::L("官方校验清单与当前文件地址不一致，未锚定校验");
+            }
+        }
         QString err = r.error;
         QList<MarketTopicRepo> repos;
         QList<QByteArray> feeds;
@@ -827,10 +1023,14 @@ void MarketLoader::finish(const std::shared_ptr<Run>& run) {
     run->result.plugins =
         market_discovery::merge(run->official, run->unofficial, &run->dropped);
     run->result.dropped = run->dropped;
-    qInfo("[market] loaded: official=%d (tier %d), community=%d from %d repos (tier %d, source %d)",
+    qInfo("[market] loaded: official=%d (tier %d, anchor %d), community=%d from %d repos (tier %d, source %d, catalog anchor %d)%s",
           int(run->official.size()), int(run->result.official_tier),
+          int(run->result.official_anchor),
           int(run->result.plugins.size() - run->official.size()),
           run->result.topic_repo_count, int(run->result.topic_tier),
-          int(run->result.topic_source));
+          int(run->result.topic_source), int(run->result.catalog_anchor),
+          run->result.anchor_error.isEmpty()
+              ? ""
+              : qPrintable(QStringLiteral(" unanchored: ") + run->result.anchor_error));
     emit loaded(run->result);
 }

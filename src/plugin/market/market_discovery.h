@@ -17,8 +17,15 @@
 ///     3. 磁盘缓存 market-cache/topic.json(不论新旧)→ 本会话上次结果 → 无。
 ///   - 镜像:社区实时发现与包下载(仓库 raw market.json、社区插件包与 README)一律直连,不走镜像;
 ///     官方聚合目录与官方 feed 同走镜像回落(中国大陆无法直连时才走,auto 按出口地区判定,
-///     与 mirror_mode/mirror_list 一致),信任面与官方 feed 一致(冻结口径);镜像可整表改写
-///     目录的风险明示于 MARKET.md,此接受仅限官方仓库文件。
+///     与 mirror_mode/mirror_list 一致),来源不限(直连/镜像均可)。
+///   - 官方校验锚定(Magpie 式):加载前先向官方校验服务器取清单
+///     (默认 https://market.aron566.dpdns.org/api/manifest,BPLC_MARKET_ANCHOR_URL
+///     可覆盖、设为 off 关闭),feed 与聚合目录的下载字节 SHA-256 须等于清单值
+///     (且清单 url 须与实际请求地址一致,否则该文件不锚定);对不上硬失败——拒用
+///     该文件、不回落镜像自带校验和/缓存/实时搜索,报错点名期望/实际/来源。
+///     服务器不可达、清单未发布(sha256 为 null)或地址不一致时回落现状(同源校验),
+///     结果明示未锚定,不得显示为已验证。社区包仍以聚合目录内 sha256 为准,
+///     聚合目录本身被锚定后信任链闭合。
 ///   - 社区条目:只保留 sha256 合法且 url 为 https 的版本;author 一律为仓库 owner
 ///     (包自述的 author 不采信);source = 该 raw 地址;与官方同名时丢弃社区条目
 ///     (官方优先,日志记录)。
@@ -80,6 +87,22 @@ enum class MarketTier { None, Remote, Cache, Embedded, Disabled };
 /// @brief 社区条目的实际来源(状态栏展示)
 enum class MarketTopicSource { None, Catalog, Live, Cache, Session };
 
+/// @brief 官方校验锚定状态(状态栏展示;未锚定不得显示为已验证)
+enum class MarketAnchorState {
+    Unanchored,  ///< 服务器不可达 / 未发布 / 地址不一致 / 已关闭:回落现状
+    Verified,    ///< 下载字节 SHA-256 与官方清单一致
+    Mismatch,    ///< 与官方清单不一致:硬失败,文件拒用
+};
+
+/// @brief 官方校验服务器清单(/api/manifest)中与客户端有关的部分
+struct MarketAnchorManifest {
+    QString feed_url;          ///< 清单声明的官方 feed 地址
+    QString feed_sha256;       ///< 空 = 未发布(null),不锚定
+    QString community_url;     ///< 清单声明的聚合目录地址
+    QString community_sha256;  ///< 空 = 未发布(null),不锚定
+    QString generated_at;      ///< 清单生成时间(仅记录)
+};
+
 /// @brief 一次加载的汇总结果
 struct MarketLoadResult {
     QList<MarketPlugin> plugins;        ///< 官方在前、社区在后(已去重)
@@ -91,6 +114,9 @@ struct MarketLoadResult {
     QString     catalog_url;            ///< 聚合目录命中时的地址(未命中为空)
     QString     catalog_error;          ///< 聚合目录不可用的原因(off / 拉取 / 校验失败)
     bool        topic_rate_limited = false;
+    MarketAnchorState official_anchor = MarketAnchorState::Unanchored; ///< 官方 feed 锚定状态
+    MarketAnchorState catalog_anchor = MarketAnchorState::Unanchored;  ///< 聚合目录锚定状态
+    QString     anchor_error;    ///< 未锚定原因(服务器不可达/未发布/地址不一致/已关闭)
     QString     topic;                  ///< 本次使用的 topic(空=已关闭)
     int         topic_repo_count = 0;   ///< 读到 market.json 的仓库数
     QStringList dropped;                ///< 被丢弃的社区条目(name@owner/repo:原因)
@@ -165,6 +191,18 @@ bool parse_catalog(const QByteArray& json, const QString& topic, qint64 now_secs
                    QList<MarketTopicRepo>* repos, QList<QByteArray>* feeds,
                    QString* err);
 
+/// @brief 官方校验清单地址:BPLC_MARKET_ANCHOR_URL 覆盖(设为 off 返回空=关闭锚定),
+///        默认 https://market.aron566.dpdns.org/api/manifest
+QString anchor_url();
+/// @brief 解析官方校验清单 {version:1, generated_at, feed:{url,sha256|null},
+///        community:{url,sha256|null}, packages:[...]}
+/// @details sha256 为 null/缺失 = 未发布,对应字段留空(不锚定);sha256 为字符串时
+///          须为合法 64 位十六进制,否则整体解析失败(按服务器不可达回落并明示)。
+bool parse_anchor_manifest(const QByteArray& json, MarketAnchorManifest* out,
+                           QString* err);
+/// @brief 字节的 SHA-256 小写十六进制
+QString sha256_hex(const QByteArray& body);
+
 /// @brief 缓存目录:BPLC_MARKET_CACHE_DIR > BPLC_DATA_DIR(AppDataLocation)/market-cache
 QString cache_dir();
 /// @brief 原子写缓存(QSaveFile:临时文件 + 改名)
@@ -207,7 +245,9 @@ signals:
 
 private:
     struct Run;
+    void load_anchor(const std::shared_ptr<Run>& run);
     void load_official(const std::shared_ptr<Run>& run);
+    void official_embedded(const std::shared_ptr<Run>& run);
     void load_topic(const std::shared_ptr<Run>& run);
     void try_catalog(const std::shared_ptr<Run>& run, int index);
     void load_topic_live(const std::shared_ptr<Run>& run);
