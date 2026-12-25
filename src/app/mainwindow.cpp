@@ -26,6 +26,7 @@
 #include "plugin_status_action.h"  // 非 ready 时停采集判定
 #include "market_dialog.h"
 #include "plugin_market.h"
+#include "theme.h"  // 插件 UiEnvironment 初始深色判定
 #include "QsLog.h"
 
 #include <QCoreApplication>
@@ -131,14 +132,13 @@ MainWindow::MainWindow(QWidget* parent)
     // 解析结果已由 CaptureController 排队投递到 GUI 线程(重建 dispatcher 无需重连)
     connect(m_capture, &CaptureController::parsed,
             this,      &MainWindow::on_parsed);
-    setup_plugin_ui();       // 插件引擎 + 功能面板 dock + 插件菜单
+    setup_plugin_ui();       // 插件功能面板 dock + 插件菜单 + manager 接线
     apply_external_parser_ui();  // A-2:启动时按生效解析器定宿主视图显隐(插件
                                  // 尚未加载时分发器无解析器,不隐藏;插件 ready
                                  // 后经 on_plugin_status_changed 重建再判定)
     // 条目构建(GUI 侧):每帧提交拓扑输入 + 喂插件
     m_entry_builder.set_topo_controller(m_topo_controller);
-    m_entry_builder.set_plugin_engine(m_plugin_engine);
-    connect_plugin_feed();   // 插件引擎 → 主界面(跳帧/弹表格)
+    m_entry_builder.set_plugin_manager(&PluginManager::instance());
     connect(m_capture, &CaptureController::status_message,
             this,      &MainWindow::on_status_message);
     connect(m_capture, &CaptureController::error_occurred,
@@ -469,8 +469,7 @@ void MainWindow::wire_signals() {
                 if (m_model->entry_at(idx.row(), e)) {
                     enter_topo_history(e.index, e.epoch_ms);
                     // 插件 TOPO 联动:双击强制历史冻结(即使是最新帧)
-                    if (m_plugin_engine)
-                        m_plugin_engine->notify_frame_selected(e.index, true);
+                    PluginManager::instance().notify_frame_selected(e.index, true);
                 }
             });
     connect(m_table_packets->selectionModel(), &QItemSelectionModel::currentRowChanged,
@@ -533,9 +532,9 @@ void MainWindow::on_start() {
     ReaderConfig init = CaptureController::load_config();
     const QString old_proto = appcfg::protocol();
     CommConfigDialog dlg(this, init);
-    if (m_plugin_engine)
-        connect(&dlg, &CommConfigDialog::theme_changed,
-                m_plugin_engine, &LocalPluginEngine::notify_theme_changed);
+    connect(&dlg, &CommConfigDialog::theme_changed,
+            &PluginManager::instance(),
+            &PluginManager::notify_theme_changed);
     if (dlg.exec() != QDialog::Accepted) return;
 
     ReaderConfig cfg = dlg.config();
@@ -607,9 +606,9 @@ void MainWindow::on_settings() {
     ReaderConfig init = CaptureController::load_config();
     const QString old_proto = appcfg::protocol();
     CommConfigDialog dlg(this, init);
-    if (m_plugin_engine)
-        connect(&dlg, &CommConfigDialog::theme_changed,
-                m_plugin_engine, &LocalPluginEngine::notify_theme_changed);
+    connect(&dlg, &CommConfigDialog::theme_changed,
+            &PluginManager::instance(),
+            &PluginManager::notify_theme_changed);
     if (dlg.exec() != QDialog::Accepted) return;
     CaptureController::save_config(dlg.config());
     if (appcfg::protocol() != old_proto && confirm_protocol_rebuild())
@@ -633,7 +632,7 @@ bool MainWindow::confirm_protocol_rebuild() {
 ///        丢弃积压帧、重置 MSDU 重组与统计,按 config.ini 协议实例化新解析器
 void MainWindow::reset_dispatcher() {
     m_capture->reset_dispatcher();   // 丢弃积压帧 + 按 config.ini 新协议重建解析器
-    if (m_plugin_engine) m_plugin_engine->reset_all();  // 新采集/回放:插件状态清零
+    PluginManager::instance().reset_all();        // 面板状态清零(host 内后端重初始化)
     PluginManager::instance().reset_dissectors();  // A-9:host 插件清跨帧状态
     apply_external_parser_ui();      // A-2:按新分发器的生效解析器定宿主视图显隐
 }
@@ -908,8 +907,7 @@ void MainWindow::on_row_activated(const PacketEntry& e) {
     // TOPO 历史回放调试:路由状态冻结,只更新到当前点击的帧
     update_topo_history(e.index, e.epoch_ms);
     // 插件 TOPO 联动:单击选中帧,插件按是否为最新帧决定 live/历史
-    if (m_plugin_engine)
-        m_plugin_engine->notify_frame_selected(e.index, false);
+    PluginManager::instance().notify_frame_selected(e.index, false);
 }
 
 /// @brief 双击帧 → 强制进入历史追溯(冻结在该帧,不跟随实时)
@@ -1224,36 +1222,32 @@ const I18nRegMainWindow g_i18n_reg_mainwindow;
 // =====================================================================
 void MainWindow::setup_plugin_ui() {
     register_plugin_panel_i18n();  // 先注册翻译,再 trl::L("插件"...)
-    m_plugin_engine = new LocalPluginEngine(this);
-    connect(m_plugin_engine, &LocalPluginEngine::plugin_loaded,
+    // 3A 单实例:面板/解析/总线同走 PluginManager 的 host 进程,
+    // 主进程不再载入第二份插件(native .so 只进 host)。
+    // 当前主题/语言先存入 manager:插件 ready 时 HelloAck 后自动下发
+    {
+        const QString t = appcfg::theme();
+        const bool dark = (t == QLatin1String("dark")) ||
+                          (t != QLatin1String("light") &&
+                           theme::resolve_auto() == QLatin1String("dark"));
+        PluginManager::instance().set_ui_environment(dark, trl::enabled());
+    }
+    connect(&PluginManager::instance(), &PluginManager::plugin_loaded,
             this, &MainWindow::on_plugin_loaded, Qt::QueuedConnection);
+    // 插件请求的主界面跳帧/弹表格(host.jumpToFrame / host.showTable,
+    // 经 IPC 回到主进程)
+    connect(&PluginManager::instance(), &PluginManager::host_jump_to_frame,
+            this, &MainWindow::jump_packet_to_frame, Qt::QueuedConnection);
+    connect(&PluginManager::instance(), &PluginManager::host_show_table,
+            this, &MainWindow::show_plugin_table, Qt::QueuedConnection);
     // 监听解析器插件状态变化(PluginManager 的 host 宿主):无关插件不动,
     // 生效插件崩溃/超时停采集,注册到达仅空闲时切换(见
     // on_plugin_status_changed)。信号排队到 GUI 线程执行。
     connect(&PluginManager::instance(), &PluginManager::plugin_status_changed,
             this, &MainWindow::on_plugin_status_changed, Qt::QueuedConnection);
 
-    // 插件间通讯总线(主进程中转,arch c52ed850 移植):按插件名投递,
-    // 同名插件的全部实例(进程内引擎份 + host 子进程份)都会收到;
-    // 目标不存在则静默丢弃。
-    connect(m_plugin_engine, &LocalPluginEngine::bus_message, this,
-            [this](const QString& from, const QString& to,
-                   const QString& topic, const QByteArray& payload) {
-                PluginManager::instance().send_plugin_message(to, from, topic,
-                                                              payload);
-                if (m_plugin_engine)
-                    m_plugin_engine->send_plugin_message(to, from, topic,
-                                                         payload);
-            });
-    connect(&PluginManager::instance(),
-            &PluginManager::plugin_message_received, this,
-            [this](const QString& from, const QString& to,
-                   const QString& topic, const QByteArray& payload) {
-                // host 目标已由 manager 内部直投;此处补投进程内实例
-                if (m_plugin_engine)
-                    m_plugin_engine->send_plugin_message(to, from, topic,
-                                                         payload);
-            });
+    // 插件间通讯总线只剩 manager 一路:route 内按名直投一次(含
+    // 自寻址),MainWindow 不再补投第二份实例。
 
     // 插件功能面板 dock(每个插件一个 tab,右置)
     m_plugin_dock = new QDockWidget(trl::L("插件"), this);
@@ -1284,20 +1278,6 @@ void MainWindow::setup_plugin_ui() {
     // 依自身 visible 属性自动重显。
     connect(m_act_show_plugin, &QAction::toggled,
             m_plugin_dock, &QDockWidget::setVisible);
-}
-
-void MainWindow::connect_plugin_feed() {
-    if (!m_plugin_engine) return;
-    // 插件帧流:不再直连 SerialReader::frame_ready(原始帧,早于解析);
-    // 改由 EntryBuilder::build 在协议解析完成后喂"解析好的帧"(带帧序号/时间戳/topoEvent)
-    // 插件请求的主界面跳帧:host.jumpToFrame(idx) → 定位帧列表对应行
-    connect(m_plugin_engine, &LocalPluginEngine::host_jump_to_frame,
-            this, &MainWindow::jump_packet_to_frame,
-            Qt::QueuedConnection);
-    // 插件请求弹表格窗口:host.showTable(title, columns, rows)
-    connect(m_plugin_engine, &LocalPluginEngine::host_show_table,
-            this, &MainWindow::show_plugin_table,
-            Qt::QueuedConnection);
 }
 
 void MainWindow::show_plugin_table(const QString& title,
@@ -1331,7 +1311,6 @@ void MainWindow::load_plugins(const QString& dir) {
 }
 
 void MainWindow::load_plugin_dirs(const QStringList& dirs) {
-    if (!m_plugin_engine) return;
     m_plugin_search_dirs = dirs;
     // 清旧面板(重载目录时)
     while (m_plugin_tabs->count() > 0) {
@@ -1340,22 +1319,19 @@ void MainWindow::load_plugin_dirs(const QStringList& dirs) {
         w->deleteLater();
     }
     m_plugin_panels.clear();
-    // 先卸载工作线程旧后端(排队),再按序加载各目录(排队,顺序保证)
-    m_plugin_engine->unload_all();
-    for (const QString& dir : dirs) {
-        if (!dir.isEmpty()) m_plugin_engine->load(dir);
-    }
+    // 单实例:已就绪插件不重启 host,按快照重建面板;新插件经
+    // load_all 启动,ready 时 plugin_loaded 再建面板
+    for (const PluginLoadedInfo& info :
+         PluginManager::instance().loaded_plugins(dirs))
+        on_plugin_loaded(info);
+    PluginManager::instance().load_all(dirs);
 }
 
 void MainWindow::on_open_plugin_market() {
     PluginMarketDialog dlg(this);
-    // 更新/卸载删除旧目录前,先释放两套加载路径的文件占用:
-    // 进程内引擎同步卸载 + PluginManager 停掉全部 host 子进程
-    // (旧版只卸进程内那份,host 仍映射 DLL → Windows 删不掉旧版目录)
-    dlg.set_unload_cb([this]() {
-        if (m_plugin_engine) m_plugin_engine->unload_all_sync();
-        PluginManager::instance().stop_all();
-    });
+    // 更新/卸载删除旧目录前停掉全部 host 子进程释放 DLL 文件锁
+    // (3A 单实例:native 只载入 host,主进程无第二份占用)
+    dlg.set_unload_cb([]() { PluginManager::instance().stop_all(); });
     // 卸载后安装/删除失败:立即恢复加载(不必等关闭对话框)
     auto reload_all = [this]() {
         load_plugin_dirs(m_plugin_search_dirs);
@@ -1365,7 +1341,7 @@ void MainWindow::on_open_plugin_market() {
     };
     dlg.set_reload_cb(reload_all);
     dlg.exec();
-    // 市场内安装/卸载后重新加载全部插件(两套路径),使变更即时生效
+    // 市场内安装/卸载后重新加载全部插件,使变更即时生效
     reload_all();
 }
 
@@ -1377,7 +1353,7 @@ void MainWindow::on_plugin_loaded(const PluginLoadedInfo& info) {
         return;
     }
     if (m_plugin_panels.contains(info.plugin_id)) return;
-    PluginPanel* panel = create_plugin_panel(m_plugin_engine, info, m_plugin_tabs);
+    PluginPanel* panel = create_plugin_panel(&PluginManager::instance(), info, m_plugin_tabs);
     m_plugin_tabs->addTab(panel, info.display_name);
     m_plugin_panels.insert(info.plugin_id, panel);
     if (!m_plugin_dock->isVisible()) {

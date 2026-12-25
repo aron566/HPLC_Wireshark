@@ -43,12 +43,10 @@ Request the main window to jump to a decoded frame.
   is cleared first so the target frame is reachable.
 - Invalid index (`< 1`, or beyond the decoded frame count): silently
   ignored, no error is thrown to the script.
-- Implemented in-process via
-  `IPluginBackend::HostJumpCallback` → `PluginWorker` →
-  `LocalPluginEngine` → `MainWindow::jump_packet_to_frame`.
-  The standalone `bplc-plugin-host` process has no back-channel to the
-  main window yet: in that mode the call is accepted and logged but does
-  not move the UI (limitation, see §5).
+- Implemented via `IPluginBackend::HostJumpCallback` → PluginHost IPC
+  (`HostJumpToFrame`, MsgType 66) → `MainWindow::jump_packet_to_frame`.
+  Single-instance (3A): the panel, parser and bus all run in the one
+  host process; there is no second in-process copy.
 
 ```js
 // topo.js: double-click a frame record in the bottom log
@@ -265,9 +263,10 @@ is reserved (see §5).
   unconditionally).
 - `host.backToLive(): void` → planned; today TOPO's "Back to Live"
   button only resets plugin-side state.
-- Out-of-process host control (`bplc-plugin-host` → main window) is
-  pending; currently only the in-process `LocalPluginEngine` path moves
-  the UI.
+- Out-of-process host control is implemented (3A): `jumpToFrame` /
+  `showTable` travel host → app over IPC (MsgType 66/67); panel frame
+  feed, text requests, frame selection, theme/language and panel reset
+  travel app → host (MsgType 61–65, 70).
 
 ## 6. History
 

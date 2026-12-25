@@ -38,7 +38,7 @@ QT_QPA_PLATFORM=offscreen ./BPLC_STA_Monitor \
 (最长 10 min)→ 每 1.5 s 切一个插件 tab 截 `plugin_<id>.png` → 选中首个带 MSDU
 的帧再截 `main.png` → 退出。
 
-驱动只经 `MainWindow` 的公开测试接口(`capture()` / `plugin_engine()` /
+驱动只经 `MainWindow` 的公开测试接口(`capture()` / `plugin_manager()` /
 `plugin_tabs()` / `packet_model()` / `plugin_id_of()` / `jump_packet_to_frame()`)。
 
 ## CI

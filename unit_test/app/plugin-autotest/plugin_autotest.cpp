@@ -4,7 +4,7 @@
 
 #include "mainwindow.h"
 #include "capturecontroller.h"
-#include "local_plugin_engine.h"
+#include "plugin_manager.h"
 #include "packetlistmodel.h"
 #include "plugin_market.h"
 #include "plugin_panels.h"
@@ -24,7 +24,7 @@ void PluginAutotest::start(const QString& plugins_dir, const QString& bin) {
     qInfo() << "[autotest] start, bin=" << bin << "shots=" << m_shot_dir;
     QDir().mkpath(m_shot_dir);
     // 等插件加载完成再开始回放
-    connect(m_window->plugin_engine(), &LocalPluginEngine::load_finished, this,
+    connect(m_window->plugin_manager(), &PluginManager::load_finished, this,
             [this, bin]() { on_load_finished(bin); });
     m_window->load_plugin_dirs(QStringList() << plugins_dir
                                              << PluginMarket::default_install_dir());
@@ -32,7 +32,7 @@ void PluginAutotest::start(const QString& plugins_dir, const QString& bin) {
 
 void PluginAutotest::on_load_finished(const QString& bin) {
     qInfo() << "[autotest] load_finished, starting import";
-    disconnect(m_window->plugin_engine(), &LocalPluginEngine::load_finished,
+    disconnect(m_window->plugin_manager(), &PluginManager::load_finished,
                this, nullptr);
     m_window->start_file_import(bin);
     qInfo() << "[autotest] import started";
@@ -58,7 +58,7 @@ void PluginAutotest::poll_idle() {
     // 首个 finished 可能来自 start_file_import 里 stop() 的旧会话;
     // 背压下回放不再瞬间读完,须等 reader 结束且在途帧全部交给 GUI
     CaptureController* cap = m_window->capture();
-    const bool idle = m_window->plugin_engine()->is_idle()
+    const bool idle = m_window->plugin_manager()->is_idle()
         && !cap->is_running()
         && cap->reader()->flow_credit()->in_flight() == 0;
     if (!idle && m_waits <= 1200) return;  // 排空或 10min 超时

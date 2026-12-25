@@ -1009,7 +1009,8 @@ jobs:
       # proto-wire:统一 protobuf 阶段1,wire 11 最小支持拒绝(文案含双方版本)/未来版本接受/未知字段与未知类型容忍/全链往返
       # native-byte:统一 protobuf 阶段2,native 字节接口往返/abi 指纹不符不拒绝/旧库无工厂符号拒绝/示例可加载
       # protocol-registry:分层注册表(no-shadow/Ext),此前只在 probe_suite 登记未进 CI 清单,本轮补上
-      # plugin-bus:插件间通讯总线(PluginMessage,arch 移植)manager 路由;按名投递、未知拒绝、from 覆写防冒充、自寻址不直投
+      # plugin-bus:插件间通讯总线(PluginMessage,arch 移植)manager 路由;按名投递、未知拒绝、from 覆写防冒充、自寻址只投一次
+      # panel-ipc(3A 单实例):面板喂帧/文本/选中/主题/reset 经 IPC,bus 只投一次,native 不入主进程
       # ext-topo:字段契约 P2,Ext 解析器→TOPO 端到端(在线/离线/在网数、不填 topo 与 kind=OTHER 不假复活、simple_head 信道观测、导出回填变体)
       # script-proto:js/lua 统一,脚本 proto 桥(frame 全量/msduState 回传/topoEvent 回 TOPO/深度上限/severity/旧脚本不变/on_msdu_info 桥形状+旧别名)
       # market-discovery:插件市场 GitHub topic 社区发现(未审核标记/官方同名优先/限流保留结果)+ 三级回落(远端→缓存→内置副本),假网络不联网
@@ -1048,6 +1049,7 @@ jobs:
           plugin/dissect-reset-probe
           plugin/host-error-probe
           plugin/plugin-bus-probe
+          plugin/panel-ipc-probe
           common/i18n-concurrency-probe
           app/updater-filename-probe
           app/frame-dispatcher-lifetime-probe

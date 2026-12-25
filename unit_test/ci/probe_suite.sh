@@ -494,6 +494,20 @@ p_plugin_plugin_bus_probe() {   # 插件间通讯总线(PluginMessage,arch 移�
     (cd "$d" && run plugin-bus 120 ./plugin_bus_probe) && OUT="$LOGD/plugin-bus.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_panel_ipc_probe() {   # 3A 单实例:面板喂帧/文本/选中/主题/reset 经 IPC,bus 只投一次,native 不入主进程
+    build plugin/panel-ipc-probe || return 1
+    local d; d=$(rundir panel-ipc)
+    cp "$UT/plugin/panel-ipc-probe/build/panel_ipc_probe/panel_ipc_probe" "$d/" || return 1
+    # 结构断言:主进程构建清单不再编入插件后端(双实例残留路径)
+    if grep -qE "local_plugin_engine|native_backend|js_backend|lua_backend" "$REPO/src/plugin/app_integration/app_integration.pri"; then
+        echo "  FAIL: app_integration.pri 仍编入进程内后端"; return 1
+    fi
+    if grep -rq "LocalPluginEngine" "$REPO/src/app" "$REPO/src/plugin/app_integration"; then
+        echo "  FAIL: LocalPluginEngine 残留"; return 1
+    fi
+    (cd "$d" && run panel-ipc 120 ./panel_ipc_probe) && OUT="$LOGD/panel-ipc.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_host_exit_uaf_probe() {   # 宿主退出/崩溃时 QProcess 在自身信号里被 delete(UAF),ASan+UBSan + 释放填充
     build plugin/host-exit-uaf-probe || return 1
     local d; d=$(rundir host-exit-uaf)

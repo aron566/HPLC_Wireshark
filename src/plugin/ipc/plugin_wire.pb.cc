@@ -97,12 +97,495 @@ PROTOBUF_CONSTINIT ::google::protobuf::internal::ReflectionData
         {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
         // ::bplc::plugin::ipc::PluginMessage
         {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::PanelFrame
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::TextRequest
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::TextResponse
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::FrameSelected
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::UiEnvironment
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::HostJumpToFrame
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::TableRow
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::HostShowTable
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::PluginStats
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::DiagAlarm
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::DiagAlarms
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
+        // ::bplc::plugin::ipc::PanelReset
+        {&::_pbi::kDescriptorMethods, &::descriptor_table_plugin_5fwire_2eproto, /* tracker*/ nullptr,},
 };
 }  // namespace
 #endif
 namespace bplc {
 namespace plugin {
 namespace ipc {
+class UiEnvironment::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<UiEnvironment>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(UiEnvironment, _impl_._has_bits_);
+};
+
+constexpr UiEnvironment::ParseTableT_ UiEnvironment::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(UiEnvironment, _impl_._has_bits_),
+      0, // no _extensions_
+      2, 8,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967292,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      2,  // num_field_entries
+      0,  // num_aux_entries
+      offsetof(ParseTableT_, field_names),  // no aux_entries
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::UiEnvironment>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      // bool english = 2;
+      {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(UiEnvironment, _impl_.english_), 1>(),
+       {16, 1, 0,
+        PROTOBUF_FIELD_OFFSET(UiEnvironment, _impl_.english_)}},
+      // bool dark = 1;
+      {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(UiEnvironment, _impl_.dark_), 0>(),
+       {8, 0, 0,
+        PROTOBUF_FIELD_OFFSET(UiEnvironment, _impl_.dark_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // bool dark = 1;
+      {PROTOBUF_FIELD_OFFSET(UiEnvironment, _impl_.dark_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+      // bool english = 2;
+      {PROTOBUF_FIELD_OFFSET(UiEnvironment, _impl_.english_), _Internal::kHasBitsOffset + 1, 0, (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+    }},
+    // no aux_entries
+    {{
+    }},
+  };
+}
+
+
+inline constexpr UiEnvironment::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : dark_{false},
+        english_{false} {}
+
+template <typename>
+constexpr UiEnvironment::UiEnvironment(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL UiEnvironment::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) UiEnvironment(arena);
+}
+constexpr auto UiEnvironment::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::ZeroInit(sizeof(UiEnvironment), alignof(UiEnvironment));
+}
+constexpr auto UiEnvironment::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &UiEnvironment::MergeImpl,
+          Super_::GetNewImpl<UiEnvironment>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &UiEnvironment::SharedDtor,
+          Super_::GetClearImpl<UiEnvironment>(), &UiEnvironment::ByteSizeLong,
+              &UiEnvironment::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(UiEnvironment, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[38],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct UiEnvironmentGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr UiEnvironmentGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 UiEnvironment_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(UiEnvironment::InternalGenerateClassData_(
+            _default, &UiEnvironment_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<UiEnvironment>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~UiEnvironmentGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) UiEnvironment _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<UiEnvironment>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(UiEnvironmentGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST UiEnvironmentGlobalsTypeInternal UiEnvironment_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* UiEnvironment_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return UiEnvironment_globals_.GetClassData();
+#else
+  return UiEnvironment_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
+class TextResponse::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<TextResponse>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(TextResponse, _impl_._has_bits_);
+};
+
+constexpr TextResponse::ParseTableT_ TextResponse::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(TextResponse, _impl_._has_bits_),
+      0, // no _extensions_
+      3, 24,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967288,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      3,  // num_field_entries
+      0,  // num_aux_entries
+      offsetof(ParseTableT_, field_names),  // no aux_entries
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::TextResponse>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      {::_pbi::TcParser::MiniParse, {}},
+      // uint64 seq = 1;
+      {::_pbi::TcParser::SingularVarintNoZag1<::uint64_t, offsetof(TextResponse, _impl_.seq_), 1>(),
+       {8, 1, 0,
+        PROTOBUF_FIELD_OFFSET(TextResponse, _impl_.seq_)}},
+      // bool ok = 2;
+      {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(TextResponse, _impl_.ok_), 2>(),
+       {16, 2, 0,
+        PROTOBUF_FIELD_OFFSET(TextResponse, _impl_.ok_)}},
+      // string text = 3;
+      {::_pbi::TcParser::FastUS1,
+       {26, 0, 0,
+        PROTOBUF_FIELD_OFFSET(TextResponse, _impl_.text_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // uint64 seq = 1;
+      {PROTOBUF_FIELD_OFFSET(TextResponse, _impl_.seq_), _Internal::kHasBitsOffset + 1, 0, (0 | ::_fl::kFcOptional | ::_fl::kUInt64)},
+      // bool ok = 2;
+      {PROTOBUF_FIELD_OFFSET(TextResponse, _impl_.ok_), _Internal::kHasBitsOffset + 2, 0, (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+      // string text = 3;
+      {PROTOBUF_FIELD_OFFSET(TextResponse, _impl_.text_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcOptional | ::_fl::kUtf8String | ::_fl::kRepAString)},
+    }},
+    // no aux_entries
+    {{
+      "\34\0\0\4\0\0\0\0"
+      "bplc.plugin.ipc.TextResponse"
+      "text"
+    }},
+  };
+}
+
+
+inline constexpr TextResponse::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : text_(
+            &::google::protobuf::internal::fixed_address_empty_string,
+            ::_pbi::ConstantInitialized()),
+        seq_{::uint64_t{0u}},
+        ok_{false} {}
+
+template <typename>
+constexpr TextResponse::TextResponse(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL TextResponse::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) TextResponse(arena);
+}
+constexpr auto TextResponse::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::CopyInit(sizeof(TextResponse), alignof(TextResponse));
+}
+constexpr auto TextResponse::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &TextResponse::MergeImpl,
+          Super_::GetNewImpl<TextResponse>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &TextResponse::SharedDtor,
+          Super_::GetClearImpl<TextResponse>(), &TextResponse::ByteSizeLong,
+              &TextResponse::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(TextResponse, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[36],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct TextResponseGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr TextResponseGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 TextResponse_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(TextResponse::InternalGenerateClassData_(
+            _default, &TextResponse_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<TextResponse>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~TextResponseGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) TextResponse _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<TextResponse>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(TextResponseGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST TextResponseGlobalsTypeInternal TextResponse_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* TextResponse_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return TextResponse_globals_.GetClassData();
+#else
+  return TextResponse_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
+class TextRequest::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<TextRequest>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(TextRequest, _impl_._has_bits_);
+};
+
+constexpr TextRequest::ParseTableT_ TextRequest::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(TextRequest, _impl_._has_bits_),
+      0, // no _extensions_
+      2, 8,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967292,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      2,  // num_field_entries
+      0,  // num_aux_entries
+      offsetof(ParseTableT_, field_names),  // no aux_entries
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::TextRequest>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      // string function = 2;
+      {::_pbi::TcParser::FastUS1,
+       {18, 0, 0,
+        PROTOBUF_FIELD_OFFSET(TextRequest, _impl_.function_)}},
+      // uint64 seq = 1;
+      {::_pbi::TcParser::SingularVarintNoZag1<::uint64_t, offsetof(TextRequest, _impl_.seq_), 1>(),
+       {8, 1, 0,
+        PROTOBUF_FIELD_OFFSET(TextRequest, _impl_.seq_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // uint64 seq = 1;
+      {PROTOBUF_FIELD_OFFSET(TextRequest, _impl_.seq_), _Internal::kHasBitsOffset + 1, 0, (0 | ::_fl::kFcOptional | ::_fl::kUInt64)},
+      // string function = 2;
+      {PROTOBUF_FIELD_OFFSET(TextRequest, _impl_.function_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcOptional | ::_fl::kUtf8String | ::_fl::kRepAString)},
+    }},
+    // no aux_entries
+    {{
+      "\33\0\10\0\0\0\0\0"
+      "bplc.plugin.ipc.TextRequest"
+      "function"
+    }},
+  };
+}
+
+
+inline constexpr TextRequest::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : function_(
+            &::google::protobuf::internal::fixed_address_empty_string,
+            ::_pbi::ConstantInitialized()),
+        seq_{::uint64_t{0u}} {}
+
+template <typename>
+constexpr TextRequest::TextRequest(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL TextRequest::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) TextRequest(arena);
+}
+constexpr auto TextRequest::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::CopyInit(sizeof(TextRequest), alignof(TextRequest));
+}
+constexpr auto TextRequest::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &TextRequest::MergeImpl,
+          Super_::GetNewImpl<TextRequest>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &TextRequest::SharedDtor,
+          Super_::GetClearImpl<TextRequest>(), &TextRequest::ByteSizeLong,
+              &TextRequest::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(TextRequest, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[35],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct TextRequestGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr TextRequestGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 TextRequest_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(TextRequest::InternalGenerateClassData_(
+            _default, &TextRequest_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<TextRequest>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~TextRequestGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) TextRequest _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<TextRequest>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(TextRequestGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST TextRequestGlobalsTypeInternal TextRequest_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* TextRequest_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return TextRequest_globals_.GetClassData();
+#else
+  return TextRequest_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
 class TeiValuePair::_Internal {
  public:
   using HasBits = decltype(::std::declval<TeiValuePair>()._impl_._has_bits_);
@@ -393,6 +876,153 @@ const ::_pbi::ClassData* TeiMacPair_get_class_data() {
   return TeiMacPair_globals_.GetClassData();
 #else
   return TeiMacPair_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
+class TableRow::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<TableRow>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(TableRow, _impl_._has_bits_);
+};
+
+constexpr TableRow::ParseTableT_ TableRow::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(TableRow, _impl_._has_bits_),
+      0, // no _extensions_
+      1, 0,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967294,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      1,  // num_field_entries
+      0,  // num_aux_entries
+      offsetof(ParseTableT_, field_names),  // no aux_entries
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::TableRow>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      // repeated string cells = 1;
+      {::_pbi::TcParser::FastUR1,
+       {10, 0, 0,
+        PROTOBUF_FIELD_OFFSET(TableRow, _impl_.cells_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // repeated string cells = 1;
+      {PROTOBUF_FIELD_OFFSET(TableRow, _impl_.cells_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcRepeated | ::_fl::kUtf8String | ::_fl::kRepSString)},
+    }},
+    // no aux_entries
+    {{
+      "\30\5\0\0\0\0\0\0"
+      "bplc.plugin.ipc.TableRow"
+      "cells"
+    }},
+  };
+}
+
+
+inline constexpr TableRow::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : cells_ { visibility, ::_pbi::InternalMetadataOffset::Build<
+            ::bplc::plugin::ipc::TableRow,
+            PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TableRow, _impl_.cells_)>()
+         }
+     {}
+
+template <typename>
+constexpr TableRow::TableRow(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL TableRow::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) TableRow(arena);
+}
+constexpr auto TableRow::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::CopyInit(sizeof(TableRow), alignof(TableRow));
+}
+constexpr auto TableRow::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &TableRow::MergeImpl,
+          Super_::GetNewImpl<TableRow>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &TableRow::SharedDtor,
+          Super_::GetClearImpl<TableRow>(), &TableRow::ByteSizeLong,
+              &TableRow::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(TableRow, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[40],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct TableRowGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr TableRowGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 TableRow_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(TableRow::InternalGenerateClassData_(
+            _default, &TableRow_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<TableRow>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~TableRowGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) TableRow _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<TableRow>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(TableRowGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST TableRowGlobalsTypeInternal TableRow_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* TableRow_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return TableRow_globals_.GetClassData();
+#else
+  return TableRow_class_data_.base();
 #endif  // PROTOBUF_MESSAGE_GLOBALS
 }
 }  // namespace
@@ -1418,6 +2048,153 @@ const ::_pbi::ClassData* Pong_get_class_data() {
 }
 }  // namespace
 #endif  // PROTOBUF_CUSTOM_VTABLE
+class PluginStats::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<PluginStats>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(PluginStats, _impl_._has_bits_);
+};
+
+constexpr PluginStats::ParseTableT_ PluginStats::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(PluginStats, _impl_._has_bits_),
+      0, // no _extensions_
+      2, 8,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967292,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      2,  // num_field_entries
+      0,  // num_aux_entries
+      offsetof(ParseTableT_, field_names),  // no aux_entries
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::PluginStats>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      // int64 reject = 2;
+      {::_pbi::TcParser::SingularVarintNoZag1<::uint64_t, offsetof(PluginStats, _impl_.reject_), 1>(),
+       {16, 1, 0,
+        PROTOBUF_FIELD_OFFSET(PluginStats, _impl_.reject_)}},
+      // int64 accept = 1;
+      {::_pbi::TcParser::SingularVarintNoZag1<::uint64_t, offsetof(PluginStats, _impl_.accept_), 0>(),
+       {8, 0, 0,
+        PROTOBUF_FIELD_OFFSET(PluginStats, _impl_.accept_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // int64 accept = 1;
+      {PROTOBUF_FIELD_OFFSET(PluginStats, _impl_.accept_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcOptional | ::_fl::kInt64)},
+      // int64 reject = 2;
+      {PROTOBUF_FIELD_OFFSET(PluginStats, _impl_.reject_), _Internal::kHasBitsOffset + 1, 0, (0 | ::_fl::kFcOptional | ::_fl::kInt64)},
+    }},
+    // no aux_entries
+    {{
+    }},
+  };
+}
+
+
+inline constexpr PluginStats::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : accept_{::int64_t{0}},
+        reject_{::int64_t{0}} {}
+
+template <typename>
+constexpr PluginStats::PluginStats(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL PluginStats::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) PluginStats(arena);
+}
+constexpr auto PluginStats::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::ZeroInit(sizeof(PluginStats), alignof(PluginStats));
+}
+constexpr auto PluginStats::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &PluginStats::MergeImpl,
+          Super_::GetNewImpl<PluginStats>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &PluginStats::SharedDtor,
+          Super_::GetClearImpl<PluginStats>(), &PluginStats::ByteSizeLong,
+              &PluginStats::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(PluginStats, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[42],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct PluginStatsGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr PluginStatsGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 PluginStats_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(PluginStats::InternalGenerateClassData_(
+            _default, &PluginStats_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<PluginStats>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~PluginStatsGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) PluginStats _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<PluginStats>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(PluginStatsGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST PluginStatsGlobalsTypeInternal PluginStats_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* PluginStats_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return PluginStats_globals_.GetClassData();
+#else
+  return PluginStats_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
 class PluginMessage::_Internal {
  public:
   using HasBits = decltype(::std::declval<PluginMessage>()._impl_._has_bits_);
@@ -2316,6 +3093,130 @@ const ::_pbi::ClassData* ParseFilter_get_class_data() {
 }
 }  // namespace
 #endif  // PROTOBUF_CUSTOM_VTABLE
+class PanelReset::_Internal {
+ public:
+};
+
+constexpr PanelReset::ParseTableT_ PanelReset::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(PanelReset,
+                            _impl_._cached_size_),  // no hasbits
+      0, // no _extensions_
+      0, 0,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967295,  // skipmap
+      offsetof(ParseTableT_, field_names),  // no field_entries
+      0,  // num_field_entries
+      0,  // num_aux_entries
+      offsetof(ParseTableT_, field_names),  // no aux_entries
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::PanelReset>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      {::_pbi::TcParser::MiniParse, {}},
+    }}, {{
+      65535, 65535
+    }}, // no field_entries, or aux_entries
+    {{
+    }},
+  };
+}
+
+template <typename>
+constexpr PanelReset::PanelReset(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+      ) {
+}
+inline void* PROTOBUF_NONNULL PanelReset::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) PanelReset(arena);
+}
+constexpr auto PanelReset::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::ZeroInit(sizeof(PanelReset), alignof(PanelReset));
+}
+constexpr auto PanelReset::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &PanelReset::MergeImpl,
+          Super_::GetNewImpl<PanelReset>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &PanelReset::SharedDtor,
+          Super_::GetClearImpl<PanelReset>(), &PanelReset::ByteSizeLong,
+              &PanelReset::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(PanelReset, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[45],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct PanelResetGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr PanelResetGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 PanelReset_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(PanelReset::InternalGenerateClassData_(
+            _default, &PanelReset_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<PanelReset>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~PanelResetGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) PanelReset _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<PanelReset>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(PanelResetGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST PanelResetGlobalsTypeInternal PanelReset_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* PanelReset_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return PanelReset_globals_.GetClassData();
+#else
+  return PanelReset_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
 class MsduState::_Internal {
  public:
   using HasBits = decltype(::std::declval<MsduState>()._impl_._has_bits_);
@@ -2485,6 +3386,146 @@ const ::_pbi::ClassData* MsduState_get_class_data() {
   return MsduState_globals_.GetClassData();
 #else
   return MsduState_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
+class HostJumpToFrame::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<HostJumpToFrame>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(HostJumpToFrame, _impl_._has_bits_);
+};
+
+constexpr HostJumpToFrame::ParseTableT_ HostJumpToFrame::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(HostJumpToFrame, _impl_._has_bits_),
+      0, // no _extensions_
+      1, 0,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967294,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      1,  // num_field_entries
+      0,  // num_aux_entries
+      offsetof(ParseTableT_, field_names),  // no aux_entries
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::HostJumpToFrame>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      // int64 frame_index = 1;
+      {::_pbi::TcParser::SingularVarintNoZag1<::uint64_t, offsetof(HostJumpToFrame, _impl_.frame_index_), 0>(),
+       {8, 0, 0,
+        PROTOBUF_FIELD_OFFSET(HostJumpToFrame, _impl_.frame_index_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // int64 frame_index = 1;
+      {PROTOBUF_FIELD_OFFSET(HostJumpToFrame, _impl_.frame_index_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcOptional | ::_fl::kInt64)},
+    }},
+    // no aux_entries
+    {{
+    }},
+  };
+}
+
+
+inline constexpr HostJumpToFrame::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : frame_index_{::int64_t{0}} {}
+
+template <typename>
+constexpr HostJumpToFrame::HostJumpToFrame(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL HostJumpToFrame::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) HostJumpToFrame(arena);
+}
+constexpr auto HostJumpToFrame::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::ZeroInit(sizeof(HostJumpToFrame), alignof(HostJumpToFrame));
+}
+constexpr auto HostJumpToFrame::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &HostJumpToFrame::MergeImpl,
+          Super_::GetNewImpl<HostJumpToFrame>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &HostJumpToFrame::SharedDtor,
+          Super_::GetClearImpl<HostJumpToFrame>(), &HostJumpToFrame::ByteSizeLong,
+              &HostJumpToFrame::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(HostJumpToFrame, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[39],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct HostJumpToFrameGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr HostJumpToFrameGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 HostJumpToFrame_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(HostJumpToFrame::InternalGenerateClassData_(
+            _default, &HostJumpToFrame_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<HostJumpToFrame>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~HostJumpToFrameGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) HostJumpToFrame _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<HostJumpToFrame>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(HostJumpToFrameGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST HostJumpToFrameGlobalsTypeInternal HostJumpToFrame_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* HostJumpToFrame_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return HostJumpToFrame_globals_.GetClassData();
+#else
+  return HostJumpToFrame_class_data_.base();
 #endif  // PROTOBUF_MESSAGE_GLOBALS
 }
 }  // namespace
@@ -2680,11 +3721,11 @@ constexpr Hello::ParseTableT_ Hello::InternalGenerateParseTable_(const ::_pbi::C
     {
       PROTOBUF_FIELD_OFFSET(Hello, _impl_._has_bits_),
       0, // no _extensions_
-      6, 56,  // max_field_number, fast_idx_mask
+      7, 56,  // max_field_number, fast_idx_mask
       offsetof(ParseTableT_, field_lookup_table),
-      4294967232,  // skipmap
+      4294967168,  // skipmap
       offsetof(ParseTableT_, field_entries),
-      6,  // num_field_entries
+      7,  // num_field_entries
       0,  // num_aux_entries
       offsetof(ParseTableT_, field_names),  // no aux_entries
       class_data,
@@ -2719,7 +3760,10 @@ constexpr Hello::ParseTableT_ Hello::InternalGenerateParseTable_(const ::_pbi::C
       {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(Hello, _impl_.min_host_wire_), 5>(),
        {48, 5, 0,
         PROTOBUF_FIELD_OFFSET(Hello, _impl_.min_host_wire_)}},
-      {::_pbi::TcParser::MiniParse, {}},
+      // bool has_graphics = 7;
+      {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(Hello, _impl_.has_graphics_), 6>(),
+       {56, 6, 0,
+        PROTOBUF_FIELD_OFFSET(Hello, _impl_.has_graphics_)}},
     }}, {{
       65535, 65535
     }}, {{
@@ -2735,6 +3779,8 @@ constexpr Hello::ParseTableT_ Hello::InternalGenerateParseTable_(const ::_pbi::C
       {PROTOBUF_FIELD_OFFSET(Hello, _impl_.capabilities_), _Internal::kHasBitsOffset + 4, 0, (0 | ::_fl::kFcOptional | ::_fl::kUInt32)},
       // uint32 min_host_wire = 6;
       {PROTOBUF_FIELD_OFFSET(Hello, _impl_.min_host_wire_), _Internal::kHasBitsOffset + 5, 0, (0 | ::_fl::kFcOptional | ::_fl::kUInt32)},
+      // bool has_graphics = 7;
+      {PROTOBUF_FIELD_OFFSET(Hello, _impl_.has_graphics_), _Internal::kHasBitsOffset + 6, 0, (0 | ::_fl::kFcOptional | ::_fl::kBool)},
     }},
     // no aux_entries
     {{
@@ -2759,7 +3805,8 @@ inline constexpr Hello::Impl_::Impl_(
         api_version_{0u},
         wire_version_{0u},
         capabilities_{0u},
-        min_host_wire_{0u} {}
+        min_host_wire_{0u},
+        has_graphics_{false} {}
 
 template <typename>
 constexpr Hello::Hello(::_pbi::ConstantInitialized,
@@ -3038,6 +4085,153 @@ const ::_pbi::ClassData* GraphicsEvent_get_class_data() {
   return GraphicsEvent_globals_.GetClassData();
 #else
   return GraphicsEvent_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
+class FrameSelected::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<FrameSelected>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(FrameSelected, _impl_._has_bits_);
+};
+
+constexpr FrameSelected::ParseTableT_ FrameSelected::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(FrameSelected, _impl_._has_bits_),
+      0, // no _extensions_
+      2, 8,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967292,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      2,  // num_field_entries
+      0,  // num_aux_entries
+      offsetof(ParseTableT_, field_names),  // no aux_entries
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::FrameSelected>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      // bool force_history = 2;
+      {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(FrameSelected, _impl_.force_history_), 1>(),
+       {16, 1, 0,
+        PROTOBUF_FIELD_OFFSET(FrameSelected, _impl_.force_history_)}},
+      // int64 frame_index = 1;
+      {::_pbi::TcParser::SingularVarintNoZag1<::uint64_t, offsetof(FrameSelected, _impl_.frame_index_), 0>(),
+       {8, 0, 0,
+        PROTOBUF_FIELD_OFFSET(FrameSelected, _impl_.frame_index_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // int64 frame_index = 1;
+      {PROTOBUF_FIELD_OFFSET(FrameSelected, _impl_.frame_index_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcOptional | ::_fl::kInt64)},
+      // bool force_history = 2;
+      {PROTOBUF_FIELD_OFFSET(FrameSelected, _impl_.force_history_), _Internal::kHasBitsOffset + 1, 0, (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+    }},
+    // no aux_entries
+    {{
+    }},
+  };
+}
+
+
+inline constexpr FrameSelected::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : frame_index_{::int64_t{0}},
+        force_history_{false} {}
+
+template <typename>
+constexpr FrameSelected::FrameSelected(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL FrameSelected::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) FrameSelected(arena);
+}
+constexpr auto FrameSelected::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::ZeroInit(sizeof(FrameSelected), alignof(FrameSelected));
+}
+constexpr auto FrameSelected::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &FrameSelected::MergeImpl,
+          Super_::GetNewImpl<FrameSelected>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &FrameSelected::SharedDtor,
+          Super_::GetClearImpl<FrameSelected>(), &FrameSelected::ByteSizeLong,
+              &FrameSelected::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(FrameSelected, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[37],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct FrameSelectedGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr FrameSelectedGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 FrameSelected_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(FrameSelected::InternalGenerateClassData_(
+            _default, &FrameSelected_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<FrameSelected>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~FrameSelectedGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) FrameSelected _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<FrameSelected>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(FrameSelectedGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST FrameSelectedGlobalsTypeInternal FrameSelected_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* FrameSelected_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return FrameSelected_globals_.GetClassData();
+#else
+  return FrameSelected_class_data_.base();
 #endif  // PROTOBUF_MESSAGE_GLOBALS
 }
 }  // namespace
@@ -4091,6 +5285,169 @@ const ::_pbi::ClassData* DisplayContext_get_class_data() {
   return DisplayContext_globals_.GetClassData();
 #else
   return DisplayContext_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
+class DiagAlarm::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<DiagAlarm>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(DiagAlarm, _impl_._has_bits_);
+};
+
+constexpr DiagAlarm::ParseTableT_ DiagAlarm::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(DiagAlarm, _impl_._has_bits_),
+      0, // no _extensions_
+      3, 24,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967288,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      3,  // num_field_entries
+      0,  // num_aux_entries
+      offsetof(ParseTableT_, field_names),  // no aux_entries
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::DiagAlarm>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      {::_pbi::TcParser::MiniParse, {}},
+      // int64 frame_no = 1;
+      {::_pbi::TcParser::SingularVarintNoZag1<::uint64_t, offsetof(DiagAlarm, _impl_.frame_no_), 2>(),
+       {8, 2, 0,
+        PROTOBUF_FIELD_OFFSET(DiagAlarm, _impl_.frame_no_)}},
+      // string name = 2;
+      {::_pbi::TcParser::FastUS1,
+       {18, 0, 0,
+        PROTOBUF_FIELD_OFFSET(DiagAlarm, _impl_.name_)}},
+      // string value = 3;
+      {::_pbi::TcParser::FastUS1,
+       {26, 1, 0,
+        PROTOBUF_FIELD_OFFSET(DiagAlarm, _impl_.value_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // int64 frame_no = 1;
+      {PROTOBUF_FIELD_OFFSET(DiagAlarm, _impl_.frame_no_), _Internal::kHasBitsOffset + 2, 0, (0 | ::_fl::kFcOptional | ::_fl::kInt64)},
+      // string name = 2;
+      {PROTOBUF_FIELD_OFFSET(DiagAlarm, _impl_.name_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcOptional | ::_fl::kUtf8String | ::_fl::kRepAString)},
+      // string value = 3;
+      {PROTOBUF_FIELD_OFFSET(DiagAlarm, _impl_.value_), _Internal::kHasBitsOffset + 1, 0, (0 | ::_fl::kFcOptional | ::_fl::kUtf8String | ::_fl::kRepAString)},
+    }},
+    // no aux_entries
+    {{
+      "\31\0\4\5\0\0\0\0"
+      "bplc.plugin.ipc.DiagAlarm"
+      "name"
+      "value"
+    }},
+  };
+}
+
+
+inline constexpr DiagAlarm::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : name_(
+            &::google::protobuf::internal::fixed_address_empty_string,
+            ::_pbi::ConstantInitialized()),
+        value_(
+            &::google::protobuf::internal::fixed_address_empty_string,
+            ::_pbi::ConstantInitialized()),
+        frame_no_{::int64_t{0}} {}
+
+template <typename>
+constexpr DiagAlarm::DiagAlarm(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL DiagAlarm::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) DiagAlarm(arena);
+}
+constexpr auto DiagAlarm::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::CopyInit(sizeof(DiagAlarm), alignof(DiagAlarm));
+}
+constexpr auto DiagAlarm::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &DiagAlarm::MergeImpl,
+          Super_::GetNewImpl<DiagAlarm>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &DiagAlarm::SharedDtor,
+          Super_::GetClearImpl<DiagAlarm>(), &DiagAlarm::ByteSizeLong,
+              &DiagAlarm::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(DiagAlarm, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[43],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct DiagAlarmGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr DiagAlarmGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 DiagAlarm_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(DiagAlarm::InternalGenerateClassData_(
+            _default, &DiagAlarm_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<DiagAlarm>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~DiagAlarmGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) DiagAlarm _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<DiagAlarm>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(DiagAlarmGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST DiagAlarmGlobalsTypeInternal DiagAlarm_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* DiagAlarm_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return DiagAlarm_globals_.GetClassData();
+#else
+  return DiagAlarm_class_data_.base();
 #endif  // PROTOBUF_MESSAGE_GLOBALS
 }
 }  // namespace
@@ -5205,6 +6562,181 @@ const ::_pbi::ClassData* MpduInfo_get_class_data() {
 }
 }  // namespace
 #endif  // PROTOBUF_CUSTOM_VTABLE
+class HostShowTable::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<HostShowTable>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(HostShowTable, _impl_._has_bits_);
+};
+
+constexpr HostShowTable::ParseTableT_ HostShowTable::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(HostShowTable, _impl_._has_bits_),
+      0, // no _extensions_
+      3, 24,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967288,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      3,  // num_field_entries
+      1,  // num_aux_entries
+      offsetof(ParseTableT_, aux_entries),
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::HostShowTable>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      {::_pbi::TcParser::MiniParse, {}},
+      // string title = 1;
+      {::_pbi::TcParser::FastUS1,
+       {10, 2, 0,
+        PROTOBUF_FIELD_OFFSET(HostShowTable, _impl_.title_)}},
+      // repeated string columns = 2;
+      {::_pbi::TcParser::FastUR1,
+       {18, 0, 0,
+        PROTOBUF_FIELD_OFFSET(HostShowTable, _impl_.columns_)}},
+      // repeated .bplc.plugin.ipc.TableRow rows = 3;
+      {::_pbi::TcParser::FastMtR1,
+       {26, 1, 0,
+        PROTOBUF_FIELD_OFFSET(HostShowTable, _impl_.rows_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // string title = 1;
+      {PROTOBUF_FIELD_OFFSET(HostShowTable, _impl_.title_), _Internal::kHasBitsOffset + 2, 0, (0 | ::_fl::kFcOptional | ::_fl::kUtf8String | ::_fl::kRepAString)},
+      // repeated string columns = 2;
+      {PROTOBUF_FIELD_OFFSET(HostShowTable, _impl_.columns_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcRepeated | ::_fl::kUtf8String | ::_fl::kRepSString)},
+      // repeated .bplc.plugin.ipc.TableRow rows = 3;
+      {PROTOBUF_FIELD_OFFSET(HostShowTable, _impl_.rows_), _Internal::kHasBitsOffset + 1, 0, (0 | ::_fl::kFcRepeated | ::_fl::kMessage | ::_fl::kTvTable)},
+    }},
+    {{
+        #ifndef PROTOBUF_MESSAGE_GLOBALS
+        {::_pbi::TcParser::GetTable<::bplc::plugin::ipc::TableRow>()},
+        #else
+        {::_pbi::FieldAuxMessageGlobals(), &::bplc::plugin::ipc::TableRow_globals_},
+        #endif
+    }},
+    {{
+      "\35\5\7\0\0\0\0\0"
+      "bplc.plugin.ipc.HostShowTable"
+      "title"
+      "columns"
+    }},
+  };
+}
+
+
+inline constexpr HostShowTable::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : columns_ { visibility, ::_pbi::InternalMetadataOffset::Build<
+            ::bplc::plugin::ipc::HostShowTable,
+            PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostShowTable, _impl_.columns_)>()
+         }
+        ,
+        rows_ { visibility, ::_pbi::InternalMetadataOffset::Build<
+            ::bplc::plugin::ipc::HostShowTable,
+            PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostShowTable, _impl_.rows_)>()
+         }
+        ,
+        title_(
+            &::google::protobuf::internal::fixed_address_empty_string,
+            ::_pbi::ConstantInitialized()) {}
+
+template <typename>
+constexpr HostShowTable::HostShowTable(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL HostShowTable::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) HostShowTable(arena);
+}
+constexpr auto HostShowTable::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::CopyInit(sizeof(HostShowTable), alignof(HostShowTable));
+}
+constexpr auto HostShowTable::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &HostShowTable::MergeImpl,
+          Super_::GetNewImpl<HostShowTable>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &HostShowTable::SharedDtor,
+          Super_::GetClearImpl<HostShowTable>(), &HostShowTable::ByteSizeLong,
+              &HostShowTable::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(HostShowTable, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[41],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct HostShowTableGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr HostShowTableGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 HostShowTable_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(HostShowTable::InternalGenerateClassData_(
+            _default, &HostShowTable_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<HostShowTable>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~HostShowTableGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) HostShowTable _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<HostShowTable>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(HostShowTableGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST HostShowTableGlobalsTypeInternal HostShowTable_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* HostShowTable_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return HostShowTable_globals_.GetClassData();
+#else
+  return HostShowTable_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
 class GraphicsEventMsg::_Internal {
  public:
   using HasBits = decltype(::std::declval<GraphicsEventMsg>()._impl_._has_bits_);
@@ -5354,6 +6886,156 @@ const ::_pbi::ClassData* GraphicsEventMsg_get_class_data() {
   return GraphicsEventMsg_globals_.GetClassData();
 #else
   return GraphicsEventMsg_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
+class DiagAlarms::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<DiagAlarms>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(DiagAlarms, _impl_._has_bits_);
+};
+
+constexpr DiagAlarms::ParseTableT_ DiagAlarms::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(DiagAlarms, _impl_._has_bits_),
+      0, // no _extensions_
+      1, 0,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967294,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      1,  // num_field_entries
+      1,  // num_aux_entries
+      offsetof(ParseTableT_, aux_entries),
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::DiagAlarms>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      // repeated .bplc.plugin.ipc.DiagAlarm alarms = 1;
+      {::_pbi::TcParser::FastMtR1,
+       {10, 0, 0,
+        PROTOBUF_FIELD_OFFSET(DiagAlarms, _impl_.alarms_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // repeated .bplc.plugin.ipc.DiagAlarm alarms = 1;
+      {PROTOBUF_FIELD_OFFSET(DiagAlarms, _impl_.alarms_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcRepeated | ::_fl::kMessage | ::_fl::kTvTable)},
+    }},
+    {{
+        #ifndef PROTOBUF_MESSAGE_GLOBALS
+        {::_pbi::TcParser::GetTable<::bplc::plugin::ipc::DiagAlarm>()},
+        #else
+        {::_pbi::FieldAuxMessageGlobals(), &::bplc::plugin::ipc::DiagAlarm_globals_},
+        #endif
+    }},
+    {{
+    }},
+  };
+}
+
+
+inline constexpr DiagAlarms::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : alarms_ { visibility, ::_pbi::InternalMetadataOffset::Build<
+            ::bplc::plugin::ipc::DiagAlarms,
+            PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::DiagAlarms, _impl_.alarms_)>()
+         }
+     {}
+
+template <typename>
+constexpr DiagAlarms::DiagAlarms(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL DiagAlarms::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) DiagAlarms(arena);
+}
+constexpr auto DiagAlarms::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::CopyInit(sizeof(DiagAlarms), alignof(DiagAlarms));
+}
+constexpr auto DiagAlarms::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &DiagAlarms::MergeImpl,
+          Super_::GetNewImpl<DiagAlarms>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &DiagAlarms::SharedDtor,
+          Super_::GetClearImpl<DiagAlarms>(), &DiagAlarms::ByteSizeLong,
+              &DiagAlarms::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(DiagAlarms, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[44],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct DiagAlarmsGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr DiagAlarmsGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 DiagAlarms_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(DiagAlarms::InternalGenerateClassData_(
+            _default, &DiagAlarms_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<DiagAlarms>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~DiagAlarmsGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) DiagAlarms _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<DiagAlarms>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(DiagAlarmsGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST DiagAlarmsGlobalsTypeInternal DiagAlarms_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* DiagAlarms_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return DiagAlarms_globals_.GetClassData();
+#else
+  return DiagAlarms_class_data_.base();
 #endif  // PROTOBUF_MESSAGE_GLOBALS
 }
 }  // namespace
@@ -6290,11 +7972,11 @@ constexpr ParseRequest::ParseTableT_ ParseRequest::InternalGenerateParseTable_(c
     {
       PROTOBUF_FIELD_OFFSET(ParseRequest, _impl_._has_bits_),
       0, // no _extensions_
-      5, 56,  // max_field_number, fast_idx_mask
+      6, 56,  // max_field_number, fast_idx_mask
       offsetof(ParseTableT_, field_lookup_table),
-      4294967264,  // skipmap
+      4294967232,  // skipmap
       offsetof(ParseTableT_, field_entries),
-      5,  // num_field_entries
+      6,  // num_field_entries
       4,  // num_aux_entries
       offsetof(ParseTableT_, aux_entries),
       class_data,
@@ -6325,7 +8007,10 @@ constexpr ParseRequest::ParseTableT_ ParseRequest::InternalGenerateParseTable_(c
       {::_pbi::TcParser::FastMtS1,
        {42, 3, 3,
         PROTOBUF_FIELD_OFFSET(ParseRequest, _impl_.display_context_)}},
-      {::_pbi::TcParser::MiniParse, {}},
+      // bool probe = 6;
+      {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(ParseRequest, _impl_.probe_), 5>(),
+       {48, 5, 0,
+        PROTOBUF_FIELD_OFFSET(ParseRequest, _impl_.probe_)}},
       {::_pbi::TcParser::MiniParse, {}},
     }}, {{
       65535, 65535
@@ -6340,6 +8025,8 @@ constexpr ParseRequest::ParseTableT_ ParseRequest::InternalGenerateParseTable_(c
       {PROTOBUF_FIELD_OFFSET(ParseRequest, _impl_.filter_), _Internal::kHasBitsOffset + 2, 2, (0 | ::_fl::kFcOptional | ::_fl::kMessage | ::_fl::kTvTable)},
       // .bplc.plugin.ipc.DisplayContext display_context = 5;
       {PROTOBUF_FIELD_OFFSET(ParseRequest, _impl_.display_context_), _Internal::kHasBitsOffset + 3, 3, (0 | ::_fl::kFcOptional | ::_fl::kMessage | ::_fl::kTvTable)},
+      // bool probe = 6;
+      {PROTOBUF_FIELD_OFFSET(ParseRequest, _impl_.probe_), _Internal::kHasBitsOffset + 5, 0, (0 | ::_fl::kFcOptional | ::_fl::kBool)},
     }},
     {{
         #ifndef PROTOBUF_MESSAGE_GLOBALS
@@ -6376,7 +8063,8 @@ inline constexpr ParseRequest::Impl_::Impl_(
         msdu_state_{nullptr},
         filter_{nullptr},
         display_context_{nullptr},
-        seq_{::uint64_t{0u}} {}
+        seq_{::uint64_t{0u}},
+        probe_{false} {}
 
 template <typename>
 constexpr ParseRequest::ParseRequest(::_pbi::ConstantInitialized,
@@ -6466,6 +8154,152 @@ const ::_pbi::ClassData* ParseRequest_get_class_data() {
   return ParseRequest_globals_.GetClassData();
 #else
   return ParseRequest_class_data_.base();
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+}
+}  // namespace
+#endif  // PROTOBUF_CUSTOM_VTABLE
+class PanelFrame::_Internal {
+ public:
+  using HasBits = decltype(::std::declval<PanelFrame>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(PanelFrame, _impl_._has_bits_);
+};
+
+constexpr PanelFrame::ParseTableT_ PanelFrame::InternalGenerateParseTable_(const ::_pbi::ClassData* class_data) {
+  return ParseTableT_{
+    {
+      PROTOBUF_FIELD_OFFSET(PanelFrame, _impl_._has_bits_),
+      0, // no _extensions_
+      1, 0,  // max_field_number, fast_idx_mask
+      offsetof(ParseTableT_, field_lookup_table),
+      4294967294,  // skipmap
+      offsetof(ParseTableT_, field_entries),
+      1,  // num_field_entries
+      1,  // num_aux_entries
+      offsetof(ParseTableT_, aux_entries),
+      class_data,
+      nullptr,  // post_loop_handler
+      ::_pbi::TcParser::MpUnknownFields,  // fallback
+      #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+      ::_pbi::TcParser::GetTable<::bplc::plugin::ipc::PanelFrame>(),  // to_prefetch
+      #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+    }, {{
+      // .bplc.plugin.ipc.BplcFrame frame = 1;
+      {::_pbi::TcParser::FastMtS1,
+       {10, 0, 0,
+        PROTOBUF_FIELD_OFFSET(PanelFrame, _impl_.frame_)}},
+    }}, {{
+      65535, 65535
+    }}, {{
+      // .bplc.plugin.ipc.BplcFrame frame = 1;
+      {PROTOBUF_FIELD_OFFSET(PanelFrame, _impl_.frame_), _Internal::kHasBitsOffset + 0, 0, (0 | ::_fl::kFcOptional | ::_fl::kMessage | ::_fl::kTvTable)},
+    }},
+    {{
+        #ifndef PROTOBUF_MESSAGE_GLOBALS
+        {::_pbi::TcParser::GetTable<::bplc::plugin::ipc::BplcFrame>()},
+        #else
+        {::_pbi::FieldAuxMessageGlobals(), &::bplc::plugin::ipc::BplcFrame_globals_},
+        #endif
+    }},
+    {{
+    }},
+  };
+}
+
+
+inline constexpr PanelFrame::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    ::_pbi::ConstantInitialized) noexcept
+      : frame_{nullptr} {}
+
+template <typename>
+constexpr PanelFrame::PanelFrame(::_pbi::ConstantInitialized,
+                       const ::_pbi::ClassData* PROTOBUF_NONNULL class_data)
+    : Super_(
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          class_data
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          ),
+      _impl_(internal_visibility(), ::_pbi::ConstantInitialized()) {
+}
+inline void* PROTOBUF_NONNULL PanelFrame::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) PanelFrame(arena);
+}
+constexpr auto PanelFrame::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::ZeroInit(sizeof(PanelFrame), alignof(PanelFrame));
+}
+constexpr auto PanelFrame::InternalGenerateClassData_(
+    const MessageLite& prototype,
+    const ::google::protobuf::internal::TcParseTableBase* tc_table) {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &prototype,
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+          &_table_.header,
+#else
+          tc_table,
+#endif
+          nullptr,  // IsInitialized
+          &PanelFrame::MergeImpl,
+          Super_::GetNewImpl<PanelFrame>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &PanelFrame::SharedDtor,
+          Super_::GetClearImpl<PanelFrame>(), &PanelFrame::ByteSizeLong,
+              &PanelFrame::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(PanelFrame, _impl_._cached_size_),
+          false,
+      },
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+      &file_reflection_data[34],
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+      &::_pbi::kDescriptorMethods,
+      &descriptor_table_plugin_5fwire_2eproto,
+      nullptr,  // tracker
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  };
+}
+struct PanelFrameGlobalsTypeInternal : ::_pbi::MessageGlobalsBase {
+  constexpr PanelFrameGlobalsTypeInternal()
+      :
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+        _default(::_pbi::ConstantInitialized{},
+                 PanelFrame_class_data_.base())
+#else   // !PROTOBUF_MESSAGE_GLOBALS
+        MessageGlobalsBase(PanelFrame::InternalGenerateClassData_(
+            _default, &PanelFrame_globals_._table.header)),
+        _default(::_pbi::ConstantInitialized{}, GetClassData()),
+        _table(::_pbi::PrivateAccess::GenerateParseTable<PanelFrame>(
+            GetClassData()))
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+  {
+  }
+  ~PanelFrameGlobalsTypeInternal() {}
+  union {
+    alignas(::_pbi::kMaxMessageAlignment) PanelFrame _default;
+  };
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  decltype(::_pbi::PrivateAccess::GenerateParseTable<PanelFrame>(
+      ::std::declval<const ::_pbi::ClassData*>())) _table;
+#endif
+};
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+static_assert(PROTOBUF_FIELD_OFFSET(PanelFrameGlobalsTypeInternal, _default) ==
+              ::_pbi::MessageGlobalsBase::OffsetToDefault());
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 PROTOBUF_MESSAGE_GLOBALS_CONST PanelFrameGlobalsTypeInternal PanelFrame_globals_
+        PROTOBUF_MESSAGE_GLOBALS_SECTION(.data.rel.ro);
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+namespace {
+const ::_pbi::ClassData* PanelFrame_get_class_data() {
+#ifdef PROTOBUF_MESSAGE_GLOBALS
+  return PanelFrame_globals_.GetClassData();
+#else
+  return PanelFrame_class_data_.base();
 #endif  // PROTOBUF_MESSAGE_GLOBALS
 }
 }  // namespace
@@ -7357,19 +9191,21 @@ const ::uint32_t
         1,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::Hello, _impl_._has_bits_),
-        9, // hasbit index offset
+        10, // hasbit index offset
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::Hello, _impl_.api_version_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::Hello, _impl_.name_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::Hello, _impl_.protocol_id_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::Hello, _impl_.wire_version_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::Hello, _impl_.capabilities_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::Hello, _impl_.min_host_wire_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::Hello, _impl_.has_graphics_),
         2,
         0,
         1,
         3,
         4,
         5,
+        6,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HelloAck, _impl_._has_bits_),
         8, // hasbit index offset
@@ -7385,17 +9221,19 @@ const ::uint32_t
         4,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::ParseRequest, _impl_._has_bits_),
-        8, // hasbit index offset
+        9, // hasbit index offset
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::ParseRequest, _impl_.seq_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::ParseRequest, _impl_.frame_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::ParseRequest, _impl_.msdu_state_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::ParseRequest, _impl_.filter_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::ParseRequest, _impl_.display_context_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::ParseRequest, _impl_.probe_),
         4,
         0,
         1,
         2,
         3,
+        5,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::ParseResponse, _impl_._has_bits_),
         7, // hasbit index offset
@@ -7468,6 +9306,82 @@ const ::uint32_t
         1,
         2,
         3,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::PanelFrame, _impl_._has_bits_),
+        4, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::PanelFrame, _impl_.frame_),
+        0,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TextRequest, _impl_._has_bits_),
+        5, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TextRequest, _impl_.seq_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TextRequest, _impl_.function_),
+        1,
+        0,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TextResponse, _impl_._has_bits_),
+        6, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TextResponse, _impl_.seq_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TextResponse, _impl_.ok_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TextResponse, _impl_.text_),
+        1,
+        2,
+        0,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::FrameSelected, _impl_._has_bits_),
+        5, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::FrameSelected, _impl_.frame_index_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::FrameSelected, _impl_.force_history_),
+        0,
+        1,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::UiEnvironment, _impl_._has_bits_),
+        5, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::UiEnvironment, _impl_.dark_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::UiEnvironment, _impl_.english_),
+        0,
+        1,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostJumpToFrame, _impl_._has_bits_),
+        4, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostJumpToFrame, _impl_.frame_index_),
+        0,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TableRow, _impl_._has_bits_),
+        4, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TableRow, _impl_.cells_),
+        0,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostShowTable, _impl_._has_bits_),
+        6, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostShowTable, _impl_.title_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostShowTable, _impl_.columns_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostShowTable, _impl_.rows_),
+        2,
+        0,
+        1,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::PluginStats, _impl_._has_bits_),
+        5, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::PluginStats, _impl_.accept_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::PluginStats, _impl_.reject_),
+        0,
+        1,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::DiagAlarm, _impl_._has_bits_),
+        6, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::DiagAlarm, _impl_.frame_no_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::DiagAlarm, _impl_.name_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::DiagAlarm, _impl_.value_),
+        2,
+        0,
+        1,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::DiagAlarms, _impl_._has_bits_),
+        4, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::DiagAlarms, _impl_.alarms_),
+        0,
+        0x000, // bitmap
 };
 
 static const ::_pbi::MigrationSchema
@@ -7492,20 +9406,32 @@ static const ::_pbi::MigrationSchema
         {519, sizeof(::bplc::plugin::ipc::GraphicsEvent)},
         {538, sizeof(::bplc::plugin::ipc::DisplayContext)},
         {545, sizeof(::bplc::plugin::ipc::Hello)},
-        {560, sizeof(::bplc::plugin::ipc::HelloAck)},
-        {573, sizeof(::bplc::plugin::ipc::ParseRequest)},
-        {586, sizeof(::bplc::plugin::ipc::ParseResponse)},
-        {597, sizeof(::bplc::plugin::ipc::ParserActivated)},
-        {602, sizeof(::bplc::plugin::ipc::Ping)},
-        {607, sizeof(::bplc::plugin::ipc::Pong)},
-        {612, sizeof(::bplc::plugin::ipc::Shutdown)},
-        {613, sizeof(::bplc::plugin::ipc::ResetDissector)},
-        {614, sizeof(::bplc::plugin::ipc::RenderRequest)},
-        {623, sizeof(::bplc::plugin::ipc::RenderResponse)},
-        {632, sizeof(::bplc::plugin::ipc::GraphicsEventMsg)},
-        {639, sizeof(::bplc::plugin::ipc::EventAck)},
-        {646, sizeof(::bplc::plugin::ipc::RequestRedraw)},
-        {647, sizeof(::bplc::plugin::ipc::PluginMessage)},
+        {562, sizeof(::bplc::plugin::ipc::HelloAck)},
+        {575, sizeof(::bplc::plugin::ipc::ParseRequest)},
+        {590, sizeof(::bplc::plugin::ipc::ParseResponse)},
+        {601, sizeof(::bplc::plugin::ipc::ParserActivated)},
+        {606, sizeof(::bplc::plugin::ipc::Ping)},
+        {611, sizeof(::bplc::plugin::ipc::Pong)},
+        {616, sizeof(::bplc::plugin::ipc::Shutdown)},
+        {617, sizeof(::bplc::plugin::ipc::ResetDissector)},
+        {618, sizeof(::bplc::plugin::ipc::RenderRequest)},
+        {627, sizeof(::bplc::plugin::ipc::RenderResponse)},
+        {636, sizeof(::bplc::plugin::ipc::GraphicsEventMsg)},
+        {643, sizeof(::bplc::plugin::ipc::EventAck)},
+        {650, sizeof(::bplc::plugin::ipc::RequestRedraw)},
+        {651, sizeof(::bplc::plugin::ipc::PluginMessage)},
+        {662, sizeof(::bplc::plugin::ipc::PanelFrame)},
+        {667, sizeof(::bplc::plugin::ipc::TextRequest)},
+        {674, sizeof(::bplc::plugin::ipc::TextResponse)},
+        {683, sizeof(::bplc::plugin::ipc::FrameSelected)},
+        {690, sizeof(::bplc::plugin::ipc::UiEnvironment)},
+        {697, sizeof(::bplc::plugin::ipc::HostJumpToFrame)},
+        {702, sizeof(::bplc::plugin::ipc::TableRow)},
+        {707, sizeof(::bplc::plugin::ipc::HostShowTable)},
+        {716, sizeof(::bplc::plugin::ipc::PluginStats)},
+        {723, sizeof(::bplc::plugin::ipc::DiagAlarm)},
+        {732, sizeof(::bplc::plugin::ipc::DiagAlarms)},
+        {737, sizeof(::bplc::plugin::ipc::PanelReset)},
 };
 static const ::_pbi::MessageGlobalsBase* PROTOBUF_NONNULL const
     file_message_globals[] = {
@@ -7543,6 +9469,18 @@ static const ::_pbi::MessageGlobalsBase* PROTOBUF_NONNULL const
         &::bplc::plugin::ipc::EventAck_globals_,
         &::bplc::plugin::ipc::RequestRedraw_globals_,
         &::bplc::plugin::ipc::PluginMessage_globals_,
+        &::bplc::plugin::ipc::PanelFrame_globals_,
+        &::bplc::plugin::ipc::TextRequest_globals_,
+        &::bplc::plugin::ipc::TextResponse_globals_,
+        &::bplc::plugin::ipc::FrameSelected_globals_,
+        &::bplc::plugin::ipc::UiEnvironment_globals_,
+        &::bplc::plugin::ipc::HostJumpToFrame_globals_,
+        &::bplc::plugin::ipc::TableRow_globals_,
+        &::bplc::plugin::ipc::HostShowTable_globals_,
+        &::bplc::plugin::ipc::PluginStats_globals_,
+        &::bplc::plugin::ipc::DiagAlarm_globals_,
+        &::bplc::plugin::ipc::DiagAlarms_globals_,
+        &::bplc::plugin::ipc::PanelReset_globals_,
 };
 const char descriptor_table_protodef_plugin_5fwire_2eproto[] ABSL_ATTRIBUTE_SECTION_VARIABLE(
     protodesc_cold) = {
@@ -7697,33 +9635,49 @@ const char descriptor_table_protodef_plugin_5fwire_2eproto[] ABSL_ATTRIBUTE_SECT
     " \001(\021\022\021\n\tmodifiers\030\005 \001(\021\022\017\n\007delta_y\030\006 \001(\021"
     "\022\r\n\005width\030\007 \001(\021\022\016\n\006height\030\010 \001(\021\"3\n\016Displ"
     "ayContext\022\021\n\trow_index\030\001 \001(\003\022\016\n\006now_ms\030\002"
-    " \001(\003\"\202\001\n\005Hello\022\023\n\013api_version\030\001 \001(\r\022\014\n\004n"
+    " \001(\003\"\230\001\n\005Hello\022\023\n\013api_version\030\001 \001(\r\022\014\n\004n"
     "ame\030\002 \001(\t\022\023\n\013protocol_id\030\003 \001(\t\022\024\n\014wire_v"
     "ersion\030\004 \001(\r\022\024\n\014capabilities\030\005 \001(\r\022\025\n\rmi"
-    "n_host_wire\030\006 \001(\r\"t\n\010HelloAck\022\n\n\002ok\030\001 \001("
-    "\010\022\016\n\006reason\030\002 \001(\t\022\027\n\017registration_id\030\003 \001"
-    "(\t\022\031\n\021host_wire_version\030\004 \001(\r\022\030\n\020host_ap"
-    "i_version\030\005 \001(\r\"\336\001\n\014ParseRequest\022\013\n\003seq\030"
-    "\001 \001(\004\022)\n\005frame\030\002 \001(\0132\032.bplc.plugin.ipc.B"
-    "plcFrame\022.\n\nmsdu_state\030\003 \001(\0132\032.bplc.plug"
-    "in.ipc.MsduState\022,\n\006filter\030\004 \001(\0132\034.bplc."
-    "plugin.ipc.ParseFilter\0228\n\017display_contex"
-    "t\030\005 \001(\0132\037.bplc.plugin.ipc.DisplayContext"
-    "\"\206\001\n\rParseResponse\022\013\n\003seq\030\001 \001(\004\022\n\n\002ok\030\002 "
-    "\001(\010\022,\n\006result\030\003 \001(\0132\034.bplc.plugin.ipc.Pa"
-    "rseResult\022.\n\nmsdu_state\030\004 \001(\0132\032.bplc.plu"
-    "gin.ipc.MsduState\"!\n\017ParserActivated\022\016\n\006"
-    "active\030\001 \001(\010\"\023\n\004Ping\022\013\n\003seq\030\001 \001(\004\"\023\n\004Pon"
-    "g\022\013\n\003seq\030\001 \001(\004\"\n\n\010Shutdown\"\020\n\016ResetDisse"
-    "ctor\";\n\rRenderRequest\022\013\n\003seq\030\001 \001(\004\022\r\n\005wi"
-    "dth\030\002 \001(\021\022\016\n\006height\030\003 \001(\021\"<\n\016RenderRespo"
-    "nse\022\013\n\003seq\030\001 \001(\004\022\n\n\002ok\030\002 \001(\010\022\021\n\timage_pn"
-    "g\030\003 \001(\014\"N\n\020GraphicsEventMsg\022\013\n\003seq\030\001 \001(\004"
-    "\022-\n\005event\030\002 \001(\0132\036.bplc.plugin.ipc.Graphi"
-    "csEvent\"-\n\010EventAck\022\013\n\003seq\030\001 \001(\004\022\024\n\014need"
-    "s_redraw\030\002 \001(\010\"\017\n\rRequestRedraw\"I\n\rPlugi"
-    "nMessage\022\014\n\004from\030\001 \001(\t\022\n\n\002to\030\002 \001(\t\022\r\n\005to"
-    "pic\030\003 \001(\t\022\017\n\007payload\030\004 \001(\014*\376\003\n\rTopoEvent"
+    "n_host_wire\030\006 \001(\r\022\024\n\014has_graphics\030\007 \001(\010\""
+    "t\n\010HelloAck\022\n\n\002ok\030\001 \001(\010\022\016\n\006reason\030\002 \001(\t\022"
+    "\027\n\017registration_id\030\003 \001(\t\022\031\n\021host_wire_ve"
+    "rsion\030\004 \001(\r\022\030\n\020host_api_version\030\005 \001(\r\"\355\001"
+    "\n\014ParseRequest\022\013\n\003seq\030\001 \001(\004\022)\n\005frame\030\002 \001"
+    "(\0132\032.bplc.plugin.ipc.BplcFrame\022.\n\nmsdu_s"
+    "tate\030\003 \001(\0132\032.bplc.plugin.ipc.MsduState\022,"
+    "\n\006filter\030\004 \001(\0132\034.bplc.plugin.ipc.ParseFi"
+    "lter\0228\n\017display_context\030\005 \001(\0132\037.bplc.plu"
+    "gin.ipc.DisplayContext\022\r\n\005probe\030\006 \001(\010\"\206\001"
+    "\n\rParseResponse\022\013\n\003seq\030\001 \001(\004\022\n\n\002ok\030\002 \001(\010"
+    "\022,\n\006result\030\003 \001(\0132\034.bplc.plugin.ipc.Parse"
+    "Result\022.\n\nmsdu_state\030\004 \001(\0132\032.bplc.plugin"
+    ".ipc.MsduState\"!\n\017ParserActivated\022\016\n\006act"
+    "ive\030\001 \001(\010\"\023\n\004Ping\022\013\n\003seq\030\001 \001(\004\"\023\n\004Pong\022\013"
+    "\n\003seq\030\001 \001(\004\"\n\n\010Shutdown\"\020\n\016ResetDissecto"
+    "r\";\n\rRenderRequest\022\013\n\003seq\030\001 \001(\004\022\r\n\005width"
+    "\030\002 \001(\021\022\016\n\006height\030\003 \001(\021\"<\n\016RenderResponse"
+    "\022\013\n\003seq\030\001 \001(\004\022\n\n\002ok\030\002 \001(\010\022\021\n\timage_png\030\003"
+    " \001(\014\"N\n\020GraphicsEventMsg\022\013\n\003seq\030\001 \001(\004\022-\n"
+    "\005event\030\002 \001(\0132\036.bplc.plugin.ipc.GraphicsE"
+    "vent\"-\n\010EventAck\022\013\n\003seq\030\001 \001(\004\022\024\n\014needs_r"
+    "edraw\030\002 \001(\010\"\017\n\rRequestRedraw\"I\n\rPluginMe"
+    "ssage\022\014\n\004from\030\001 \001(\t\022\n\n\002to\030\002 \001(\t\022\r\n\005topic"
+    "\030\003 \001(\t\022\017\n\007payload\030\004 \001(\014\"7\n\nPanelFrame\022)\n"
+    "\005frame\030\001 \001(\0132\032.bplc.plugin.ipc.BplcFrame"
+    "\",\n\013TextRequest\022\013\n\003seq\030\001 \001(\004\022\020\n\010function"
+    "\030\002 \001(\t\"5\n\014TextResponse\022\013\n\003seq\030\001 \001(\004\022\n\n\002o"
+    "k\030\002 \001(\010\022\014\n\004text\030\003 \001(\t\";\n\rFrameSelected\022\023"
+    "\n\013frame_index\030\001 \001(\003\022\025\n\rforce_history\030\002 \001"
+    "(\010\".\n\rUiEnvironment\022\014\n\004dark\030\001 \001(\010\022\017\n\007eng"
+    "lish\030\002 \001(\010\"&\n\017HostJumpToFrame\022\023\n\013frame_i"
+    "ndex\030\001 \001(\003\"\031\n\010TableRow\022\r\n\005cells\030\001 \003(\t\"X\n"
+    "\rHostShowTable\022\r\n\005title\030\001 \001(\t\022\017\n\007columns"
+    "\030\002 \003(\t\022\'\n\004rows\030\003 \003(\0132\031.bplc.plugin.ipc.T"
+    "ableRow\"-\n\013PluginStats\022\016\n\006accept\030\001 \001(\003\022\016"
+    "\n\006reject\030\002 \001(\003\":\n\tDiagAlarm\022\020\n\010frame_no\030"
+    "\001 \001(\003\022\014\n\004name\030\002 \001(\t\022\r\n\005value\030\003 \001(\t\"8\n\nDi"
+    "agAlarms\022*\n\006alarms\030\001 \003(\0132\032.bplc.plugin.i"
+    "pc.DiagAlarm\"\014\n\nPanelReset*\376\003\n\rTopoEvent"
     "Kind\022!\n\035TOPO_EVENT_KIND_DISCOVER_LIST\020\000\022"
     "\035\n\031TOPO_EVENT_KIND_ASSOC_REQ\020\001\022\035\n\031TOPO_E"
     "VENT_KIND_ASSOC_CNF\020\002\022$\n TOPO_EVENT_KIND"
@@ -7748,13 +9702,13 @@ static ::absl::once_flag descriptor_table_plugin_5fwire_2eproto_once;
 PROTOBUF_CONSTINIT const ::_pbi::DescriptorTable descriptor_table_plugin_5fwire_2eproto = {
     false,
     false,
-    7861,
+    8501,
     descriptor_table_protodef_plugin_5fwire_2eproto,
     "plugin_wire.proto",
     &descriptor_table_plugin_5fwire_2eproto_once,
     nullptr,
     0,
-    34,
+    46,
     schemas,
     file_message_globals,
     TableStruct_plugin_5fwire_2eproto::offsets,
@@ -17662,9 +19616,9 @@ Hello::Hello(
                offsetof(Impl_, api_version_),
            reinterpret_cast<const char*>(&from._impl_) +
                offsetof(Impl_, api_version_),
-           offsetof(Impl_, min_host_wire_) -
+           offsetof(Impl_, has_graphics_) -
                offsetof(Impl_, api_version_) +
-               sizeof(Impl_::min_host_wire_));
+               sizeof(Impl_::has_graphics_));
 
   // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.Hello)
 }
@@ -17679,9 +19633,9 @@ inline void Hello::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
   ::memset(reinterpret_cast<char*>(&_impl_) +
                offsetof(Impl_, api_version_),
            0,
-           offsetof(Impl_, min_host_wire_) -
+           offsetof(Impl_, has_graphics_) -
                offsetof(Impl_, api_version_) +
-               sizeof(Impl_::min_host_wire_));
+               sizeof(Impl_::has_graphics_));
 }
 Hello::~Hello() {
   // @@protoc_insertion_point(destructor:bplc.plugin.ipc.Hello)
@@ -17740,12 +19694,12 @@ PROTOBUF_NOINLINE void Hello::Clear() {
       this_._impl_.protocol_id_.ClearNonDefaultToEmpty();
     }
   }
-  if (BatchCheckHasBit(cached_has_bits, 0x0000003cU)) {
+  if (BatchCheckHasBit(cached_has_bits, 0x0000007cU)) {
     ::memset(&this_._impl_.api_version_, 0,
              static_cast<::size_t>(
-                 reinterpret_cast<char*>(&this_._impl_.min_host_wire_) -
+                 reinterpret_cast<char*>(&this_._impl_.has_graphics_) -
                  reinterpret_cast<char*>(&this_._impl_.api_version_)) +
-                 sizeof(_impl_.min_host_wire_));
+                 sizeof(_impl_.has_graphics_));
   }
   _impl_._has_bits_.Clear();
   _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
@@ -17826,6 +19780,15 @@ PROTOBUF_NOINLINE void Hello::Clear() {
     }
   }
 
+  // bool has_graphics = 7;
+  if (CheckHasBit(cached_has_bits, 0x00000040U)) {
+    if (this_._internal_has_graphics() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          7, this_._internal_has_graphics(), target);
+    }
+  }
+
   if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
     target =
         ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
@@ -17849,7 +19812,7 @@ PROTOBUF_NOINLINE void Hello::Clear() {
 
   ::_pbi::Prefetch5LinesFrom7Lines(&this_);
   cached_has_bits = this_._impl_._has_bits_[0];
-  if (BatchCheckHasBit(cached_has_bits, 0x0000003fU)) {
+  if (BatchCheckHasBit(cached_has_bits, 0x0000007fU)) {
     // string name = 2;
     if (CheckHasBit(cached_has_bits, 0x00000001U)) {
       if (!this_._internal_name().empty()) {
@@ -17892,6 +19855,12 @@ PROTOBUF_NOINLINE void Hello::Clear() {
             this_._internal_min_host_wire());
       }
     }
+    // bool has_graphics = 7;
+    if (CheckHasBit(cached_has_bits, 0x00000040U)) {
+      if (this_._internal_has_graphics() != 0) {
+        total_size += 2;
+      }
+    }
   }
   return this_.MaybeComputeUnknownFieldsSize(total_size,
                                              &this_._impl_._cached_size_);
@@ -17910,7 +19879,7 @@ void Hello::MergeImpl(::google::protobuf::MessageLite& to_msg,
   (void)cached_has_bits;
 
   cached_has_bits = from._impl_._has_bits_[0];
-  if (BatchCheckHasBit(cached_has_bits, 0x0000003fU)) {
+  if (BatchCheckHasBit(cached_has_bits, 0x0000007fU)) {
     if (CheckHasBit(cached_has_bits, 0x00000001U)) {
       if (!from._internal_name().empty()) {
         _this->_internal_set_name(from._internal_name());
@@ -17949,6 +19918,11 @@ void Hello::MergeImpl(::google::protobuf::MessageLite& to_msg,
         _this->_impl_.min_host_wire_ = from._impl_.min_host_wire_;
       }
     }
+    if (CheckHasBit(cached_has_bits, 0x00000040U)) {
+      if (from._internal_has_graphics() != 0) {
+        _this->_impl_.has_graphics_ = from._impl_.has_graphics_;
+      }
+    }
   }
   _this->_impl_._has_bits_[0] |= cached_has_bits;
   _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
@@ -17972,8 +19946,8 @@ void Hello::InternalSwap(Hello* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
   ::_pbi::ArenaStringPtr::InternalSwap(&_impl_.name_, &other->_impl_.name_, arena);
   ::_pbi::ArenaStringPtr::InternalSwap(&_impl_.protocol_id_, &other->_impl_.protocol_id_, arena);
   ::google::protobuf::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(Hello, _impl_.min_host_wire_)
-      + sizeof(Hello::_impl_.min_host_wire_)
+      PROTOBUF_FIELD_OFFSET(Hello, _impl_.has_graphics_)
+      + sizeof(Hello::_impl_.has_graphics_)
       - PROTOBUF_FIELD_OFFSET(Hello, _impl_.api_version_)>(
           reinterpret_cast<char*>(&_impl_.api_version_),
           reinterpret_cast<char*>(&other->_impl_.api_version_));
@@ -18361,7 +20335,13 @@ ParseRequest::ParseRequest(
   _impl_.display_context_ = (CheckHasBit(cached_has_bits, 0x00000008U))
                  ? Super_::CopyConstruct(arena, *from._impl_.display_context_)
                  : nullptr;
-  _impl_.seq_ = from._impl_.seq_;
+  ::memcpy(reinterpret_cast<char*>(&_impl_) +
+               offsetof(Impl_, seq_),
+           reinterpret_cast<const char*>(&from._impl_) +
+               offsetof(Impl_, seq_),
+           offsetof(Impl_, probe_) -
+               offsetof(Impl_, seq_) +
+               sizeof(Impl_::probe_));
 
   // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.ParseRequest)
 }
@@ -18375,9 +20355,9 @@ inline void ParseRequest::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
   ::memset(reinterpret_cast<char*>(&_impl_) +
                offsetof(Impl_, frame_),
            0,
-           offsetof(Impl_, seq_) -
+           offsetof(Impl_, probe_) -
                offsetof(Impl_, frame_) +
-               sizeof(Impl_::seq_));
+               sizeof(Impl_::probe_));
 }
 ParseRequest::~ParseRequest() {
   // @@protoc_insertion_point(destructor:bplc.plugin.ipc.ParseRequest)
@@ -18448,7 +20428,13 @@ PROTOBUF_NOINLINE void ParseRequest::Clear() {
       this_._impl_.display_context_->Clear();
     }
   }
-  this_._impl_.seq_ = ::uint64_t{0u};
+  if (BatchCheckHasBit(cached_has_bits, 0x00000030U)) {
+    ::memset(&this_._impl_.seq_, 0,
+             static_cast<::size_t>(
+                 reinterpret_cast<char*>(&this_._impl_.probe_) -
+                 reinterpret_cast<char*>(&this_._impl_.seq_)) +
+                 sizeof(_impl_.probe_));
+  }
   _impl_._has_bits_.Clear();
   _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
 }
@@ -18509,6 +20495,15 @@ PROTOBUF_NOINLINE void ParseRequest::Clear() {
         stream);
   }
 
+  // bool probe = 6;
+  if (CheckHasBit(cached_has_bits, 0x00000020U)) {
+    if (this_._internal_probe() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          6, this_._internal_probe(), target);
+    }
+  }
+
   if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
     target =
         ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
@@ -18532,7 +20527,7 @@ PROTOBUF_NOINLINE void ParseRequest::Clear() {
 
   ::_pbi::Prefetch5LinesFrom7Lines(&this_);
   cached_has_bits = this_._impl_._has_bits_[0];
-  if (BatchCheckHasBit(cached_has_bits, 0x0000001fU)) {
+  if (BatchCheckHasBit(cached_has_bits, 0x0000003fU)) {
     // .bplc.plugin.ipc.BplcFrame frame = 2;
     if (CheckHasBit(cached_has_bits, 0x00000001U)) {
       total_size += 1 +
@@ -18560,6 +20555,12 @@ PROTOBUF_NOINLINE void ParseRequest::Clear() {
             this_._internal_seq());
       }
     }
+    // bool probe = 6;
+    if (CheckHasBit(cached_has_bits, 0x00000020U)) {
+      if (this_._internal_probe() != 0) {
+        total_size += 2;
+      }
+    }
   }
   return this_.MaybeComputeUnknownFieldsSize(total_size,
                                              &this_._impl_._cached_size_);
@@ -18579,7 +20580,7 @@ void ParseRequest::MergeImpl(::google::protobuf::MessageLite& to_msg,
   (void)cached_has_bits;
 
   cached_has_bits = from._impl_._has_bits_[0];
-  if (BatchCheckHasBit(cached_has_bits, 0x0000001fU)) {
+  if (BatchCheckHasBit(cached_has_bits, 0x0000003fU)) {
     if (CheckHasBit(cached_has_bits, 0x00000001U)) {
       ABSL_DCHECK(from._impl_.frame_ != nullptr);
       if (_this->_impl_.frame_ == nullptr) {
@@ -18617,6 +20618,11 @@ void ParseRequest::MergeImpl(::google::protobuf::MessageLite& to_msg,
         _this->_impl_.seq_ = from._impl_.seq_;
       }
     }
+    if (CheckHasBit(cached_has_bits, 0x00000020U)) {
+      if (from._internal_probe() != 0) {
+        _this->_impl_.probe_ = from._impl_.probe_;
+      }
+    }
   }
   _this->_impl_._has_bits_[0] |= cached_has_bits;
   _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
@@ -18636,8 +20642,8 @@ void ParseRequest::InternalSwap(ParseRequest* PROTOBUF_RESTRICT PROTOBUF_NONNULL
   _internal_metadata_.InternalSwap(&other->_internal_metadata_);
   swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
   ::google::protobuf::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(ParseRequest, _impl_.seq_)
-      + sizeof(ParseRequest::_impl_.seq_)
+      PROTOBUF_FIELD_OFFSET(ParseRequest, _impl_.probe_)
+      + sizeof(ParseRequest::_impl_.probe_)
       - PROTOBUF_FIELD_OFFSET(ParseRequest, _impl_.frame_)>(
           reinterpret_cast<char*>(&_impl_.frame_),
           reinterpret_cast<char*>(&other->_impl_.frame_));
@@ -21000,6 +23006,2652 @@ void PluginMessage::InternalSwap(PluginMessage* PROTOBUF_RESTRICT PROTOBUF_NONNU
 }
 
 ::google::protobuf::Metadata PluginMessage::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+PanelFrame::PanelFrame(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, PanelFrame_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.PanelFrame)
+}
+PROTOBUF_NDEBUG_INLINE PanelFrame::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+    [[maybe_unused]] const ::bplc::plugin::ipc::PanelFrame& from_msg)
+      : _has_bits_{from._has_bits_} {}
+
+PanelFrame::PanelFrame(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
+    const PanelFrame& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, PanelFrame_get_class_data()) {
+
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  PanelFrame* const _this = this;
+  (void)_this;
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+  new (&_impl_) Impl_(internal_visibility(), arena, from._impl_, from);
+  ::uint32_t cached_has_bits = _impl_._has_bits_[0];
+  _impl_.frame_ = (CheckHasBit(cached_has_bits, 0x00000001U))
+                 ? Super_::CopyConstruct(arena, *from._impl_.frame_)
+                 : nullptr;
+
+  // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.PanelFrame)
+}
+PROTOBUF_NDEBUG_INLINE PanelFrame::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+     {}
+
+inline void PanelFrame::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+  _impl_.frame_ = {};
+}
+PanelFrame::~PanelFrame() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.PanelFrame)
+  SharedDtor(*this);
+}
+inline void PanelFrame::SharedDtor(MessageLite& self) {
+  PanelFrame& this_ = static_cast<PanelFrame&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  delete this_._impl_.frame_;
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull PanelFrame_class_data_ =
+        PanelFrame::InternalGenerateClassData_(PanelFrame_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+PanelFrame::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&PanelFrame_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(PanelFrame_class_data_.tc_table);
+  return PanelFrame_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+PanelFrame::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&PanelFrame_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&PanelFrame_globals_));
+  return PanelFrame_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const PanelFrame::ParseTableT_
+    PanelFrame::_table_ =
+        PanelFrame::InternalGenerateParseTable_(PanelFrame_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void PanelFrame::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.PanelFrame)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    ABSL_DCHECK(this_._impl_.frame_ != nullptr);
+    this_._impl_.frame_->Clear();
+  }
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL PanelFrame::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const PanelFrame& this_ = static_cast<const PanelFrame&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL PanelFrame::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const PanelFrame& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.PanelFrame)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // .bplc.plugin.ipc.BplcFrame frame = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    target = ::google::protobuf::internal::WireFormatLite::InternalWriteMessage(
+        1, *this_._impl_.frame_, this_._impl_.frame_->GetCachedSize(), target,
+        stream);
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.PanelFrame)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t PanelFrame::ByteSizeLong(const MessageLite& base) {
+  const PanelFrame& this_ = static_cast<const PanelFrame&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t PanelFrame::ByteSizeLong() const {
+  const PanelFrame& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.PanelFrame)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+   {
+    // .bplc.plugin.ipc.BplcFrame frame = 1;
+    cached_has_bits = this_._impl_._has_bits_[0];
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      total_size += 1 +
+                    ::google::protobuf::internal::WireFormatLite::MessageSize(*this_._impl_.frame_);
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void PanelFrame::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<PanelFrame*>(&to_msg);
+  auto& from = static_cast<const PanelFrame&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  ::google::protobuf::Arena* arena = _this->GetArena();
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.PanelFrame)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    ABSL_DCHECK(from._impl_.frame_ != nullptr);
+    if (_this->_impl_.frame_ == nullptr) {
+      _this->_impl_.frame_ = Super_::CopyConstruct(arena, *from._impl_.frame_);
+    } else {
+      _this->_impl_.frame_->MergeFrom(*from._impl_.frame_);
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void PanelFrame::CopyFrom(const PanelFrame& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.PanelFrame)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void PanelFrame::InternalSwap(PanelFrame* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  swap(_impl_.frame_, other->_impl_.frame_);
+}
+
+::google::protobuf::Metadata PanelFrame::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+TextRequest::TextRequest(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, TextRequest_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.TextRequest)
+}
+PROTOBUF_NDEBUG_INLINE TextRequest::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+    [[maybe_unused]] const ::bplc::plugin::ipc::TextRequest& from_msg)
+      : _has_bits_{from._has_bits_},
+        function_(arena, from.function_) {}
+
+TextRequest::TextRequest(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
+    const TextRequest& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, TextRequest_get_class_data()) {
+
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  TextRequest* const _this = this;
+  (void)_this;
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+  new (&_impl_) Impl_(internal_visibility(), arena, from._impl_, from);
+  _impl_.seq_ = from._impl_.seq_;
+
+  // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.TextRequest)
+}
+PROTOBUF_NDEBUG_INLINE TextRequest::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+      : function_(arena) {}
+
+inline void TextRequest::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+  _impl_.seq_ = {};
+}
+TextRequest::~TextRequest() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.TextRequest)
+  SharedDtor(*this);
+}
+inline void TextRequest::SharedDtor(MessageLite& self) {
+  TextRequest& this_ = static_cast<TextRequest&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.function_.Destroy();
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull TextRequest_class_data_ =
+        TextRequest::InternalGenerateClassData_(TextRequest_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+TextRequest::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&TextRequest_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(TextRequest_class_data_.tc_table);
+  return TextRequest_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+TextRequest::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&TextRequest_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&TextRequest_globals_));
+  return TextRequest_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const TextRequest::ParseTableT_
+    TextRequest::_table_ =
+        TextRequest::InternalGenerateParseTable_(TextRequest_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void TextRequest::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.TextRequest)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    this_._impl_.function_.ClearNonDefaultToEmpty();
+  }
+  this_._impl_.seq_ = ::uint64_t{0u};
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL TextRequest::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const TextRequest& this_ = static_cast<const TextRequest&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL TextRequest::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const TextRequest& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.TextRequest)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // uint64 seq = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+    if (this_._internal_seq() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteUInt64ToArray(
+          1, this_._internal_seq(), target);
+    }
+  }
+
+  // string function = 2;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    if (!this_._internal_function().empty()) {
+      const ::std::string& _s = this_._internal_function();
+      ::google::protobuf::internal::WireFormatLite::VerifyUtf8String(
+          _s.data(), static_cast<int>(_s.length()), ::google::protobuf::internal::WireFormatLite::SERIALIZE, "bplc.plugin.ipc.TextRequest.function");
+      target = stream->WriteStringMaybeAliased(2, _s, target);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.TextRequest)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t TextRequest::ByteSizeLong(const MessageLite& base) {
+  const TextRequest& this_ = static_cast<const TextRequest&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t TextRequest::ByteSizeLong() const {
+  const TextRequest& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.TextRequest)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    // string function = 2;
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (!this_._internal_function().empty()) {
+        total_size += 1 + ::google::protobuf::internal::WireFormatLite::StringSize(
+                                        this_._internal_function());
+      }
+    }
+    // uint64 seq = 1;
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (this_._internal_seq() != 0) {
+        total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(
+            this_._internal_seq());
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void TextRequest::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<TextRequest*>(&to_msg);
+  auto& from = static_cast<const TextRequest&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.TextRequest)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (!from._internal_function().empty()) {
+        _this->_internal_set_function(from._internal_function());
+      } else {
+        if (_this->_impl_.function_.IsDefault()) {
+          _this->_internal_set_function("");
+        }
+      }
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (from._internal_seq() != 0) {
+        _this->_impl_.seq_ = from._impl_.seq_;
+      }
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void TextRequest::CopyFrom(const TextRequest& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.TextRequest)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void TextRequest::InternalSwap(TextRequest* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  auto* arena = GetArena();
+  ABSL_DCHECK_EQ(arena, other->GetArena());
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  ::_pbi::ArenaStringPtr::InternalSwap(&_impl_.function_, &other->_impl_.function_, arena);
+  swap(_impl_.seq_, other->_impl_.seq_);
+}
+
+::google::protobuf::Metadata TextRequest::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+TextResponse::TextResponse(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, TextResponse_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.TextResponse)
+}
+PROTOBUF_NDEBUG_INLINE TextResponse::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+    [[maybe_unused]] const ::bplc::plugin::ipc::TextResponse& from_msg)
+      : _has_bits_{from._has_bits_},
+        text_(arena, from.text_) {}
+
+TextResponse::TextResponse(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
+    const TextResponse& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, TextResponse_get_class_data()) {
+
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  TextResponse* const _this = this;
+  (void)_this;
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+  new (&_impl_) Impl_(internal_visibility(), arena, from._impl_, from);
+  ::memcpy(reinterpret_cast<char*>(&_impl_) +
+               offsetof(Impl_, seq_),
+           reinterpret_cast<const char*>(&from._impl_) +
+               offsetof(Impl_, seq_),
+           offsetof(Impl_, ok_) -
+               offsetof(Impl_, seq_) +
+               sizeof(Impl_::ok_));
+
+  // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.TextResponse)
+}
+PROTOBUF_NDEBUG_INLINE TextResponse::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+      : text_(arena) {}
+
+inline void TextResponse::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+  ::memset(reinterpret_cast<char*>(&_impl_) +
+               offsetof(Impl_, seq_),
+           0,
+           offsetof(Impl_, ok_) -
+               offsetof(Impl_, seq_) +
+               sizeof(Impl_::ok_));
+}
+TextResponse::~TextResponse() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.TextResponse)
+  SharedDtor(*this);
+}
+inline void TextResponse::SharedDtor(MessageLite& self) {
+  TextResponse& this_ = static_cast<TextResponse&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.text_.Destroy();
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull TextResponse_class_data_ =
+        TextResponse::InternalGenerateClassData_(TextResponse_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+TextResponse::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&TextResponse_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(TextResponse_class_data_.tc_table);
+  return TextResponse_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+TextResponse::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&TextResponse_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&TextResponse_globals_));
+  return TextResponse_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const TextResponse::ParseTableT_
+    TextResponse::_table_ =
+        TextResponse::InternalGenerateParseTable_(TextResponse_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void TextResponse::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.TextResponse)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    this_._impl_.text_.ClearNonDefaultToEmpty();
+  }
+  if (BatchCheckHasBit(cached_has_bits, 0x00000006U)) {
+    ::memset(&this_._impl_.seq_, 0,
+             static_cast<::size_t>(
+                 reinterpret_cast<char*>(&this_._impl_.ok_) -
+                 reinterpret_cast<char*>(&this_._impl_.seq_)) +
+                 sizeof(_impl_.ok_));
+  }
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL TextResponse::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const TextResponse& this_ = static_cast<const TextResponse&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL TextResponse::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const TextResponse& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.TextResponse)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // uint64 seq = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+    if (this_._internal_seq() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteUInt64ToArray(
+          1, this_._internal_seq(), target);
+    }
+  }
+
+  // bool ok = 2;
+  if (CheckHasBit(cached_has_bits, 0x00000004U)) {
+    if (this_._internal_ok() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          2, this_._internal_ok(), target);
+    }
+  }
+
+  // string text = 3;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    if (!this_._internal_text().empty()) {
+      const ::std::string& _s = this_._internal_text();
+      ::google::protobuf::internal::WireFormatLite::VerifyUtf8String(
+          _s.data(), static_cast<int>(_s.length()), ::google::protobuf::internal::WireFormatLite::SERIALIZE, "bplc.plugin.ipc.TextResponse.text");
+      target = stream->WriteStringMaybeAliased(3, _s, target);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.TextResponse)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t TextResponse::ByteSizeLong(const MessageLite& base) {
+  const TextResponse& this_ = static_cast<const TextResponse&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t TextResponse::ByteSizeLong() const {
+  const TextResponse& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.TextResponse)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000007U)) {
+    // string text = 3;
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (!this_._internal_text().empty()) {
+        total_size += 1 + ::google::protobuf::internal::WireFormatLite::StringSize(
+                                        this_._internal_text());
+      }
+    }
+    // uint64 seq = 1;
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (this_._internal_seq() != 0) {
+        total_size += ::_pbi::WireFormatLite::UInt64SizePlusOne(
+            this_._internal_seq());
+      }
+    }
+    // bool ok = 2;
+    if (CheckHasBit(cached_has_bits, 0x00000004U)) {
+      if (this_._internal_ok() != 0) {
+        total_size += 2;
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void TextResponse::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<TextResponse*>(&to_msg);
+  auto& from = static_cast<const TextResponse&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.TextResponse)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000007U)) {
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (!from._internal_text().empty()) {
+        _this->_internal_set_text(from._internal_text());
+      } else {
+        if (_this->_impl_.text_.IsDefault()) {
+          _this->_internal_set_text("");
+        }
+      }
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (from._internal_seq() != 0) {
+        _this->_impl_.seq_ = from._impl_.seq_;
+      }
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000004U)) {
+      if (from._internal_ok() != 0) {
+        _this->_impl_.ok_ = from._impl_.ok_;
+      }
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void TextResponse::CopyFrom(const TextResponse& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.TextResponse)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void TextResponse::InternalSwap(TextResponse* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  auto* arena = GetArena();
+  ABSL_DCHECK_EQ(arena, other->GetArena());
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  ::_pbi::ArenaStringPtr::InternalSwap(&_impl_.text_, &other->_impl_.text_, arena);
+  ::google::protobuf::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(TextResponse, _impl_.ok_)
+      + sizeof(TextResponse::_impl_.ok_)
+      - PROTOBUF_FIELD_OFFSET(TextResponse, _impl_.seq_)>(
+          reinterpret_cast<char*>(&_impl_.seq_),
+          reinterpret_cast<char*>(&other->_impl_.seq_));
+}
+
+::google::protobuf::Metadata TextResponse::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+FrameSelected::FrameSelected(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, FrameSelected_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.FrameSelected)
+}
+FrameSelected::FrameSelected(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const FrameSelected& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, FrameSelected_get_class_data()),
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena),
+#endif  // PROTOBUF_CUSTOM_VTABLE
+      _impl_(from._impl_) {
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+PROTOBUF_NDEBUG_INLINE FrameSelected::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+     {}
+
+inline void FrameSelected::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+  ::memset(reinterpret_cast<char*>(&_impl_) +
+               offsetof(Impl_, frame_index_),
+           0,
+           offsetof(Impl_, force_history_) -
+               offsetof(Impl_, frame_index_) +
+               sizeof(Impl_::force_history_));
+}
+FrameSelected::~FrameSelected() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.FrameSelected)
+  SharedDtor(*this);
+}
+inline void FrameSelected::SharedDtor(MessageLite& self) {
+  FrameSelected& this_ = static_cast<FrameSelected&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull FrameSelected_class_data_ =
+        FrameSelected::InternalGenerateClassData_(FrameSelected_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+FrameSelected::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&FrameSelected_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(FrameSelected_class_data_.tc_table);
+  return FrameSelected_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+FrameSelected::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&FrameSelected_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&FrameSelected_globals_));
+  return FrameSelected_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const FrameSelected::ParseTableT_
+    FrameSelected::_table_ =
+        FrameSelected::InternalGenerateParseTable_(FrameSelected_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void FrameSelected::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.FrameSelected)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    ::memset(&this_._impl_.frame_index_, 0,
+             static_cast<::size_t>(
+                 reinterpret_cast<char*>(&this_._impl_.force_history_) -
+                 reinterpret_cast<char*>(&this_._impl_.frame_index_)) +
+                 sizeof(_impl_.force_history_));
+  }
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL FrameSelected::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const FrameSelected& this_ = static_cast<const FrameSelected&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL FrameSelected::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const FrameSelected& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.FrameSelected)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // int64 frame_index = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    if (this_._internal_frame_index() != 0) {
+      target =
+          ::google::protobuf::internal::WireFormatLite::WriteInt64ToArrayWithField<1>(
+              stream, this_._internal_frame_index(), target);
+    }
+  }
+
+  // bool force_history = 2;
+  if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+    if (this_._internal_force_history() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          2, this_._internal_force_history(), target);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.FrameSelected)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t FrameSelected::ByteSizeLong(const MessageLite& base) {
+  const FrameSelected& this_ = static_cast<const FrameSelected&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t FrameSelected::ByteSizeLong() const {
+  const FrameSelected& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.FrameSelected)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    // int64 frame_index = 1;
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (this_._internal_frame_index() != 0) {
+        total_size += ::_pbi::WireFormatLite::Int64SizePlusOne(
+            this_._internal_frame_index());
+      }
+    }
+    // bool force_history = 2;
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (this_._internal_force_history() != 0) {
+        total_size += 2;
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void FrameSelected::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<FrameSelected*>(&to_msg);
+  auto& from = static_cast<const FrameSelected&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.FrameSelected)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (from._internal_frame_index() != 0) {
+        _this->_impl_.frame_index_ = from._impl_.frame_index_;
+      }
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (from._internal_force_history() != 0) {
+        _this->_impl_.force_history_ = from._impl_.force_history_;
+      }
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void FrameSelected::CopyFrom(const FrameSelected& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.FrameSelected)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void FrameSelected::InternalSwap(FrameSelected* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  ::google::protobuf::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(FrameSelected, _impl_.force_history_)
+      + sizeof(FrameSelected::_impl_.force_history_)
+      - PROTOBUF_FIELD_OFFSET(FrameSelected, _impl_.frame_index_)>(
+          reinterpret_cast<char*>(&_impl_.frame_index_),
+          reinterpret_cast<char*>(&other->_impl_.frame_index_));
+}
+
+::google::protobuf::Metadata FrameSelected::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+UiEnvironment::UiEnvironment(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, UiEnvironment_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.UiEnvironment)
+}
+UiEnvironment::UiEnvironment(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const UiEnvironment& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, UiEnvironment_get_class_data()),
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena),
+#endif  // PROTOBUF_CUSTOM_VTABLE
+      _impl_(from._impl_) {
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+PROTOBUF_NDEBUG_INLINE UiEnvironment::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+     {}
+
+inline void UiEnvironment::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+  ::memset(reinterpret_cast<char*>(&_impl_) +
+               offsetof(Impl_, dark_),
+           0,
+           offsetof(Impl_, english_) -
+               offsetof(Impl_, dark_) +
+               sizeof(Impl_::english_));
+}
+UiEnvironment::~UiEnvironment() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.UiEnvironment)
+  SharedDtor(*this);
+}
+inline void UiEnvironment::SharedDtor(MessageLite& self) {
+  UiEnvironment& this_ = static_cast<UiEnvironment&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull UiEnvironment_class_data_ =
+        UiEnvironment::InternalGenerateClassData_(UiEnvironment_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+UiEnvironment::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&UiEnvironment_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(UiEnvironment_class_data_.tc_table);
+  return UiEnvironment_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+UiEnvironment::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&UiEnvironment_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&UiEnvironment_globals_));
+  return UiEnvironment_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const UiEnvironment::ParseTableT_
+    UiEnvironment::_table_ =
+        UiEnvironment::InternalGenerateParseTable_(UiEnvironment_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void UiEnvironment::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.UiEnvironment)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  ::memset(&this_._impl_.dark_, 0,
+           static_cast<::size_t>(
+               reinterpret_cast<char*>(&this_._impl_.english_) -
+               reinterpret_cast<char*>(&this_._impl_.dark_)) +
+               sizeof(_impl_.english_));
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL UiEnvironment::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const UiEnvironment& this_ = static_cast<const UiEnvironment&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL UiEnvironment::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const UiEnvironment& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.UiEnvironment)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // bool dark = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    if (this_._internal_dark() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          1, this_._internal_dark(), target);
+    }
+  }
+
+  // bool english = 2;
+  if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+    if (this_._internal_english() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          2, this_._internal_english(), target);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.UiEnvironment)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t UiEnvironment::ByteSizeLong(const MessageLite& base) {
+  const UiEnvironment& this_ = static_cast<const UiEnvironment&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t UiEnvironment::ByteSizeLong() const {
+  const UiEnvironment& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.UiEnvironment)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    // bool dark = 1;
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (this_._internal_dark() != 0) {
+        total_size += 2;
+      }
+    }
+    // bool english = 2;
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (this_._internal_english() != 0) {
+        total_size += 2;
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void UiEnvironment::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<UiEnvironment*>(&to_msg);
+  auto& from = static_cast<const UiEnvironment&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.UiEnvironment)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (from._internal_dark() != 0) {
+        _this->_impl_.dark_ = from._impl_.dark_;
+      }
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (from._internal_english() != 0) {
+        _this->_impl_.english_ = from._impl_.english_;
+      }
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void UiEnvironment::CopyFrom(const UiEnvironment& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.UiEnvironment)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void UiEnvironment::InternalSwap(UiEnvironment* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  ::google::protobuf::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(UiEnvironment, _impl_.english_)
+      + sizeof(UiEnvironment::_impl_.english_)
+      - PROTOBUF_FIELD_OFFSET(UiEnvironment, _impl_.dark_)>(
+          reinterpret_cast<char*>(&_impl_.dark_),
+          reinterpret_cast<char*>(&other->_impl_.dark_));
+}
+
+::google::protobuf::Metadata UiEnvironment::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+HostJumpToFrame::HostJumpToFrame(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, HostJumpToFrame_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.HostJumpToFrame)
+}
+HostJumpToFrame::HostJumpToFrame(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const HostJumpToFrame& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, HostJumpToFrame_get_class_data()),
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena),
+#endif  // PROTOBUF_CUSTOM_VTABLE
+      _impl_(from._impl_) {
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+PROTOBUF_NDEBUG_INLINE HostJumpToFrame::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+     {}
+
+inline void HostJumpToFrame::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+  _impl_.frame_index_ = {};
+}
+HostJumpToFrame::~HostJumpToFrame() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.HostJumpToFrame)
+  SharedDtor(*this);
+}
+inline void HostJumpToFrame::SharedDtor(MessageLite& self) {
+  HostJumpToFrame& this_ = static_cast<HostJumpToFrame&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull HostJumpToFrame_class_data_ =
+        HostJumpToFrame::InternalGenerateClassData_(HostJumpToFrame_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+HostJumpToFrame::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&HostJumpToFrame_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(HostJumpToFrame_class_data_.tc_table);
+  return HostJumpToFrame_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+HostJumpToFrame::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&HostJumpToFrame_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&HostJumpToFrame_globals_));
+  return HostJumpToFrame_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const HostJumpToFrame::ParseTableT_
+    HostJumpToFrame::_table_ =
+        HostJumpToFrame::InternalGenerateParseTable_(HostJumpToFrame_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void HostJumpToFrame::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.HostJumpToFrame)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  this_._impl_.frame_index_ = ::int64_t{0};
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL HostJumpToFrame::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const HostJumpToFrame& this_ = static_cast<const HostJumpToFrame&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL HostJumpToFrame::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const HostJumpToFrame& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.HostJumpToFrame)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // int64 frame_index = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    if (this_._internal_frame_index() != 0) {
+      target =
+          ::google::protobuf::internal::WireFormatLite::WriteInt64ToArrayWithField<1>(
+              stream, this_._internal_frame_index(), target);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.HostJumpToFrame)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t HostJumpToFrame::ByteSizeLong(const MessageLite& base) {
+  const HostJumpToFrame& this_ = static_cast<const HostJumpToFrame&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t HostJumpToFrame::ByteSizeLong() const {
+  const HostJumpToFrame& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.HostJumpToFrame)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+   {
+    // int64 frame_index = 1;
+    cached_has_bits = this_._impl_._has_bits_[0];
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (this_._internal_frame_index() != 0) {
+        total_size += ::_pbi::WireFormatLite::Int64SizePlusOne(
+            this_._internal_frame_index());
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void HostJumpToFrame::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<HostJumpToFrame*>(&to_msg);
+  auto& from = static_cast<const HostJumpToFrame&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.HostJumpToFrame)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    if (from._internal_frame_index() != 0) {
+      _this->_impl_.frame_index_ = from._impl_.frame_index_;
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void HostJumpToFrame::CopyFrom(const HostJumpToFrame& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.HostJumpToFrame)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void HostJumpToFrame::InternalSwap(HostJumpToFrame* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  swap(_impl_.frame_index_, other->_impl_.frame_index_);
+}
+
+::google::protobuf::Metadata HostJumpToFrame::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+TableRow::TableRow(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, TableRow_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.TableRow)
+}
+PROTOBUF_NDEBUG_INLINE TableRow::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+    [[maybe_unused]] const ::bplc::plugin::ipc::TableRow& from_msg)
+      : _has_bits_{from._has_bits_},
+        cells_ {
+          visibility, ::_pbi::InternalMetadataOffset::Build<
+              ::bplc::plugin::ipc::TableRow,
+              PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TableRow, _impl_.cells_)>()
+          , arena, from.cells_
+        }
+     {}
+
+TableRow::TableRow(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
+    const TableRow& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, TableRow_get_class_data()) {
+
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  TableRow* const _this = this;
+  (void)_this;
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+  new (&_impl_) Impl_(internal_visibility(), arena, from._impl_, from);
+
+  // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.TableRow)
+}
+PROTOBUF_NDEBUG_INLINE TableRow::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+      : cells_ { visibility, ::_pbi::InternalMetadataOffset::Build<
+            ::bplc::plugin::ipc::TableRow,
+            PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::TableRow, _impl_.cells_)>()
+         }
+     {}
+
+inline void TableRow::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+}
+TableRow::~TableRow() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.TableRow)
+  SharedDtor(*this);
+}
+inline void TableRow::SharedDtor(MessageLite& self) {
+  TableRow& this_ = static_cast<TableRow&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull TableRow_class_data_ =
+        TableRow::InternalGenerateClassData_(TableRow_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+TableRow::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&TableRow_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(TableRow_class_data_.tc_table);
+  return TableRow_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+TableRow::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&TableRow_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&TableRow_globals_));
+  return TableRow_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const TableRow::ParseTableT_
+    TableRow::_table_ =
+        TableRow::InternalGenerateParseTable_(TableRow_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void TableRow::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.TableRow)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    _impl_.cells_.Clear();
+  }
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL TableRow::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const TableRow& this_ = static_cast<const TableRow&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL TableRow::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const TableRow& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.TableRow)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // repeated string cells = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    for (int i = 0, n = this_._internal_cells_size(); i < n; ++i) {
+      const auto& s = this_._internal_cells().Get(i);
+      ::google::protobuf::internal::WireFormatLite::VerifyUtf8String(
+          s.data(), static_cast<int>(s.length()), ::google::protobuf::internal::WireFormatLite::SERIALIZE, "bplc.plugin.ipc.TableRow.cells");
+      target = stream->WriteString(1, s, target);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.TableRow)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t TableRow::ByteSizeLong(const MessageLite& base) {
+  const TableRow& this_ = static_cast<const TableRow&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t TableRow::ByteSizeLong() const {
+  const TableRow& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.TableRow)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+   {
+    // repeated string cells = 1;
+    cached_has_bits = this_._impl_._has_bits_[0];
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      total_size +=
+          1 * ::google::protobuf::internal::FromIntSize(this_._internal_cells().size());
+      for (int i = 0, n = this_._internal_cells().size(); i < n; ++i) {
+        total_size += ::google::protobuf::internal::WireFormatLite::StringSize(
+            this_._internal_cells().Get(i));
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void TableRow::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<TableRow*>(&to_msg);
+  auto& from = static_cast<const TableRow&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  ::google::protobuf::Arena* arena = _this->GetArena();
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.TableRow)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    _this->_internal_mutable_cells()->InternalMergeFromWithArena(
+        ::google::protobuf::MessageLite::internal_visibility(), arena,
+        from._internal_cells());
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void TableRow::CopyFrom(const TableRow& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.TableRow)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void TableRow::InternalSwap(TableRow* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  _impl_.cells_.InternalSwap(&other->_impl_.cells_);
+}
+
+::google::protobuf::Metadata TableRow::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+HostShowTable::HostShowTable(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, HostShowTable_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.HostShowTable)
+}
+PROTOBUF_NDEBUG_INLINE HostShowTable::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+    [[maybe_unused]] const ::bplc::plugin::ipc::HostShowTable& from_msg)
+      : _has_bits_{from._has_bits_},
+        columns_ {
+          visibility, ::_pbi::InternalMetadataOffset::Build<
+              ::bplc::plugin::ipc::HostShowTable,
+              PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostShowTable, _impl_.columns_)>()
+          , arena, from.columns_
+        }
+        ,
+        rows_ {
+          visibility, ::_pbi::InternalMetadataOffset::Build<
+              ::bplc::plugin::ipc::HostShowTable,
+              PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostShowTable, _impl_.rows_)>()
+          , arena, from.rows_
+        }
+        ,
+        title_(arena, from.title_) {}
+
+HostShowTable::HostShowTable(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
+    const HostShowTable& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, HostShowTable_get_class_data()) {
+
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  HostShowTable* const _this = this;
+  (void)_this;
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+  new (&_impl_) Impl_(internal_visibility(), arena, from._impl_, from);
+
+  // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.HostShowTable)
+}
+PROTOBUF_NDEBUG_INLINE HostShowTable::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+      : columns_ { visibility, ::_pbi::InternalMetadataOffset::Build<
+            ::bplc::plugin::ipc::HostShowTable,
+            PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostShowTable, _impl_.columns_)>()
+         }
+        ,
+        rows_ { visibility, ::_pbi::InternalMetadataOffset::Build<
+            ::bplc::plugin::ipc::HostShowTable,
+            PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::HostShowTable, _impl_.rows_)>()
+         }
+        ,
+        title_(arena) {}
+
+inline void HostShowTable::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+}
+HostShowTable::~HostShowTable() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.HostShowTable)
+  SharedDtor(*this);
+}
+inline void HostShowTable::SharedDtor(MessageLite& self) {
+  HostShowTable& this_ = static_cast<HostShowTable&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.title_.Destroy();
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull HostShowTable_class_data_ =
+        HostShowTable::InternalGenerateClassData_(HostShowTable_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+HostShowTable::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&HostShowTable_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(HostShowTable_class_data_.tc_table);
+  return HostShowTable_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+HostShowTable::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&HostShowTable_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&HostShowTable_globals_));
+  return HostShowTable_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const HostShowTable::ParseTableT_
+    HostShowTable::_table_ =
+        HostShowTable::InternalGenerateParseTable_(HostShowTable_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void HostShowTable::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.HostShowTable)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000007U)) {
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      _impl_.columns_.Clear();
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      _impl_.rows_.Clear();
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000004U)) {
+      this_._impl_.title_.ClearNonDefaultToEmpty();
+    }
+  }
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL HostShowTable::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const HostShowTable& this_ = static_cast<const HostShowTable&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL HostShowTable::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const HostShowTable& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.HostShowTable)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // string title = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000004U)) {
+    if (!this_._internal_title().empty()) {
+      const ::std::string& _s = this_._internal_title();
+      ::google::protobuf::internal::WireFormatLite::VerifyUtf8String(
+          _s.data(), static_cast<int>(_s.length()), ::google::protobuf::internal::WireFormatLite::SERIALIZE, "bplc.plugin.ipc.HostShowTable.title");
+      target = stream->WriteStringMaybeAliased(1, _s, target);
+    }
+  }
+
+  // repeated string columns = 2;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    for (int i = 0, n = this_._internal_columns_size(); i < n; ++i) {
+      const auto& s = this_._internal_columns().Get(i);
+      ::google::protobuf::internal::WireFormatLite::VerifyUtf8String(
+          s.data(), static_cast<int>(s.length()), ::google::protobuf::internal::WireFormatLite::SERIALIZE, "bplc.plugin.ipc.HostShowTable.columns");
+      target = stream->WriteString(2, s, target);
+    }
+  }
+
+  // repeated .bplc.plugin.ipc.TableRow rows = 3;
+  if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+    for (unsigned i = 0, n = static_cast<unsigned>(
+                             this_._internal_rows_size());
+         i < n; i++) {
+      const auto& repfield = this_._internal_rows().Get(i);
+      target = ::google::protobuf::internal::WireFormatLite::InternalWriteMessage(
+          3, repfield, repfield.GetCachedSize(), target,
+          stream);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.HostShowTable)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t HostShowTable::ByteSizeLong(const MessageLite& base) {
+  const HostShowTable& this_ = static_cast<const HostShowTable&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t HostShowTable::ByteSizeLong() const {
+  const HostShowTable& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.HostShowTable)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000007U)) {
+    // repeated string columns = 2;
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      total_size +=
+          1 * ::google::protobuf::internal::FromIntSize(this_._internal_columns().size());
+      for (int i = 0, n = this_._internal_columns().size(); i < n; ++i) {
+        total_size += ::google::protobuf::internal::WireFormatLite::StringSize(
+            this_._internal_columns().Get(i));
+      }
+    }
+    // repeated .bplc.plugin.ipc.TableRow rows = 3;
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      total_size += 1UL * this_._internal_rows_size();
+      for (const auto& msg : this_._internal_rows()) {
+        total_size += ::google::protobuf::internal::WireFormatLite::MessageSize(msg);
+      }
+    }
+    // string title = 1;
+    if (CheckHasBit(cached_has_bits, 0x00000004U)) {
+      if (!this_._internal_title().empty()) {
+        total_size += 1 + ::google::protobuf::internal::WireFormatLite::StringSize(
+                                        this_._internal_title());
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void HostShowTable::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<HostShowTable*>(&to_msg);
+  auto& from = static_cast<const HostShowTable&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  ::google::protobuf::Arena* arena = _this->GetArena();
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.HostShowTable)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000007U)) {
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      _this->_internal_mutable_columns()->InternalMergeFromWithArena(
+          ::google::protobuf::MessageLite::internal_visibility(), arena,
+          from._internal_columns());
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      _this->_internal_mutable_rows()->InternalMergeFromWithArena(
+          ::google::protobuf::MessageLite::internal_visibility(), arena,
+          from._internal_rows());
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000004U)) {
+      if (!from._internal_title().empty()) {
+        _this->_internal_set_title(from._internal_title());
+      } else {
+        if (_this->_impl_.title_.IsDefault()) {
+          _this->_internal_set_title("");
+        }
+      }
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void HostShowTable::CopyFrom(const HostShowTable& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.HostShowTable)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void HostShowTable::InternalSwap(HostShowTable* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  auto* arena = GetArena();
+  ABSL_DCHECK_EQ(arena, other->GetArena());
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  _impl_.columns_.InternalSwap(&other->_impl_.columns_);
+  _impl_.rows_.InternalSwap(&other->_impl_.rows_);
+  ::_pbi::ArenaStringPtr::InternalSwap(&_impl_.title_, &other->_impl_.title_, arena);
+}
+
+::google::protobuf::Metadata HostShowTable::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+PluginStats::PluginStats(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, PluginStats_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.PluginStats)
+}
+PluginStats::PluginStats(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const PluginStats& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, PluginStats_get_class_data()),
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena),
+#endif  // PROTOBUF_CUSTOM_VTABLE
+      _impl_(from._impl_) {
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+PROTOBUF_NDEBUG_INLINE PluginStats::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+     {}
+
+inline void PluginStats::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+  ::memset(reinterpret_cast<char*>(&_impl_) +
+               offsetof(Impl_, accept_),
+           0,
+           offsetof(Impl_, reject_) -
+               offsetof(Impl_, accept_) +
+               sizeof(Impl_::reject_));
+}
+PluginStats::~PluginStats() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.PluginStats)
+  SharedDtor(*this);
+}
+inline void PluginStats::SharedDtor(MessageLite& self) {
+  PluginStats& this_ = static_cast<PluginStats&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull PluginStats_class_data_ =
+        PluginStats::InternalGenerateClassData_(PluginStats_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+PluginStats::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&PluginStats_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(PluginStats_class_data_.tc_table);
+  return PluginStats_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+PluginStats::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&PluginStats_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&PluginStats_globals_));
+  return PluginStats_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const PluginStats::ParseTableT_
+    PluginStats::_table_ =
+        PluginStats::InternalGenerateParseTable_(PluginStats_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void PluginStats::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.PluginStats)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    ::memset(&this_._impl_.accept_, 0,
+             static_cast<::size_t>(
+                 reinterpret_cast<char*>(&this_._impl_.reject_) -
+                 reinterpret_cast<char*>(&this_._impl_.accept_)) +
+                 sizeof(_impl_.reject_));
+  }
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL PluginStats::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const PluginStats& this_ = static_cast<const PluginStats&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL PluginStats::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const PluginStats& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.PluginStats)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // int64 accept = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    if (this_._internal_accept() != 0) {
+      target =
+          ::google::protobuf::internal::WireFormatLite::WriteInt64ToArrayWithField<1>(
+              stream, this_._internal_accept(), target);
+    }
+  }
+
+  // int64 reject = 2;
+  if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+    if (this_._internal_reject() != 0) {
+      target =
+          ::google::protobuf::internal::WireFormatLite::WriteInt64ToArrayWithField<2>(
+              stream, this_._internal_reject(), target);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.PluginStats)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t PluginStats::ByteSizeLong(const MessageLite& base) {
+  const PluginStats& this_ = static_cast<const PluginStats&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t PluginStats::ByteSizeLong() const {
+  const PluginStats& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.PluginStats)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    // int64 accept = 1;
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (this_._internal_accept() != 0) {
+        total_size += ::_pbi::WireFormatLite::Int64SizePlusOne(
+            this_._internal_accept());
+      }
+    }
+    // int64 reject = 2;
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (this_._internal_reject() != 0) {
+        total_size += ::_pbi::WireFormatLite::Int64SizePlusOne(
+            this_._internal_reject());
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void PluginStats::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<PluginStats*>(&to_msg);
+  auto& from = static_cast<const PluginStats&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.PluginStats)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (from._internal_accept() != 0) {
+        _this->_impl_.accept_ = from._impl_.accept_;
+      }
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (from._internal_reject() != 0) {
+        _this->_impl_.reject_ = from._impl_.reject_;
+      }
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void PluginStats::CopyFrom(const PluginStats& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.PluginStats)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void PluginStats::InternalSwap(PluginStats* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  ::google::protobuf::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(PluginStats, _impl_.reject_)
+      + sizeof(PluginStats::_impl_.reject_)
+      - PROTOBUF_FIELD_OFFSET(PluginStats, _impl_.accept_)>(
+          reinterpret_cast<char*>(&_impl_.accept_),
+          reinterpret_cast<char*>(&other->_impl_.accept_));
+}
+
+::google::protobuf::Metadata PluginStats::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+DiagAlarm::DiagAlarm(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, DiagAlarm_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.DiagAlarm)
+}
+PROTOBUF_NDEBUG_INLINE DiagAlarm::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+    [[maybe_unused]] const ::bplc::plugin::ipc::DiagAlarm& from_msg)
+      : _has_bits_{from._has_bits_},
+        name_(arena, from.name_),
+        value_(arena, from.value_) {}
+
+DiagAlarm::DiagAlarm(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
+    const DiagAlarm& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, DiagAlarm_get_class_data()) {
+
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  DiagAlarm* const _this = this;
+  (void)_this;
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+  new (&_impl_) Impl_(internal_visibility(), arena, from._impl_, from);
+  _impl_.frame_no_ = from._impl_.frame_no_;
+
+  // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.DiagAlarm)
+}
+PROTOBUF_NDEBUG_INLINE DiagAlarm::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+      : name_(arena),
+        value_(arena) {}
+
+inline void DiagAlarm::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+  _impl_.frame_no_ = {};
+}
+DiagAlarm::~DiagAlarm() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.DiagAlarm)
+  SharedDtor(*this);
+}
+inline void DiagAlarm::SharedDtor(MessageLite& self) {
+  DiagAlarm& this_ = static_cast<DiagAlarm&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.name_.Destroy();
+  this_._impl_.value_.Destroy();
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull DiagAlarm_class_data_ =
+        DiagAlarm::InternalGenerateClassData_(DiagAlarm_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+DiagAlarm::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&DiagAlarm_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(DiagAlarm_class_data_.tc_table);
+  return DiagAlarm_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+DiagAlarm::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&DiagAlarm_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&DiagAlarm_globals_));
+  return DiagAlarm_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const DiagAlarm::ParseTableT_
+    DiagAlarm::_table_ =
+        DiagAlarm::InternalGenerateParseTable_(DiagAlarm_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void DiagAlarm::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.DiagAlarm)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000003U)) {
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      this_._impl_.name_.ClearNonDefaultToEmpty();
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      this_._impl_.value_.ClearNonDefaultToEmpty();
+    }
+  }
+  this_._impl_.frame_no_ = ::int64_t{0};
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL DiagAlarm::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const DiagAlarm& this_ = static_cast<const DiagAlarm&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL DiagAlarm::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const DiagAlarm& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.DiagAlarm)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // int64 frame_no = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000004U)) {
+    if (this_._internal_frame_no() != 0) {
+      target =
+          ::google::protobuf::internal::WireFormatLite::WriteInt64ToArrayWithField<1>(
+              stream, this_._internal_frame_no(), target);
+    }
+  }
+
+  // string name = 2;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    if (!this_._internal_name().empty()) {
+      const ::std::string& _s = this_._internal_name();
+      ::google::protobuf::internal::WireFormatLite::VerifyUtf8String(
+          _s.data(), static_cast<int>(_s.length()), ::google::protobuf::internal::WireFormatLite::SERIALIZE, "bplc.plugin.ipc.DiagAlarm.name");
+      target = stream->WriteStringMaybeAliased(2, _s, target);
+    }
+  }
+
+  // string value = 3;
+  if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+    if (!this_._internal_value().empty()) {
+      const ::std::string& _s = this_._internal_value();
+      ::google::protobuf::internal::WireFormatLite::VerifyUtf8String(
+          _s.data(), static_cast<int>(_s.length()), ::google::protobuf::internal::WireFormatLite::SERIALIZE, "bplc.plugin.ipc.DiagAlarm.value");
+      target = stream->WriteStringMaybeAliased(3, _s, target);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.DiagAlarm)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t DiagAlarm::ByteSizeLong(const MessageLite& base) {
+  const DiagAlarm& this_ = static_cast<const DiagAlarm&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t DiagAlarm::ByteSizeLong() const {
+  const DiagAlarm& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.DiagAlarm)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000007U)) {
+    // string name = 2;
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (!this_._internal_name().empty()) {
+        total_size += 1 + ::google::protobuf::internal::WireFormatLite::StringSize(
+                                        this_._internal_name());
+      }
+    }
+    // string value = 3;
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (!this_._internal_value().empty()) {
+        total_size += 1 + ::google::protobuf::internal::WireFormatLite::StringSize(
+                                        this_._internal_value());
+      }
+    }
+    // int64 frame_no = 1;
+    if (CheckHasBit(cached_has_bits, 0x00000004U)) {
+      if (this_._internal_frame_no() != 0) {
+        total_size += ::_pbi::WireFormatLite::Int64SizePlusOne(
+            this_._internal_frame_no());
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void DiagAlarm::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<DiagAlarm*>(&to_msg);
+  auto& from = static_cast<const DiagAlarm&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.DiagAlarm)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (BatchCheckHasBit(cached_has_bits, 0x00000007U)) {
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      if (!from._internal_name().empty()) {
+        _this->_internal_set_name(from._internal_name());
+      } else {
+        if (_this->_impl_.name_.IsDefault()) {
+          _this->_internal_set_name("");
+        }
+      }
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000002U)) {
+      if (!from._internal_value().empty()) {
+        _this->_internal_set_value(from._internal_value());
+      } else {
+        if (_this->_impl_.value_.IsDefault()) {
+          _this->_internal_set_value("");
+        }
+      }
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000004U)) {
+      if (from._internal_frame_no() != 0) {
+        _this->_impl_.frame_no_ = from._impl_.frame_no_;
+      }
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void DiagAlarm::CopyFrom(const DiagAlarm& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.DiagAlarm)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void DiagAlarm::InternalSwap(DiagAlarm* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  auto* arena = GetArena();
+  ABSL_DCHECK_EQ(arena, other->GetArena());
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  ::_pbi::ArenaStringPtr::InternalSwap(&_impl_.name_, &other->_impl_.name_, arena);
+  ::_pbi::ArenaStringPtr::InternalSwap(&_impl_.value_, &other->_impl_.value_, arena);
+  swap(_impl_.frame_no_, other->_impl_.frame_no_);
+}
+
+::google::protobuf::Metadata DiagAlarm::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+DiagAlarms::DiagAlarms(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, DiagAlarms_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.DiagAlarms)
+}
+PROTOBUF_NDEBUG_INLINE DiagAlarms::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+    [[maybe_unused]] const ::bplc::plugin::ipc::DiagAlarms& from_msg)
+      : _has_bits_{from._has_bits_},
+        alarms_ {
+          visibility, ::_pbi::InternalMetadataOffset::Build<
+              ::bplc::plugin::ipc::DiagAlarms,
+              PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::DiagAlarms, _impl_.alarms_)>()
+          , arena, from.alarms_
+        }
+     {}
+
+DiagAlarms::DiagAlarms(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
+    const DiagAlarms& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, DiagAlarms_get_class_data()) {
+
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  DiagAlarms* const _this = this;
+  (void)_this;
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+  new (&_impl_) Impl_(internal_visibility(), arena, from._impl_, from);
+
+  // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.DiagAlarms)
+}
+PROTOBUF_NDEBUG_INLINE DiagAlarms::Impl_::Impl_(
+    [[maybe_unused]] ::google::protobuf::internal::InternalVisibility visibility,
+    [[maybe_unused]] ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+      : alarms_ { visibility, ::_pbi::InternalMetadataOffset::Build<
+            ::bplc::plugin::ipc::DiagAlarms,
+            PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::DiagAlarms, _impl_.alarms_)>()
+         }
+     {}
+
+inline void DiagAlarms::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+}
+DiagAlarms::~DiagAlarms() {
+  // @@protoc_insertion_point(destructor:bplc.plugin.ipc.DiagAlarms)
+  SharedDtor(*this);
+}
+inline void DiagAlarms::SharedDtor(MessageLite& self) {
+  DiagAlarms& this_ = static_cast<DiagAlarms&>(self);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.~Impl_();
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull DiagAlarms_class_data_ =
+        DiagAlarms::InternalGenerateClassData_(DiagAlarms_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+DiagAlarms::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&DiagAlarms_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(DiagAlarms_class_data_.tc_table);
+  return DiagAlarms_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+DiagAlarms::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&DiagAlarms_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&DiagAlarms_globals_));
+  return DiagAlarms_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const DiagAlarms::ParseTableT_
+    DiagAlarms::_table_ =
+        DiagAlarms::InternalGenerateParseTable_(DiagAlarms_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_NOINLINE void DiagAlarms::Clear() {
+  auto& this_ [[maybe_unused]] = *this;
+  // @@protoc_insertion_point(message_clear_start:bplc.plugin.ipc.DiagAlarms)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    _impl_.alarms_.Clear();
+  }
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL DiagAlarms::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const DiagAlarms& this_ = static_cast<const DiagAlarms&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL DiagAlarms::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const DiagAlarms& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    this_.CheckHasBitConsistency();
+  }
+  // @@protoc_insertion_point(serialize_to_array_start:bplc.plugin.ipc.DiagAlarms)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // repeated .bplc.plugin.ipc.DiagAlarm alarms = 1;
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    for (unsigned i = 0, n = static_cast<unsigned>(
+                             this_._internal_alarms_size());
+         i < n; i++) {
+      const auto& repfield = this_._internal_alarms().Get(i);
+      target = ::google::protobuf::internal::WireFormatLite::InternalWriteMessage(
+          1, repfield, repfield.GetCachedSize(), target,
+          stream);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:bplc.plugin.ipc.DiagAlarms)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t DiagAlarms::ByteSizeLong(const MessageLite& base) {
+  const DiagAlarms& this_ = static_cast<const DiagAlarms&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t DiagAlarms::ByteSizeLong() const {
+  const DiagAlarms& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:bplc.plugin.ipc.DiagAlarms)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits [[maybe_unused]] = 0;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+   {
+    // repeated .bplc.plugin.ipc.DiagAlarm alarms = 1;
+    cached_has_bits = this_._impl_._has_bits_[0];
+    if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+      total_size += 1UL * this_._internal_alarms_size();
+      for (const auto& msg : this_._internal_alarms()) {
+        total_size += ::google::protobuf::internal::WireFormatLite::MessageSize(msg);
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void DiagAlarms::MergeImpl(::google::protobuf::MessageLite& to_msg,
+                      const ::google::protobuf::MessageLite& from_msg) {
+   auto* const _this = static_cast<DiagAlarms*>(&to_msg);
+  auto& from = static_cast<const DiagAlarms&>(from_msg);
+  if constexpr (::_pbi::DebugHardenCheckHasBitConsistency()) {
+    from.CheckHasBitConsistency();
+  }
+  ::google::protobuf::Arena* arena = _this->GetArena();
+  // @@protoc_insertion_point(class_specific_merge_from_start:bplc.plugin.ipc.DiagAlarms)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if (CheckHasBit(cached_has_bits, 0x00000001U)) {
+    _this->_internal_mutable_alarms()->InternalMergeFromWithArena(
+        ::google::protobuf::MessageLite::internal_visibility(), arena,
+        from._internal_alarms());
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+}
+
+void DiagAlarms::CopyFrom(const DiagAlarms& from) {
+  // @@protoc_insertion_point(class_specific_copy_from_start:bplc.plugin.ipc.DiagAlarms)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void DiagAlarms::InternalSwap(DiagAlarms* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  _impl_.alarms_.InternalSwap(&other->_impl_.alarms_);
+}
+
+::google::protobuf::Metadata DiagAlarms::GetMetadata() const {
+  return Super_::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+PanelReset::PanelReset(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, PanelReset_get_class_data()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(arena_constructor:bplc.plugin.ipc.PanelReset)
+}
+PanelReset::PanelReset(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
+    const PanelReset& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : Super_(arena, PanelReset_get_class_data()) {
+
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : Super_(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  PanelReset* const _this = this;
+  (void)_this;
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+
+  // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.PanelReset)
+}
+
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull PanelReset_class_data_ =
+        PanelReset::InternalGenerateClassData_(PanelReset_globals_._default);
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+PanelReset::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&PanelReset_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(PanelReset_class_data_.tc_table);
+  return PanelReset_class_data_.base();
+}
+#else
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+PanelReset::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&PanelReset_globals_);
+  ::google::protobuf::internal::PrefetchToLocalCache(
+      ::google::protobuf::internal::MessageGlobalsBase::ToParseTableBase(&PanelReset_globals_));
+  return PanelReset_globals_.GetClassData();
+}
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+PROTOBUF_CONSTINIT
+PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const PanelReset::ParseTableT_
+    PanelReset::_table_ =
+        PanelReset::InternalGenerateParseTable_(PanelReset_class_data_.base());
+#endif  // !PROTOBUF_MESSAGE_GLOBALS
+
+
+
+
+
+
+
+::google::protobuf::Metadata PanelReset::GetMetadata() const {
   return Super_::GetMetadataImpl(GetClassData()->full());
 }
 // @@protoc_insertion_point(namespace_scope)

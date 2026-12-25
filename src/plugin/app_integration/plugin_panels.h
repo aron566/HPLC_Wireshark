@@ -1,7 +1,9 @@
 /// @file plugin_panels.h
 /// @brief 插件功能界面:按插件 panel 类型展示的 QWidget 面板
-/// @details 面板类型(由 plugin.json "panel" 声明,缺省 graphics→topo,其余→stats):
-///          topo   - 图形插件:定时 request_render,展示插件绘制的图像
+/// @details 数据全部经 PluginManager IPC 来自插件 host 进程(3A 单
+///          实例:主进程不再载入第二份插件)。面板类型(由 plugin.json
+///          "panel" 声明,缺省 graphics→topo,其余→stats):
+///          topo   - 图形插件:定时异步请求渲染,展示插件绘制的图像
 ///          replay - 回放插件:定时拉取 get_replay_data() 文本展示
 ///          diag   - 诊断插件:parse 结果 Diagnosis 子节点告警列表
 ///          report - 报表插件:按钮触发 get_report() 展示
@@ -11,7 +13,7 @@
 
 #include <QWidget>
 
-#include "local_plugin_engine.h"
+#include "plugin_manager.h"
 
 /// @brief 注册插件面板相关中英文翻译(幂等;需在任何 trl::L("插件"...) 之前调用)
 void register_plugin_panel_i18n();
@@ -28,7 +30,7 @@ class QVBoxLayout;
 class PluginPanel : public QWidget {
     Q_OBJECT
 public:
-    PluginPanel(LocalPluginEngine* engine, const PluginLoadedInfo& info,
+    PluginPanel(PluginManager* manager, const PluginLoadedInfo& info,
                 QWidget* parent = nullptr);
 
     QString plugin_id() const { return m_info.plugin_id; }
@@ -37,7 +39,7 @@ protected:
     /// @brief 子类把展示控件放入的布局(统计条已占首行)
     QVBoxLayout* body_layout() { return m_body; }
 
-    LocalPluginEngine* m_engine = nullptr;
+    PluginManager* m_manager = nullptr;
     PluginLoadedInfo   m_info;
 
 protected slots:
@@ -52,7 +54,7 @@ private:
 class TopoPluginPanel : public PluginPanel {
     Q_OBJECT
 public:
-    TopoPluginPanel(LocalPluginEngine* engine, const PluginLoadedInfo& info,
+    TopoPluginPanel(PluginManager* manager, const PluginLoadedInfo& info,
                     QWidget* parent = nullptr);
     void refresh_now();  ///< 立即请求一帧渲染(自动化测试用)
 
@@ -79,7 +81,7 @@ private:
 class ReplayPluginPanel : public PluginPanel {
     Q_OBJECT
 public:
-    ReplayPluginPanel(LocalPluginEngine* engine, const PluginLoadedInfo& info,
+    ReplayPluginPanel(PluginManager* manager, const PluginLoadedInfo& info,
                       QWidget* parent = nullptr);
     void refresh_now();  ///< 立即拉取一次(自动化测试用)
 
@@ -98,7 +100,7 @@ private:
 class DiagPluginPanel : public PluginPanel {
     Q_OBJECT
 public:
-    DiagPluginPanel(LocalPluginEngine* engine, const PluginLoadedInfo& info,
+    DiagPluginPanel(PluginManager* manager, const PluginLoadedInfo& info,
                     QWidget* parent = nullptr);
 
 private slots:
@@ -113,7 +115,7 @@ private:
 class ReportPluginPanel : public PluginPanel {
     Q_OBJECT
 public:
-    ReportPluginPanel(LocalPluginEngine* engine, const PluginLoadedInfo& info,
+    ReportPluginPanel(PluginManager* manager, const PluginLoadedInfo& info,
                       QWidget* parent = nullptr);
     void generate_now();  ///< 立即生成一次(自动化测试用)
 
@@ -132,12 +134,12 @@ private:
 class StatsPluginPanel : public PluginPanel {
     Q_OBJECT
 public:
-    StatsPluginPanel(LocalPluginEngine* engine, const PluginLoadedInfo& info,
+    StatsPluginPanel(PluginManager* manager, const PluginLoadedInfo& info,
                      QWidget* parent = nullptr);
 };
 
 /// @brief 按 PluginLoadedInfo.panel 创建对应面板
-PluginPanel* create_plugin_panel(LocalPluginEngine* engine,
+PluginPanel* create_plugin_panel(PluginManager* manager,
                                  const PluginLoadedInfo& info,
                                  QWidget* parent = nullptr);
 

@@ -6,7 +6,7 @@
 #include "playbackwriter.h"
 #include "topo_controller.h"
 #include "topo_input.h"
-#include "local_plugin_engine.h"
+#include "plugin_manager.h"
 
 PreparedEntryPtr prepare_entry(ParseResult&& r) {
     PreparedEntryPtr p = PreparedEntryPtr::create();
@@ -71,10 +71,10 @@ PacketEntry EntryBuilder::build(PreparedEntry& p, qint64 now_ms) {
     e.search_text = join_search_text(e.index, p.search_tail);   // 缓存可搜索全文,过滤匹配复用
     // 插件:喂"解析好的帧"(单入口 parse)——帧序号/时间戳/topoEvent 均已就绪,
     // 插件 topo 与原版共享同一份解码数据,不再走独立事件侧信道
-    if (m_plugin_engine) {
+    if (m_plugin_manager) {
         p.plugin_frame.decoded_index = e.index;
         p.plugin_frame.decoded_epoch_ms = e.epoch_ms;
-        m_plugin_engine->feed_frame(p.plugin_frame);
+        m_plugin_manager->feed_frame(p.plugin_frame);
     }
     return e;
 }

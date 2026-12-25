@@ -222,7 +222,7 @@ void CommConfigDialog::build_ui() {
         const QString v = cmb_theme->currentData().toString();
         appcfg::set_theme(v);
         theme::apply(v);        // 样式表全局应用,即时生效
-        // 通知主界面/插件跟随主题(与 local_plugin_engine 的 ui_dark 判断一致)
+        // 通知主界面/插件跟随主题(manager UiEnvironment 下发 host)
         const bool dark = (v == QLatin1String("dark")) ||
                           (v != QLatin1String("light") &&
                            theme::resolve_auto() == QLatin1String("dark"));

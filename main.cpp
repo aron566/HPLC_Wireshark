@@ -190,7 +190,7 @@ int main(int argc, char* argv[]) {
                      [] { PluginManager::instance().stop_all(); });
 
     // 命令行:
-    //   --plugins-dir <dir>  主界面内置插件目录(进程内 JS/Lua 后端,展示功能界面)
+    //   --plugins-dir <dir>  插件目录(host 进程加载,主界面展示功能面板)
     //   --replay <bin>       启动后自动回放抓包文件
     //   --plugin-autotest <shot_dir>  (需配合 --replay)回放结束后给各插件面板
     //                                及主窗口截图,保存到 shot_dir 后退出(自动化测试;

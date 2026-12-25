@@ -42,6 +42,23 @@ Envelope 由 `plugin_ipc::encode_frame` / `decode_frame` 统一编码和校验�
 | 53 | `EventAck` | host→app | `{seq, needs_redraw}` |
 | 54 | `RequestRedraw` | host→app | 插件主动请求重绘，best-effort |
 | 60 | `PluginMessage` | 双向 | 插件总线：`{from, to, topic, payload}`，主程序中转、按插件名寻址，payload 上限 512 KiB、每发送方 100 条/秒，超限丢弃计数 |
+| 61 | `PanelFrame` | app→host | 3A 面板喂帧，best-effort，只发会 parse 的插件；生效外置解析器同帧已走 ParseRequest 时 host 去重不重剖 |
+| 62/63 | `TextRequest`/`TextResponse` | 双向 | 面板文本函数（回放/报表）异步请求/应答 |
+| 64 | `FrameSelected` | app→host | 主界面帧选中（单击/双击）通知 |
+| 65 | `UiEnvironment` | app→host | 主题/语言（`host.getEnv`），HelloAck 后一份 + 切换时下发 |
+| 66 | `HostJumpToFrame` | host→app | `host.jumpToFrame` 回调 |
+| 67 | `HostShowTable` | host→app | `host.showTable` 回调 |
+| 68 | `PluginStats` | host→app | 面板 accept/reject 统计（周期 500 ms） |
+| 69 | `DiagAlarms` | host→app | 诊断面板告警批量 |
+| 70 | `PanelReset` | app→host | 面板重置：host 内后端完整重初始化 |
+
+3A 单实例收敛后主进程不再载入第二份插件：面板、解析、总线同走
+host 进程，native `.so` 只进 host，总线按名只投递一次（含自寻址）。
+61–70 为 append-only 新增，wire 最小支持不变；旧 host 忽略未知类型，
+其面板降级为只有渲染/图形事件（文本/统计/告警/帧选中/主题/host
+回调静默）。`Hello.has_graphics`（字段 7）上报后端实际图形能力，
+供面板创建降级判定；`ParseRequest.probe`（字段 6）标记导出重剖，
+host 不计入面板统计/告警。
 
 ## 消息体与兼容性
 

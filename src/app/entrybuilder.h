@@ -13,7 +13,7 @@
 #include <QString>
 
 class TopoController;
-class LocalPluginEngine;
+class PluginManager;
 
 /// @brief 解析线程预构建好的一帧(经共享指针跨线程投递,GUI 线程独占消费)
 /// @details entry 中 index/epoch_ms/delta_us/search_text 由 GUI 线程补齐,
@@ -41,8 +41,8 @@ public:
 
     /// @brief 拓扑控制器(可空):每帧提交拓扑输入
     void set_topo_controller(TopoController* c) { m_topo_controller = c; }
-    /// @brief 插件引擎(可空):每帧喂"解析好的帧"
-    void set_plugin_engine(LocalPluginEngine* e) { m_plugin_engine = e; }
+    /// @brief 插件管理器(可空):每帧经 IPC 喂"解析好的帧"给面板插件
+    void set_plugin_manager(PluginManager* m) { m_plugin_manager = m; }
 
     /// @brief 完成一帧:分配序号、定时间/Delta、拼搜索文本、分发拓扑/插件
     /// @param p      预构建条目(entry 被移走)
@@ -56,7 +56,7 @@ public:
 
 private:
     TopoController*    m_topo_controller = nullptr;
-    LocalPluginEngine* m_plugin_engine = nullptr;
+    PluginManager* m_plugin_manager = nullptr;
     int     m_index_counter = 0;     ///< 已分配的最大帧序号
     quint32 m_last_ntb = 0;          ///< 上一帧帧内 NTB(tick),插件解析器 Delta 回退用
     bool    m_have_last_ntb = false;

@@ -93,6 +93,9 @@ PluginManager& PluginManager::instance() {
 }
 
 PluginManager::PluginManager(QObject* parent) : QObject(parent) {
+    qRegisterMetaType<PluginLoadedInfo>("PluginLoadedInfo");
+    qRegisterMetaType<PluginDiagAlarm>("PluginDiagAlarm");
+    qRegisterMetaType<QList<PluginDiagAlarm>>("QList<PluginDiagAlarm>");
     // 心跳参数启动时读一次,之后不再每轮 tick 重读 QSettings。
     // (运行中改 config.ini 需重启生效)
     m_hb_interval_ms = appcfg::plugin_heartbeat_interval_ms();
@@ -172,6 +175,7 @@ void PluginManager::stop_all() {
     for (auto* rt : runtimes) {
         rt->disabled = true;
         rt->ready = false;
+        rt->load_pending = false;  // 主动停机不报加载失败,待定直接结算
         rt->retired.store(true);
         wake_waiters(rt);
         fail_async(rt);   // 在途异步图形请求以失败结束(排队回调;上下文已销毁则丢弃)
@@ -224,6 +228,7 @@ void PluginManager::stop_all() {
         }
         m_retired.append(rt);
     }
+    maybe_emit_load_finished();
 }
 
 PluginRuntime* PluginManager::find_runtime(const QString& plugin_name) const {
@@ -283,7 +288,8 @@ void PluginManager::wake_waiters(PluginRuntime* rt) {
 ///      无人释放(泄漏 + 两个 host 抢同一 socket)。
 ///   2) name(身份键,2A)—— 两个不同目录声明同一 name 时先到先得;
 ///      同 protocol_id 不同 name 共存(解析器注册归属在握手时先到先得)。
-QList<PluginManifest> PluginManager::scan_manifests(const QString& plugins_dir) {
+QList<PluginManifest> PluginManager::scan_manifests(
+        const QString& plugins_dir, QList<PluginLoadedInfo>* failures) {
     QList<PluginManifest> out;
     const QDir d(plugins_dir);
     if (!d.exists()) return out;
@@ -301,10 +307,33 @@ QList<PluginManifest> PluginManager::scan_manifests(const QString& plugins_dir) 
         if (seen_dirs.contains(canon)) continue;
         seen_dirs.insert(canon);
         const PluginManifest m = read_plugin_manifest(pdir);
-        if (!m.valid) continue;  // 无效清单跳过(可日志)
+        if (!m.valid) {
+            // 无效清单:不启动,但收集失败信息供 load_all 报出
+            // (plugin_id=目录名,原进程内引擎口径;不静默吞掉)
+            if (failures) {
+                PluginLoadedInfo info;
+                info.plugin_id = sub;
+                info.ok = false;
+                info.error = m.error.isEmpty()
+                                 ? QStringLiteral("invalid manifest")
+                                 : m.error;
+                failures->append(info);
+            }
+            continue;
+        }
         if (m.runtime != QStringLiteral("native")
             && m.runtime != QStringLiteral("js")
-            && m.runtime != QStringLiteral("lua")) continue;  // Phase2: native/js/lua
+            && m.runtime != QStringLiteral("lua")) {
+            if (failures) {
+                PluginLoadedInfo info;
+                info.plugin_id = m.name;
+                info.ok = false;
+                info.error = QStringLiteral("unsupported runtime: %1")
+                                 .arg(m.runtime);
+                failures->append(info);
+            }
+            continue;
+        }
         if (seen_names.contains(m.name)) continue;
         seen_names.insert(m.name);
         out.append(m);
@@ -313,7 +342,7 @@ QList<PluginManifest> PluginManager::scan_manifests(const QString& plugins_dir) 
 }
 
 QList<PluginManifest> PluginManager::scan_manifests_all(
-    const QStringList& plugins_dirs) {
+    const QStringList& plugins_dirs, QList<PluginLoadedInfo>* failures) {
     QList<PluginManifest> out;
     QSet<QString> seen_dirs;   // canonical 根目录去重
     QSet<QString> seen_names;  // 身份 name 去重:后面的目录优先
@@ -326,7 +355,7 @@ QList<PluginManifest> PluginManager::scan_manifests_all(
 #endif
         if (seen_dirs.contains(canon)) continue;
         seen_dirs.insert(canon);
-        for (const PluginManifest& m : scan_manifests(dir)) {
+        for (const PluginManifest& m : scan_manifests(dir, failures)) {
             if (seen_names.contains(m.name)) {
                 // 同一身份已在前面的目录出现:后面的为准,替换旧清单
                 for (int i = 0; i < out.size(); ++i) {
@@ -368,7 +397,16 @@ void PluginManager::prune_uninstalled() {
 void PluginManager::load_all(const QStringList& plugins_dirs) {
     m_plugins_dirs = plugins_dirs;  // 记下根目录:restart_all 要按它重扫
     prune_uninstalled();  // 市场卸载后重载:先清已删目录的登记残留
-    const QList<PluginManifest> manifests = scan_manifests_all(plugins_dirs);
+    QList<PluginLoadedInfo> failures;
+    const QList<PluginManifest> manifests =
+        scan_manifests_all(plugins_dirs, &failures);
+    // 无效清单失败报出(同名已有有效清单时不报,以后者为准)
+    for (const PluginLoadedInfo& f : failures) {
+        bool shadowed = false;
+        for (const PluginManifest& m : manifests)
+            if (m.name == f.plugin_id) { shadowed = true; break; }
+        if (!shadowed) emit plugin_loaded(f);
+    }
     for (const PluginManifest& m : manifests) {
         if (!m.enabled) {
             // 市场层已禁用(meta.json enabled=false):不只是"不重新拉起",
@@ -384,6 +422,7 @@ void PluginManager::load_all(const QStringList& plugins_dirs) {
         if (find_runtime(m.name)) continue;    // 已在运行
         start_plugin(m);
     }
+    maybe_emit_load_finished();
 }
 
 QStringList PluginManager::plugin_protocol_ids() const {
@@ -503,6 +542,7 @@ bool PluginManager::start_plugin(const PluginManifest& m) {
             emit plugin_status_changed(
                 m.name,
                 QString::fromLatin1(plugin_ipc::kStatusDisabledPrefix) + rej);
+            emit plugin_loaded(make_loaded_info(m, false, false, rej));
             return false;
         }
     }
@@ -530,6 +570,8 @@ bool PluginManager::start_plugin(const PluginManifest& m) {
     });
     if (!listening) {
         delete rt;
+        emit plugin_loaded(make_loaded_info(
+            m, false, false, QStringLiteral("ipc listen failed")));
         return false;
     }
     auto release_server = [this, rt]() {
@@ -555,8 +597,12 @@ bool PluginManager::start_plugin(const PluginManifest& m) {
         // (启动失败的 errorOccurred 回调里 find_runtime 找不到尚未登记的 rt,不会走 shutdown_runtime)
         delete rt->process;
         delete rt;
+        emit plugin_loaded(make_loaded_info(
+            m, false, false,
+            QStringLiteral("plugin host failed to start")));
         return false;
     }
+    rt->load_pending = true;  // ready/失败时结算,load_finished 以此为准
     {
         QWriteLocker wl(&m_plugins_lock);
         m_plugins.insert(pid, rt);
@@ -667,7 +713,8 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
         const auto mt = static_cast<plugin_ipc::MsgType>(t);
         if (mt == plugin_ipc::MsgType::ParseResponse ||
             mt == plugin_ipc::MsgType::RenderResponse ||
-            mt == plugin_ipc::MsgType::EventAck) {
+            mt == plugin_ipc::MsgType::EventAck ||
+            mt == plugin_ipc::MsgType::TextResponse) {
             // seq 在 proto message 首字段:按类型解析取 seq。解析失败 =
             // 协议错误:ParseResponse 的 seq 不可知,置标志唤醒等待方
             // 按 corrupt 停用;图形响应同理直接排队停用。
@@ -675,6 +722,7 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
             bool parsed = false;
             pbmsg::RenderResponse render_resp;
             pbmsg::EventAck event_ack;
+            pbmsg::TextResponse text_resp;
             if (mt == plugin_ipc::MsgType::ParseResponse) {
                 pbmsg::ParseResponse resp;
                 parsed = plugin_ipc::parse_message(payload, &resp);
@@ -682,6 +730,9 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
             } else if (mt == plugin_ipc::MsgType::RenderResponse) {
                 parsed = plugin_ipc::parse_message(payload, &render_resp);
                 rseq = render_resp.seq();
+            } else if (mt == plugin_ipc::MsgType::TextResponse) {
+                parsed = plugin_ipc::parse_message(payload, &text_resp);
+                rseq = text_resp.seq();
             } else {
                 parsed = plugin_ipc::parse_message(payload, &event_ack);
                 rseq = event_ack.seq();
@@ -730,6 +781,10 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
                        req.kind == PluginAsyncRequest::Event) {
                 res.ok = true;
                 res.needs_redraw = event_ack.needs_redraw();
+            } else if (mt == plugin_ipc::MsgType::TextResponse &&
+                       req.kind == PluginAsyncRequest::Text) {
+                res.ok = text_resp.ok();
+                res.text = QString::fromStdString(text_resp.text());
             }   // 类型与登记不符:按失败回调
             deliver_async(std::move(req), res);
             if (corrupt) {
@@ -835,6 +890,7 @@ void PluginManager::handle_message(const QString& plugin_id,
         const int wire_ver = int(hello.wire_version());
         const int min_host_wire = int(hello.min_host_wire());
         const quint32 caps = hello.capabilities();
+        const bool has_graphics_actual = hello.has_graphics();
         if (rt->ready.load()) {
             // 重复 Hello:已就绪运行时再握手一律忽略,不重写能力位/
             // 注册 id(旧行为可去掉 has_parser 让 Ext 条目成孤儿:
@@ -904,9 +960,11 @@ void PluginManager::handle_message(const QString& plugin_id,
                 }
             }
             rt->registration_id = reg_id;
+            rt->has_graphics_actual = has_graphics_actual;
             rt->ready = true;
             m_not_loaded.remove(plugin_id);  // 已重新加载:插件列表徽标随之清除
             emit plugin_status_changed(plugin_id, QString::fromLatin1(plugin_ipc::kStatusReady));
+            emit_loaded_once(rt, true, QString());  // 面板创建信息(只发一次)
         }
         // HelloAck 须在注册之后组装(带注册 id);仍在同一次 handle_message 内
         // 发出,排队到 IPC 线程写出,之后的请求同样排队,FIFO 保证 HelloAck 先发。
@@ -919,6 +977,13 @@ void PluginManager::handle_message(const QString& plugin_id,
         if (ok) {
             post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::HelloAck),
                          plugin_ipc::serialize_message(ack));
+            // 当前主题/语言紧随 HelloAck(同 socket FIFO,host 先握手
+            // 再应用环境;脚本 host.getEnv 读到的即主界面当前值)
+            pbmsg::UiEnvironment env;
+            env.set_dark(m_ui_dark);
+            env.set_english(m_ui_english);
+            post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::UiEnvironment),
+                         plugin_ipc::serialize_message(env));
         } else {
             // 拒绝:ack 须赶在停用关停之前真正写出(post_message 排队会在
             // rt 退役后被丢弃),故同步经 IPC 线程发出;状态原因带细节
@@ -969,6 +1034,58 @@ void PluginManager::handle_message(const QString& plugin_id,
             for (PluginGraphicsView* v :
                  m_graphics_views.value(rt->manifest.protocol_id))
                 v->on_plugin_request_redraw();
+        emit render_redraw_requested(plugin_id);  // 面板按需重拉渲染
+        break;
+    }
+    case plugin_ipc::MsgType::HostJumpToFrame: {
+        pbmsg::HostJumpToFrame msg;
+        if (!plugin_ipc::parse_message(payload, &msg)) {
+            qWarning() << "PluginManager: dropping malformed HostJumpToFrame from"
+                       << plugin_id;
+            break;
+        }
+        emit host_jump_to_frame(msg.frame_index());
+        break;
+    }
+    case plugin_ipc::MsgType::HostShowTable: {
+        pbmsg::HostShowTable msg;
+        if (!plugin_ipc::parse_message(payload, &msg)) {
+            qWarning() << "PluginManager: dropping malformed HostShowTable from"
+                       << plugin_id;
+            break;
+        }
+        QStringList columns;
+        for (const auto& c : msg.columns())
+            columns << QString::fromStdString(c);
+        QList<QStringList> rows;
+        for (const auto& r : msg.rows()) {
+            QStringList cells;
+            for (const auto& c : r.cells())
+                cells << QString::fromStdString(c);
+            rows << cells;
+        }
+        emit host_show_table(QString::fromStdString(msg.title()), columns,
+                             rows);
+        break;
+    }
+    case plugin_ipc::MsgType::PluginStats: {
+        pbmsg::PluginStats msg;
+        if (!plugin_ipc::parse_message(payload, &msg)) break;
+        emit plugin_stats(plugin_id, msg.accept(), msg.reject());
+        break;
+    }
+    case plugin_ipc::MsgType::DiagAlarms: {
+        pbmsg::DiagAlarms msg;
+        if (!plugin_ipc::parse_message(payload, &msg)) break;
+        QList<PluginDiagAlarm> alarms;
+        for (const auto& a : msg.alarms()) {
+            PluginDiagAlarm alarm;
+            alarm.frame_no = a.frame_no();
+            alarm.name = QString::fromStdString(a.name());
+            alarm.value = QString::fromStdString(a.value());
+            alarms << alarm;
+        }
+        if (!alarms.isEmpty()) emit diag_alarms(plugin_id, alarms);
         break;
     }
     default:
@@ -1009,21 +1126,23 @@ void PluginManager::post_message(PluginRuntime* rt, quint8 type,
     }, Qt::QueuedConnection);
 }
 
-void PluginManager::post_feed_message(PluginRuntime* rt, const QByteArray& payload) {
+void PluginManager::post_best_effort_message(PluginRuntime* rt, quint8 type,
+                                             const QByteArray& payload,
+                                             std::atomic<quint64>* dropped) {
     if (!m_ipc_ctx) return;
     // 背压检查必须在 IPC 线程做(socket 归属);排队 lambda 内复查 retired/socket。
     if (!reserve_queued(rt, payload.size() + 64)) {
-        m_feed_dropped.fetch_add(1);
+        dropped->fetch_add(1);
         return;  // 排队有界
     }
-    auto send_checked = [this, rt, payload]() {
+    auto send_checked = [this, rt, type, payload, dropped]() {
         rt->queued_best_effort_bytes.fetch_sub(payload.size() + 64);
         if (rt->retired.load() || !rt->socket) return;
         if (rt->socket->bytesToWrite() > best_effort_write_cap(rt)) {
-            m_feed_dropped.fetch_add(1);
+            dropped->fetch_add(1);
             return;
         }
-        send_message(rt, static_cast<quint8>(plugin_ipc::MsgType::MsduInfoFeed), payload);
+        send_message(rt, type, payload);
     };
     if (QThread::currentThread() == m_ipc_thread) {
         send_checked();
@@ -1088,7 +1207,9 @@ void PluginManager::broadcast_msdu_feed(const ParseResult& r, const BplcFrame& f
     for (PluginRuntime* rt : runtimes) {
         if (!subscribed(rt)) continue;
         // feed 不算活动:不调 touch_activity(见头文件注释)
-        post_feed_message(rt, payload);
+        post_best_effort_message(
+            rt, static_cast<quint8>(plugin_ipc::MsgType::MsduInfoFeed),
+            payload, &m_feed_dropped);
     }
 }
 
@@ -1135,17 +1256,239 @@ void PluginManager::reset_dissectors() {
     }
 }
 
+
+// ---- 面板(3A 单实例) ----
+
+PluginLoadedInfo PluginManager::make_loaded_info(const PluginManifest& m,
+                                                 bool has_graphics_actual,
+                                                 bool ok,
+                                                 const QString& error) const {
+    PluginLoadedInfo info;
+    info.plugin_id = m.name;
+    info.protocol_id = m.protocol_id;
+    info.display_name = (m_ui_english && !m.display_name_en.isEmpty())
+                            ? m.display_name_en : m.display_name;
+    info.description = (m_ui_english && !m.description_en.isEmpty())
+                           ? m.description_en : m.description;
+    // 面板类型归一化:清单可选声明;缺省 graphics→topo,其余→stats
+    info.panel = !m.panel.isEmpty()
+                     ? m.panel.trimmed().toLower()
+                     : (m.graphics ? QStringLiteral("topo")
+                                   : QStringLiteral("stats"));
+    info.panel_function = m.panel_function;
+    info.has_graphics = has_graphics_actual;
+    // 声明了图形但后端无图形能力:降级 stats 面板,保留解析/统计
+    if (m.graphics && !has_graphics_actual)
+        info.panel = QStringLiteral("stats");
+    info.ok = ok;
+    info.error = error;
+    return info;
+}
+
+void PluginManager::emit_loaded_once(PluginRuntime* rt, bool ok,
+                                     const QString& error) {
+    if (rt->load_info_emitted) return;
+    rt->load_info_emitted = true;
+    rt->load_pending = false;
+    emit plugin_loaded(
+        make_loaded_info(rt->manifest, rt->has_graphics_actual, ok, error));
+    maybe_emit_load_finished();
+}
+
+void PluginManager::maybe_emit_load_finished() {
+    QList<PluginRuntime*> runtimes;
+    {
+        QReadLocker rl(&m_plugins_lock);
+        runtimes = m_plugins.values();
+    }
+    for (const PluginRuntime* rt : runtimes)
+        if (rt->load_pending) return;  // 还有插件未 ready/未失败
+    // 排队发:load_all 同步路径里直接发会让调用方在 load_all 返回前
+    // 就收到完成(旧进程内引擎 load_finished 亦为 queued 语义)
+    QMetaObject::invokeMethod(this, &PluginManager::load_finished,
+                              Qt::QueuedConnection);
+}
+
+QList<PluginLoadedInfo> PluginManager::loaded_plugins(
+        const QStringList& dirs) const {
+    QStringList roots;
+    for (const QString& d : dirs) {
+        QString canon = QFileInfo(d).canonicalFilePath();
+        if (canon.isEmpty()) canon = QDir::cleanPath(QDir(d).absolutePath());
+#ifdef Q_OS_WIN
+        canon = canon.toLower();
+#endif
+        roots << canon;
+    }
+    QList<PluginLoadedInfo> out;
+    QReadLocker rl(&m_plugins_lock);
+    for (const PluginRuntime* rt : m_plugins) {
+        if (!rt->ready.load() || rt->disabled.load() || rt->retired.load())
+            continue;
+        if (!roots.isEmpty()) {
+            QString parent = QFileInfo(rt->manifest.dir_path).dir().canonicalPath();
+            if (parent.isEmpty())
+                parent = QDir::cleanPath(
+                    QFileInfo(rt->manifest.dir_path).dir().absolutePath());
+#ifdef Q_OS_WIN
+            parent = parent.toLower();
+#endif
+            if (!roots.contains(parent)) continue;
+        }
+        out << make_loaded_info(rt->manifest, rt->has_graphics_actual,
+                                true, QString());
+    }
+    return out;
+}
+
+bool PluginManager::is_idle() const {
+    if (pending_async_requests() != 0) return false;
+    QReadLocker rl(&m_plugins_lock);
+    for (const PluginRuntime* rt : m_plugins)
+        if (rt->queued_best_effort_bytes.load() != 0) return false;
+    return true;
+}
+
+void PluginManager::feed_frame(const BplcFrame& frame) {
+    QList<PluginRuntime*> runtimes;
+    {
+        QReadLocker rl(&m_plugins_lock);
+        if (m_plugins.isEmpty()) return;
+        runtimes = m_plugins.values();
+    }
+    // 只喂会 parse 的插件(与原进程内引擎 on_frame 同口径):纯分析/
+    // 面板身份(无 protocol_id 且非解析器)只订阅 feed/面板入口,
+    // 不逐帧 parse(脚本可无 parse 函数)。
+    auto eligible = [](const PluginRuntime* rt) {
+        return rt->ready.load() && !rt->disabled.load() &&
+               !rt->retired.load() && rt->connected.load() &&
+               (rt->manifest.has_parser ||
+                !rt->manifest.protocol_id.isEmpty());
+    };
+    bool any = false;
+    for (const PluginRuntime* rt : runtimes)
+        if (eligible(rt)) { any = true; break; }
+    if (!any) return;
+    // 插件 API 事实契约:frame.data 为原始线帧(0x3C...0x3E 含哨兵)
+    BplcFrame pf = frame;
+    if (!pf.raw_wire.isEmpty()) pf.data = pf.raw_wire;
+    pbmsg::PanelFrame msg;
+    plugin_proto::to_proto(pf, msg.mutable_frame());
+    const QByteArray payload = plugin_ipc::serialize_message(msg);
+    if (payload.isEmpty()) return;
+    for (PluginRuntime* rt : runtimes) {
+        if (!eligible(rt)) continue;
+        // 喂帧不算解析活动(同 feed):高频喂帧不钉住心跳空闲退避
+        post_best_effort_message(
+            rt, static_cast<quint8>(plugin_ipc::MsgType::PanelFrame),
+            payload, &m_panel_frame_dropped);
+    }
+}
+
+void PluginManager::request_text(const QString& plugin_id,
+                                 const QString& func) {
+    PluginRuntime* rt = find_runtime_any(plugin_id);
+    const QString pid = rt ? rt->manifest.name : plugin_id;
+    auto fail = [this, pid, func](const QString& err) {
+        QMetaObject::invokeMethod(this, [this, pid, func, err]() {
+            emit text_ready(pid, func,
+                            QStringLiteral("ERROR: %1").arg(err));
+        }, Qt::QueuedConnection);
+    };
+    if (!rt) { fail(QStringLiteral("plugin not loaded")); return; }
+    const quint64 seq = start_async(
+        rt, PluginAsyncRequest::Text, this,
+        [this, pid, func](const PluginAsyncResult& r) {
+            emit text_ready(pid, func,
+                            r.ok ? r.text
+                                 : QStringLiteral("ERROR: %1")
+                                       .arg(r.text.isEmpty()
+                                                ? QStringLiteral("text request failed")
+                                                : r.text));
+        },
+        [func](quint64 s) {
+            pbmsg::TextRequest req;
+            req.set_seq(s);
+            req.set_function(func.toStdString());
+            return plugin_ipc::serialize_message(req);
+        },
+        static_cast<quint8>(plugin_ipc::MsgType::TextRequest),
+        /*require_graphics=*/false);
+    if (seq == 0) fail(QStringLiteral("plugin not ready"));
+}
+
+void PluginManager::notify_frame_selected(qint64 frame_index,
+                                          bool force_history) {
+    pbmsg::FrameSelected msg;
+    msg.set_frame_index(frame_index);
+    msg.set_force_history(force_history);
+    const QByteArray payload = plugin_ipc::serialize_message(msg);
+    QList<PluginRuntime*> runtimes;
+    {
+        QReadLocker rl(&m_plugins_lock);
+        runtimes = m_plugins.values();
+    }
+    for (PluginRuntime* rt : runtimes) {
+        if (!rt->ready.load() || rt->disabled.load() || rt->retired.load() ||
+            !rt->connected.load())
+            continue;
+        post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::FrameSelected),
+                     payload);
+    }
+}
+
+void PluginManager::set_ui_environment(bool dark, bool english) {
+    m_ui_dark = dark;
+    m_ui_english = english;
+    pbmsg::UiEnvironment env;
+    env.set_dark(dark);
+    env.set_english(english);
+    const QByteArray payload = plugin_ipc::serialize_message(env);
+    QList<PluginRuntime*> runtimes;
+    {
+        QReadLocker rl(&m_plugins_lock);
+        runtimes = m_plugins.values();
+    }
+    for (PluginRuntime* rt : runtimes) {
+        if (!rt->ready.load() || rt->disabled.load() || rt->retired.load() ||
+            !rt->connected.load())
+            continue;  // 未就绪:ready 时 HelloAck 后自动补发当前环境
+        post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::UiEnvironment),
+                     payload);
+    }
+}
+
+void PluginManager::notify_theme_changed(bool dark) {
+    set_ui_environment(dark, m_ui_english);
+}
+
+void PluginManager::reset_all() {
+    QList<PluginRuntime*> runtimes;
+    {
+        QReadLocker rl(&m_plugins_lock);
+        runtimes = m_plugins.values();
+    }
+    for (PluginRuntime* rt : runtimes) {
+        if (!rt->ready.load() || rt->disabled.load() || rt->retired.load() ||
+            !rt->connected.load())
+            continue;
+        post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::PanelReset),
+                     QByteArray());
+    }
+}
+
 void PluginManager::route_plugin_message(const QString& from,
                                          const QString& to,
                                          const QString& topic,
                                          const QByteArray& payload) {
     // host 来源已在 IPC 线程收包点过限流(入 GUI 队列之前),此处
-    // 不再重复计数;进程内来源的限流在 send_plugin_message 入口。
+    // 不再重复计数;公开 send 入口的限流在 send_plugin_message。
     emit plugin_message_received(from, to, topic, payload);
-    // host→host 直投:目标是另一个 host 插件时在本层转发(无需绕 UI 层;
-    // 进程内同名实例由 MainWindow 经信号补投,按名广播语义)。自寻址
-    // 不直投(信号仍发,进程内同名实例照常收到)。
-    if (!to.isEmpty() && to != from)
+    // 按名直投且只投一次(3A 单实例:目标就是唯一那份 host 实例,
+    // 不再有进程内第二份补投)。自寻址同样投递一次:双实例时代
+    // 发送方在进程内那份里能收到自己发的消息,收敛后保持该语义,
+    // 但只回调一次。
+    if (!to.isEmpty())
         deliver_plugin_message(to, from, topic, payload);
 }
 
@@ -1153,7 +1496,7 @@ bool PluginManager::send_plugin_message(const QString& to_name,
                                         const QString& from_name,
                                         const QString& topic,
                                         const QByteArray& payload) {
-    // 防灌入口(进程内来源经 MainWindow 接线到此):与 host 收包点
+    // 防灌入口(主进程来源经此发出):与 host 收包点
     // 同限额,按 from_name 计;超限返回 false 静默丢弃(告警节流)。
     bool warn = false;
     const auto verdict =
@@ -1266,6 +1609,7 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
     plugin_proto::to_proto(msdu, req.mutable_msdu_state());
     plugin_proto::to_proto(filter, req.mutable_filter());
     plugin_proto::to_proto(display, req.mutable_display_context());
+    req.set_probe(probe);  // host 据此不计面板统计/告警、不作面板去重锚
     post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::ParseRequest),
                  plugin_ipc::serialize_message(req));
 
@@ -1383,6 +1727,9 @@ void PluginManager::disable_plugin(const QString& plugin_id,
     if (is_not_loaded_reason(reason))
         m_not_loaded.insert(name);
     emit plugin_status_changed(name, QString::fromLatin1(plugin_ipc::kStatusDisabledPrefix) + reason);
+    // 未 ready 就失败(握手拒绝/host 退出/断连):补发 plugin_loaded
+    // 失败,面板侧与状态栏能看到原因;已 ready 的只发状态,不重发
+    if (!rt->load_info_emitted) emit_loaded_once(rt, false, reason);
     shutdown_runtime(rt);
 }
 
@@ -1645,10 +1992,10 @@ quint64 PluginManager::start_async(PluginRuntime* rt, PluginAsyncRequest::Kind k
                                    QObject* context,
                                    std::function<void(const PluginAsyncResult&)> cb,
                                    const std::function<QByteArray(quint64)>& make_payload,
-                                   quint8 msg_type) {
+                                   quint8 msg_type, bool require_graphics) {
     if (!rt->ready || rt->disabled || rt->retired.load() || !rt->connected.load())
         return 0;
-    if (!rt->manifest.graphics) return 0;
+    if (require_graphics && !rt->manifest.graphics) return 0;
     touch_activity(rt);   // 图形请求 = 插件在干活,心跳按活动间隔走
     const quint64 seq = ++rt->seq;
     const bool cb_registered = bool(cb);

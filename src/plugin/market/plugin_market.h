@@ -123,7 +123,8 @@ public:
     void install_from_file(const QString& zip_path);
 
     /// @brief 部署/卸载前卸载插件的回调(删除旧目录前调用,需同步等待
-    ///        native DLL 释放文件锁;由主界面注入 unload_all_sync)
+    ///        native DLL 释放文件锁;由主界面注入 PluginManager::stop_all,
+    ///        3A 单实例后 native 只载入 host 进程)
     std::function<void()> unload_cb;
     /// @brief unload_cb 之后部署失败时调用:重新加载插件,避免用户插件停在卸载状态
     std::function<void()> reload_cb;

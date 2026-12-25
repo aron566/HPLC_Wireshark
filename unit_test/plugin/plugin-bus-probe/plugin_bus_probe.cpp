@@ -2,9 +2,8 @@
 /// @brief 插件间通讯总线回归(PluginMessage,arch c52ed850 移植)
 ///
 /// @details 插件按名互发消息,主进程中转:manager 收到 host 的
-///          PluginMessage 后 route_plugin_message(信号广播 + host→host
-///          直投,自寻址不直投);MainWindow 经信号补投进程内引擎实例
-///          (本探针不建 MainWindow,同 A-1/A-2 取舍,只验 manager 侧)。
+///          PluginMessage 后 route_plugin_message(信号广播 + 按名直投
+///          且只投一次,含自寻址——3A 单实例后不再有第二份补投)。
 ///          from 不信线上自报,manager 按运行时清单名覆写(防冒充)。
 ///          探针机制:可执行文件自复制为 bplc-plugin-host,--socket
 ///          进入 fake-host 模式。fake host 收到 PluginMessage 后把
@@ -17,8 +16,8 @@
 ///          - send 到未知名字返回 false;
 ///          - bus-a 发消息给 bus-b 且 from 冒充 evil-name:bus-b 收到
 ///            的 from 被覆写为 bus-a,信号 from 同为 bus-a;
-///          - bus-a 自寻址:信号照常发出,但 host→host 不直投
-///            (bus-a 的 bus.txt 无 self 行);
+///          - bus-a 自寻址:信号照常发出且只投递一次
+///            (bus-a 的 bus.txt 恰一行 self);
 ///          - 防灌限额(512 KiB/条、100 条/秒/发送方):超大 payload 经
 ///            send 入口返回 false 且不投递,经 route 整条丢弃(信号
 ///            不发、目标收不到);同发送方突发 150 条恰放行 100 条且
@@ -391,7 +390,7 @@ int main(int argc, char** argv) {
     check("signal from overwritten to bus-a",
           signals_seen.contains(QStringLiteral("bus-a>bus-b|spoof|hi")));
 
-    // --- (4) bus-a 自寻址:信号照常发,host→host 不直投 ---
+    // --- (4) bus-a 自寻址:信号照常发,且只回调一次(单实例) ---
     write_file(a_dir + QStringLiteral("/trigger.txt"),
                QByteArrayLiteral("bus-a|self|me|bus-a"));
     check("self-addressed signal emitted",
@@ -399,9 +398,13 @@ int main(int argc, char** argv) {
               return signals_seen.contains(
                   QStringLiteral("bus-a>bus-a|self|me"));
           }, 10000));
+    check("self-addressed delivered exactly once",
+          spin_until([&] {
+              return read_file(a_bus).count(QStringLiteral("self")) == 1;
+          }, 10000));
     spin_for(500);
-    check("self-addressed not host-to-host delivered",
-          !read_file(a_bus).contains(QStringLiteral("self")));
+    check("self-addressed still exactly once after drain",
+          read_file(a_bus).count(QStringLiteral("self")) == 1);
 
     // --- (5) 超大 payload 经 send 入口:返回 false,目标收不到 ---
     const QByteArray oversized(

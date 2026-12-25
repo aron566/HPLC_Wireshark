@@ -377,14 +377,14 @@ Lua 同形（`frame.data` 是 1-based 数组，字段名相同）。要点：
   `RenderResponse{seq,ok,image_png}`。
 - 清单声明 `"graphics": true`（可再加 `"panel": "topo"` 等
   面板类型）；声明了但无图形实现 = 加载失败点名原因。
-  native 有接口但 `has_graphics()` 返回 false 时进程内面板
-  降级为 stats、解析保留。
+  native 有接口但 `has_graphics()` 返回 false 时面板
+  降级为 stats、解析保留（单实例：面板经 IPC 走 host 进程）。
 
 ## 10. 插件总线
 
 插件间通讯经主程序中转、按插件 `name` 寻址，无直接 socket：
 `PluginMessage{from,to,topic,payload}`，`from` 由主程序覆写
-防冒充，目标不存在静默丢弃。限额：单条 payload ≤512 KiB、每
+防冒充，目标不存在静默丢弃，按名只投递一次（含自寻址）。限额：单条 payload ≤512 KiB、每
 发送方 ≤100 条/秒，超限丢弃计数。入口：native
 `IPluginBusAware`（`set_bus_sender` 注入发送函数 +
 `on_plugin_message(from,topic,payload字节)`）；脚本

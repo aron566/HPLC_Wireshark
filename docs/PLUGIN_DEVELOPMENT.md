@@ -160,6 +160,13 @@ README.md       # 可选；市场详情优先展示包内 README
   `IDissectResetPlugin::dissect_reset()`，脚本 `on_dissect_reset()`。
 - 帧选择通知（脚本）：`on_frame_selected(index, forceHistory)`，
   形状见 `HOST_API.md` §3。
+- 单实例（3A）：每个插件只在 host 进程里有一份，面板/解析/总线
+  同走 IPC（面板喂帧 `PanelFrame` 61、文本 62/63、帧选中 64、
+  主题/语言 65、host 回调 66/67、统计/告警 68/69、面板重置 70）；
+  主进程不载入第二份，native `.so` 只进 host。新采集等重置时先
+  `PanelReset`（后端完整重初始化、面板状态清零）再 `ResetDissector`。
+  生效外置解析器同帧只剖一次（PanelFrame 与 ParseRequest 去重），
+  统计/告警在那一次记账；导出重剖（probe）不计统计。
 
 ## 5. 线格式与消息表（理解用，host 代发代收）
 
@@ -494,7 +501,7 @@ Lua 同形（`frame.data` 是 1-based 数组，字段名相同）。
   `lua_graphics`、`js_topo`。
 - 清单声明 `"graphics": true`（可再加 `"panel": "topo"` 等）；
   声明了但无图形实现 = 加载失败点名原因、不静默降级。native
-  有接口但 `has_graphics()` 返回 false 时进程内面板降级为
+  有接口但 `has_graphics()` 返回 false 时面板降级为
   stats、解析保留。未声明 graphics 正常加载（缺省面板 stats）。
 
 ## 9. 插件总线规范
@@ -502,7 +509,8 @@ Lua 同形（`frame.data` 是 1-based 数组，字段名相同）。
 插件间通讯经主程序中转、按插件 `name` 寻址，无直接 socket：
 `PluginMessage{from,to,topic,payload}`，`from` 由主程序覆写为
 发送方清单名防冒充，目标不存在静默丢弃。payload 不透明，
-约定 UTF-8 JSON 自行协商。
+约定 UTF-8 JSON 自行协商。按名只投递一次（含自寻址：发给自己
+也会收到一次）。
 
 限额（主程序入口强制，超限丢弃计数）：
 

@@ -150,6 +150,18 @@ enum class MsgType : quint8 {
     ///        为文本);主进程中转,目标不存在静默丢弃。host→app 的
     ///        from 由 manager 按运行时清单名覆写,不信线上自报(防冒充)。
     PluginMessage = 60,
+    // 3A 单实例收敛:面板也走 host 进程(append-only,旧 host 忽略未知
+    // 类型,面板降级为只有渲染/图形事件;wire 最小支持不变)
+    PanelFrame = 61,     ///< app→host: PanelFrame{frame} 面板喂帧(best-effort,无 ack;生效外置解析器同帧去重不重剖)
+    TextRequest = 62,    ///< app→host: TextRequest{seq,function} 面板文本函数(异步)
+    TextResponse = 63,   ///< host→app: TextResponse{seq,ok,text}
+    FrameSelected = 64,  ///< app→host: FrameSelected{frame_index,force_history} 主界面帧选中
+    UiEnvironment = 65,  ///< app→host: UiEnvironment{dark,english} 主题/语言(host.getEnv)
+    HostJumpToFrame = 66, ///< host→app: HostJumpToFrame{frame_index} host.jumpToFrame
+    HostShowTable = 67,  ///< host→app: HostShowTable{title,columns,rows} host.showTable
+    PluginStats = 68,    ///< host→app: PluginStats{accept,reject} 面板统计(周期 500ms)
+    DiagAlarms = 69,     ///< host→app: DiagAlarms{alarms} 诊断面板告警批量
+    PanelReset = 70,     ///< app→host: PanelReset{} 后端完整重初始化(面板状态清零)
 };
 
 
@@ -423,8 +435,8 @@ enum class PluginMessageVerdict {
 ///          线程:host 来源在 manager IPC 线程收包点限流(入 GUI 队列
 ///          之前),进程内来源经 send_plugin_message(任意线程契约),
 ///          故内部加锁,不依赖调用方线程。
-///          PluginManager 与 LocalPluginEngine 各持一个实例(进程内→
-///          进程内路径不经 manager,须在引擎入口同样设防)。
+///          PluginManager 独持一个实例(3A 单实例:总线只剩 manager
+///          一路,host 来源在收包点限流,公开 send 入口同样设防)。
 class PluginMessageRateLimiter {
 public:
     PluginMessageRateLimiter() { m_clock.start(); }

@@ -14,7 +14,7 @@
 #include "serialreader.h"
 #include "framedispatcher.h"
 #include "entrybuilder.h"
-#include "local_plugin_engine.h"
+#include "plugin_manager.h"  // PluginLoadedInfo(面板创建信息)
 
 class QDockWidget;
 class QTabWidget;
@@ -64,8 +64,8 @@ public:
     // ---- 测试接口(自动化截图测试 unit_test/app/plugin-autotest 驱动用) ----
     /// @brief 采集控制(Reader 结束信号/背压额度)
     CaptureController* capture() const { return m_capture; }
-    /// @brief 内置插件引擎
-    LocalPluginEngine* plugin_engine() const { return m_plugin_engine; }
+    /// @brief 插件管理器(单实例:面板/解析/总线同走 host 进程)
+    PluginManager* plugin_manager() const { return &PluginManager::instance(); }
     /// @brief 插件功能面板 tab 容器
     QTabWidget* plugin_tabs() const { return m_plugin_tabs; }
     /// @brief 帧列表模型
@@ -128,8 +128,7 @@ private:
     bool external_selection_unavailable(); // 选中外置协议但插件不可用:状态栏提示并返回 true(拒绝开始采集)
     void update_selection_delta();  // 选中两行算时间差(NTB 优先,与本地差>3s 时降级本地时间)
     void open_topo_window();        // 打开/聚焦拓扑独立窗口(多 NID 下拉切换)
-    void setup_plugin_ui();         // 插件 dock/菜单/引擎(主界面调用插件展示功能界面)
-    void connect_plugin_feed();     // 插件引擎 → 主界面(跳帧/弹表格)
+    void setup_plugin_ui();         // 插件 dock/菜单 + manager 信号接线(面板/跳帧/弹表格)
 
 signals:
 
@@ -171,7 +170,6 @@ private:
     QString m_external_owner_id;           ///< A-2:已激活插件的归属(注册 id,未激活时为空)
     PacketListModel* m_model;
     ExportService*   m_export = nullptr;   ///< 导出服务(导出中 on_flush_buffer 暂停 append 进模型)
-    LocalPluginEngine* m_plugin_engine = nullptr; ///< 主界面内置插件引擎(进程内后端)
     QDockWidget*  m_plugin_dock = nullptr;        ///< 插件功能面板 dock
     QAction*      m_act_show_plugin = nullptr;    ///< 菜单「显示插件面板」勾选项
     QTabWidget*   m_plugin_tabs = nullptr;        ///< 每个插件一个 tab

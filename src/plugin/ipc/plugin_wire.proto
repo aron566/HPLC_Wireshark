@@ -598,6 +598,10 @@ message Hello {
   uint32 wire_version = 4;    // wire version the plugin was built against
   uint32 capabilities = 5;    // capability bitmask; unknown bits ignored
   uint32 min_host_wire = 6;   // minimum host wire required; 0 = wire_version
+  bool has_graphics = 7;      // backend actually provides graphics (panel
+                              // creation: declared graphics without a
+                              // graphics backend downgrades topo -> stats);
+                              // absent (old host) = false
 }
 
 // HelloAck (2, app -> host).
@@ -616,6 +620,9 @@ message ParseRequest {
   MsduState msdu_state = 3;
   ParseFilter filter = 4;
   DisplayContext display_context = 5;
+  bool probe = 6;  // read-only re-dissect (export field tree): host must
+                   // not count it in panel stats/diag nor treat it as
+                   // the frame's panel parse for PanelFrame dedup
 }
 
 // ParseResponse (11, host -> app): ok = host answered normally;
@@ -662,3 +669,85 @@ message PluginMessage {            // 60, both directions
   string topic = 3;
   bytes payload = 4;
 }
+
+// ---- Panel / single-instance convergence (3A, append-only) ----
+// The main process no longer loads a second in-process copy of every
+// plugin for its panels: panels talk to the same host process through
+// these messages. Old hosts ignore them (unknown MsgType tolerance);
+// their panels then keep only render/graphics-event behaviour, and
+// text/stats/diag/frame-selected/theme/host callbacks stay silent.
+// Minimum supported wire is unchanged.
+
+// PanelFrame (61, app -> host, best-effort, no ack): one displayed
+// frame for panel plugins that parse (has_parser or a protocol_id;
+// pure analysis plugins keep using the MsduInfoFeed subscription).
+// frame.data carries the raw wire frame (0x3C..0x3E) when available,
+// decoded_index/decoded_epoch_ms are the displayed row's index/time,
+// topo_event/msdu_summary/msdu_present carry the active parser's
+// result scalars. The host runs the backend parse once per frame: if
+// the same frame already went through ParseRequest as the active
+// external parser (matched by arrival_us + NTB timestamp + raw_wire),
+// PanelFrame does not parse again -- stats/diag were counted there.
+message PanelFrame {
+  BplcFrame frame = 1;
+}
+// TextRequest/TextResponse (62/63): panel text function call
+// (replay/report panels), async with seq like RenderRequest.
+// ok=false: text carries the error, the app shows "ERROR: <text>".
+message TextRequest {
+  uint64 seq = 1;
+  string function = 2;
+}
+message TextResponse {
+  uint64 seq = 1;
+  bool ok = 2;
+  string text = 3;
+}
+// FrameSelected (64, app -> host): main-window frame selection
+// (click / double-click); force_history = double-click freeze.
+message FrameSelected {
+  int64 frame_index = 1;
+  bool force_history = 2;
+}
+// UiEnvironment (65, app -> host): theme + language for
+// host.getEnv("BPLC_THEME"/"BPLC_LANG"); sent once after HelloAck
+// and again on every theme change.
+message UiEnvironment {
+  bool dark = 1;
+  bool english = 2;
+}
+// HostJumpToFrame (66, host -> app): host.jumpToFrame(index).
+message HostJumpToFrame {
+  int64 frame_index = 1;
+}
+// HostShowTable (67, host -> app): host.showTable(title, columns, rows).
+message TableRow {
+  repeated string cells = 1;
+}
+message HostShowTable {
+  string title = 1;
+  repeated string columns = 2;
+  repeated TableRow rows = 3;
+}
+// PluginStats (68, host -> app): panel accept/reject counters,
+// sent periodically (500 ms) and after PanelReset. Counts every
+// backend parse (PanelFrame + non-probe ParseRequest) once.
+message PluginStats {
+  int64 accept = 1;
+  int64 reject = 2;
+}
+// DiagAlarms (69, host -> app): Diagnosis tree children collected
+// from accepted parses of diag panels, batched.
+message DiagAlarm {
+  int64 frame_no = 1;
+  string name = 2;
+  string value = 3;
+}
+message DiagAlarms {
+  repeated DiagAlarm alarms = 1;
+}
+// PanelReset (70, app -> host): new capture/replay/protocol switch --
+// full backend re-initialisation in the host (panel state cleared,
+// stats/diag/msdu state zeroed), distinct from ResetDissector's
+// on_dissect_reset notification which follows it.
+message PanelReset {}

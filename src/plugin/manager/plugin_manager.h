@@ -47,19 +47,43 @@ class QProcess;
 class QThread;
 class PluginGraphicsView;
 
+/// @brief 诊断告警行(插件 parse 结果 Diagnosis 子节点,host 收集后批量回传)
+struct PluginDiagAlarm {
+    qint64  frame_no = 0;
+    QString name;
+    QString value;
+};
+Q_DECLARE_METATYPE(PluginDiagAlarm)
+
+/// @brief 插件加载结果(面板创建信息;3A 起由 manager 按清单 + Hello
+///        实际图形能力组装,替代原进程内引擎的同名结构)
+struct PluginLoadedInfo {
+    QString plugin_id;      ///< manifest.name(身份键)
+    QString display_name;   ///< 本地化显示名
+    QString description;    ///< 本地化描述
+    QString panel;          ///< 面板类型: topo|replay|diag|report|stats
+    QString panel_function; ///< 文本类面板调用的脚本函数名(可空)
+    QString protocol_id;
+    bool    has_graphics = false;  ///< 后端实际图形能力(Hello 上报)
+    bool    ok = false;
+    QString error;
+};
+Q_DECLARE_METATYPE(PluginLoadedInfo)
+
 /// 本头文件提供异步图形 API(request_render_async / send_graphics_event_async)
 #define BPLC_PLUGIN_ASYNC_GRAPHICS 1
 
-/// @brief 异步图形请求的结果(IPC 线程解码,GUI 线程交给回调)
+/// @brief 异步请求的结果(IPC 线程解码,GUI 线程交给回调)
 struct PluginAsyncResult {
     bool ok = false;          ///< false = 超时/断线/停用/停机
     QImage image;             ///< 渲染结果(仅渲染请求)
     bool needs_redraw = false;  ///< 图形事件 ack(仅事件请求)
+    QString text;             ///< 文本结果/错误文本(仅文本请求;ok=false 时为错误)
 };
 
 /// @brief 登记中的异步请求(受 PluginRuntime::ipc_mutex 保护)
 struct PluginAsyncRequest {
-    enum Kind : quint8 { Render, Event };
+    enum Kind : quint8 { Render, Event, Text };
     Kind kind = Render;
     QPointer<QObject> ctx;    ///< 回调上下文:已销毁则不回调(只在 GUI 线程解引用)
     std::function<void(const PluginAsyncResult&)> cb;  ///< 只在 GUI 线程调用
@@ -96,6 +120,9 @@ struct PluginRuntime {
     std::atomic<bool> retired{false}; ///< stop_all 已退役:对象本体延迟到
                                       ///< 管理器析构才释放(见 stop_all)
     QString       disable_reason;     ///< 仅 GUI 线程读写
+    bool          has_graphics_actual = false;  ///< Hello 上报的后端实际图形能力(仅 GUI 线程读写)
+    bool          load_pending = false;  ///< 已启动未 ready/未失败:load_finished 待定计数(仅 GUI)
+    bool          load_info_emitted = false;  ///< plugin_loaded 已发(ready 或失败,只发一次;仅 GUI)
     /// @brief 最近一次 Pong 的单调时钟时刻(ms,steady_ms 基准)
     /// @details 旧实现用 QDateTime::currentMSecsSinceEpoch()(墙钟):系统时间被
     ///          NTP 回拨/用户改时间时,now - last_pong 会变成负数或跳变,
@@ -142,8 +169,8 @@ public:
     void load_all(const QString& plugins_dir);
     /// @brief 扫描并启动多个插件根目录下的所有插件(同上,多目录版)
     /// @details 各目录按序扫描;同一 name 出现在多个目录时以后面的为准
-    ///          (与进程内引擎 load_plugin_dirs 的后来居上一致:市场安装
-    ///          目录后扫,用户新装的插件优先于随程序分发的同名插件)。
+    ///          (后来居上:市场安装目录后扫,用户新装的插件优先于随
+    ///          程序分发的同名插件)。
     ///          目录本身先按 canonicalFilePath 去重。
     void load_all(const QStringList& plugins_dirs);
     /// @brief 重启插件 host 子进程(供插件市场对话框的重启按钮调用,GUI 线程)
@@ -264,6 +291,42 @@ public:
     bool send_plugin_message(const QString& to_name, const QString& from_name,
                              const QString& topic, const QByteArray& payload);
 
+    // ---- 面板(3A 单实例:面板也走 host 进程,不再有进程内第二份) ----
+    /// @brief 面板喂帧:把一帧显示帧广播给会 parse 的插件(has_parser
+    ///        或有 protocol_id;纯分析插件走 MsduInfoFeed 订阅,不在此列)
+    /// @details GUI 线程调用(EntryBuilder 补齐帧序号/时刻后),best-effort
+    ///        不阻塞:排队到 IPC 线程写出,背压与 feed 同款丢帧计数。
+    ///        frame.data 映射为 raw_wire(插件 API 事实契约:原始线帧)。
+    ///        生效外置解析器同帧已走 ParseRequest,host 侧去重不重剖,
+    ///        统计/告警在那一次 parse 时已计数。
+    void feed_frame(const BplcFrame& frame);
+    /// @brief 面板文本请求(回放/报表):异步,结果经 text_ready 信号回
+    /// @details 插件未就绪/不存在时同样排队发 text_ready 带 ERROR 文本,
+    ///        面板按钮不悬死。超时(5 s)同理。
+    void request_text(const QString& plugin_id, const QString& func);
+    /// @brief 主界面帧选中变化广播(单击/双击)给全部就绪插件
+    void notify_frame_selected(qint64 frame_index, bool force_history = false);
+    /// @brief 主界面主题/语言:存为当前环境,广播给就绪插件;之后
+    ///        ready 的插件在 HelloAck 后自动收到一份
+    void set_ui_environment(bool dark, bool english);
+    /// @brief 主界面主题切换(保留当前语言;CommConfigDialog 信号直连)
+    void notify_theme_changed(bool dark);
+    /// @brief 面板重置广播:host 内后端完整重初始化(面板状态清零、
+    ///        统计/告警/MSDU 状态归零),与 reset_dissectors 的
+    ///        on_dissect_reset 通知分开,MainWindow 两者都调
+    void reset_all();
+    /// @brief 已就绪插件的面板创建信息快照(重载目录清面板后重建用;
+    ///        dirs 非空时只取插件目录位于这些根目录下的)
+    QList<PluginLoadedInfo> loaded_plugins(
+        const QStringList& dirs = QStringList()) const;
+    /// @brief 是否空闲(无在途异步请求、无排队 best-effort 字节;
+    ///        自动化测试排空轮询用,host 内部处理进度不可见)
+    bool is_idle() const;
+    /// @brief 面板喂帧背压丢弃数(测试/诊断用)
+    quint64 panel_frame_dropped_count() const {
+        return m_panel_frame_dropped.load();
+    }
+
     // ---- 图形(Phase3) ----
     /// @brief 插件是否有图形能力
     bool has_graphics(const QString& plugin_id) const;
@@ -331,12 +394,32 @@ signals:
     /// @details plugin_id = 身份 manifest.name(2A;不再是 protocol_id,
     ///          纯分析插件无 protocol_id、同 protocol_id 多插件靠 name 区分)
     void plugin_status_changed(const QString& plugin_id, const QString& status);
-    /// @brief 收到某 host 插件发往其他插件的总线消息(主进程中转;
-    ///        MainWindow 据此补投进程内引擎实例,host→host 直投已由
-    ///        route_plugin_message 在 manager 内完成)
+    /// @brief 收到某插件发往其他插件的总线消息(观察信号;投递已由
+    ///        route_plugin_message 在 manager 内完成且只投一次,
+    ///        含自寻址——3A 单实例后不再有第二份实例补投)
     void plugin_message_received(const QString& from, const QString& to,
                                  const QString& topic,
                                  const QByteArray& payload);
+    /// @brief 插件加载结果(ready 时 ok=true 带面板创建信息;启动/
+    ///        握手失败 ok=false 带 error;每个运行时只发一次)
+    void plugin_loaded(const PluginLoadedInfo& info);
+    /// @brief load_all 启动的插件全部 ready/失败后发(无待定时排队发)
+    void load_finished();
+    /// @brief 面板统计(host 周期回传 accept/reject)
+    void plugin_stats(const QString& plugin_id, qint64 accept, qint64 reject);
+    /// @brief 诊断面板告警(host 批量回传)
+    void diag_alarms(const QString& plugin_id,
+                     const QList<PluginDiagAlarm>& alarms);
+    /// @brief 面板文本结果(失败/超时 text 为 "ERROR: ..." 形态)
+    void text_ready(const QString& plugin_id, const QString& func,
+                    const QString& text);
+    /// @brief 插件请求主界面跳转到指定帧(host.jumpToFrame)
+    void host_jump_to_frame(qint64 frame_index);
+    /// @brief 插件请求主界面弹表格窗口(host.showTable)
+    void host_show_table(const QString& title, const QStringList& columns,
+                         const QList<QStringList>& rows);
+    /// @brief 插件主动请求重绘(RequestRedraw;图形视图另有注册表通知)
+    void render_redraw_requested(const QString& plugin_id);
 
 private:
     explicit PluginManager(QObject* parent = nullptr);
@@ -383,10 +466,21 @@ private:
     void send_message(PluginRuntime* rt, quint8 type, const QByteArray& payload);
     /// @brief 任意线程发消息:排队到 IPC 线程写 socket(已在 IPC 线程则直接写)
     void post_message(PluginRuntime* rt, quint8 type, const QByteArray& payload);
-    /// @brief A-1 feed 专用发送:与 post_message 相同,但在 IPC 线程上多一
-    ///        道背压检查(socket 待写字节超 kFeedMaxBytesToWrite 时丢弃该
-    ///        帧,不断开、不禁用)。检查必须在 IPC 线程做(socket 归属)。
-    void post_feed_message(PluginRuntime* rt, const QByteArray& payload);
+    /// @brief best-effort 专用发送(feed/PanelFrame):与 post_message
+    ///        相同,但多一道背压检查(排队预留 + socket 待写字节超上限
+    ///        时丢弃并计入 dropped,不断开、不禁用)。检查在 IPC 线程做。
+    void post_best_effort_message(PluginRuntime* rt, quint8 type,
+                                 const QByteArray& payload,
+                                 std::atomic<quint64>* dropped);
+    /// @brief 按清单 + 实际图形能力组装面板创建信息(GUI 线程)
+    PluginLoadedInfo make_loaded_info(const PluginManifest& m,
+                                      bool has_graphics_actual, bool ok,
+                                      const QString& error) const;
+    /// @brief 发 plugin_loaded(每运行时一次)并结算 load 待定计数;
+    ///        待定归零时发 load_finished(GUI 线程)
+    void emit_loaded_once(PluginRuntime* rt, bool ok, const QString& error);
+    /// @brief load_all 收尾:无待定运行时则排队发 load_finished
+    void maybe_emit_load_finished();
     /// @brief 总线投递专用发送:与 post_feed_message 同款背压检查
     ///        (接收方 socket 待写字节超上限时丢弃该条并计数,不断开、
     ///        不禁用),防不读数据的接收方让主进程写缓冲无界上涨。
@@ -403,7 +497,7 @@ private:
                         QObject* context,
                         std::function<void(const PluginAsyncResult&)> cb,
                         const std::function<QByteArray(quint64 seq)>& make_payload,
-                        quint8 msg_type);
+                        quint8 msg_type, bool require_graphics = true);
     /// @brief 把结果排队投递到 GUI 线程执行回调(任意线程;上下文已销毁则跳过)
     void deliver_async(PluginAsyncRequest req, const PluginAsyncResult& res);
     /// @brief 该插件全部登记中的异步请求以失败结束(任意线程,排队回调)
@@ -430,13 +524,18 @@ private:
     /// @brief 扫描目录得到去重后的清单列表(canonical 目录去重 + name 去重)
     /// @details load_all / restart_all 共用:两者都必须以磁盘为准,
     ///          只遍历 m_known_manifests 会漏掉新装/新拷贝进来的插件。
-    static QList<PluginManifest> scan_manifests(const QString& plugins_dir);
+    static QList<PluginManifest> scan_manifests(
+        const QString& plugins_dir,
+        QList<PluginLoadedInfo>* failures = nullptr);
     /// @brief 扫描多个目录得到去重后的清单列表(同上,多目录版)
     /// @details 各目录按序扫描;同一 name 出现在多个目录时以后面的为准
     ///          (与 load_all(const QStringList&) 一致);同 protocol_id
-    ///          不同 name 共存。
+    ///          不同 name 共存。failures 非空时收集无效清单/不支持
+    ///          runtime 的子目录(供 load_all 发 plugin_loaded 失败,
+    ///          plugin_id=目录名,与原进程内引擎口径一致)。
     static QList<PluginManifest> scan_manifests_all(
-        const QStringList& plugins_dirs);
+        const QStringList& plugins_dirs,
+        QList<PluginLoadedInfo>* failures = nullptr);
 
     mutable QReadWriteLock m_plugins_lock;    ///< 保护 m_plugins 与 m_known_manifests(GUI 增删,worker 查找)
     QMap<QString, PluginRuntime*> m_plugins;  ///< key: 身份 manifest.name(2A)
@@ -464,6 +563,9 @@ private:
     std::atomic<quint64> m_bus_framefit_dropped{0};  ///< 整帧装不下丢弃数(诊断)
     std::atomic<quint64> m_oversize_frame_dropped{0};  ///< 超帧上限丢弃数(诊断)
     std::atomic<quint64> m_feed_dropped{0};  ///< feed 背压丢弃数(诊断)
+    std::atomic<quint64> m_panel_frame_dropped{0};  ///< 面板喂帧背压丢弃数(诊断)
+    bool m_ui_dark = true;      ///< 当前界面主题(缺省深色,与后端缺省一致;仅 GUI)
+    bool m_ui_english = false;  ///< 当前界面语言(缺省中文;仅 GUI)
     std::atomic<quint64> m_unknown_message{0};  ///< 未知 MsgType 忽略数(诊断)
     std::atomic<quint64> m_pong_mismatch{0};  ///< Pong seq 校验失败数(诊断)
     std::atomic<qint64> m_bus_delivery_warn_ms{0};   ///< 投递丢弃告警节流时刻

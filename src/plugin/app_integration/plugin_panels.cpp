@@ -39,9 +39,9 @@ void register_plugin_panel_i18n() {
 // =====================================================================
 // PluginPanel 基类
 // =====================================================================
-PluginPanel::PluginPanel(LocalPluginEngine* engine, const PluginLoadedInfo& info,
+PluginPanel::PluginPanel(PluginManager* manager, const PluginLoadedInfo& info,
                          QWidget* parent)
-    : QWidget(parent), m_engine(engine), m_info(info) {
+    : QWidget(parent), m_manager(manager), m_info(info) {
     register_plugin_panel_i18n();
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(6, 6, 6, 6);
@@ -51,7 +51,7 @@ PluginPanel::PluginPanel(LocalPluginEngine* engine, const PluginLoadedInfo& info
     m_body = new QVBoxLayout();
     outer->addLayout(m_body, 1);
     on_plugin_stats(info.plugin_id, 0, 0);
-    connect(m_engine, &LocalPluginEngine::plugin_stats,
+    connect(m_manager, &PluginManager::plugin_stats,
             this, &PluginPanel::on_plugin_stats, Qt::QueuedConnection);
 }
 
@@ -66,9 +66,9 @@ void PluginPanel::on_plugin_stats(const QString& pid, qint64 accept,
 // =====================================================================
 // TopoPluginPanel
 // =====================================================================
-TopoPluginPanel::TopoPluginPanel(LocalPluginEngine* engine,
+TopoPluginPanel::TopoPluginPanel(PluginManager* manager,
                                  const PluginLoadedInfo& info, QWidget* parent)
-    : PluginPanel(engine, info, parent) {
+    : PluginPanel(manager, info, parent) {
     m_view = new QLabel(this);
     m_view->setAlignment(Qt::AlignCenter);
     m_view->setMinimumSize(200, 150);
@@ -78,8 +78,11 @@ TopoPluginPanel::TopoPluginPanel(LocalPluginEngine* engine,
     m_view->installEventFilter(this);
     body_layout()->addWidget(m_view, 1);
 
-    connect(m_engine, &LocalPluginEngine::render_ready,
-            this, &TopoPluginPanel::on_render_ready, Qt::QueuedConnection);
+    // 插件主动请求重绘(RequestRedraw 经 manager 信号):拉一帧新的
+    connect(m_manager, &PluginManager::render_redraw_requested, this,
+            [this](const QString& pid) {
+                if (pid == m_info.plugin_id) on_refresh_tick();
+            });
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &TopoPluginPanel::on_refresh_tick);
     m_timer->start(800);
@@ -87,15 +90,19 @@ TopoPluginPanel::TopoPluginPanel(LocalPluginEngine* engine,
 
 void TopoPluginPanel::on_refresh_tick() {
     if (!isVisible()) return;
-    const int w = qMax(m_view->width(), 200);
-    const int h = qMax(m_view->height(), 150);
-    m_engine->request_render(m_info.plugin_id, w, h);
+    refresh_now();
 }
 
 void TopoPluginPanel::refresh_now() {
-    const int w = qMax(m_view->width(), 200);
-    const int h = qMax(m_view->height(), 150);
-    m_engine->request_render(m_info.plugin_id, w, h);
+    const int w = qBound(64, qMax(m_view->width(), 200), 1600);
+    const int h = qBound(48, qMax(m_view->height(), 150), 1200);
+    // 渲染经 manager IPC 异步请求(host 进程绘制回 PNG),GUI 不阻塞;
+    // 失败/超时保留旧图(on_render_ready 空图口径)
+    m_manager->request_render_async(
+        m_info.plugin_id, w, h, this,
+        [this](quint64, bool ok, const QImage& img) {
+            on_render_ready(m_info.plugin_id, ok ? img : QImage());
+        });
 }
 
 void TopoPluginPanel::on_render_ready(const QString& pid, const QImage& img) {
@@ -141,11 +148,15 @@ void TopoPluginPanel::forward_graphics_event(GraphicsEventType type,
     e.delta_y = delta_y;
     e.width = m_img_size.width();
     e.height = m_img_size.height();
-    m_engine->send_graphics_event(m_info.plugin_id, e);
+    m_manager->send_graphics_event_async(
+        m_info.plugin_id, e, this,
+        [this](quint64, bool ok, bool needs_redraw) {
+            if (ok && needs_redraw) on_refresh_tick();
+        });
 }
 
 bool TopoPluginPanel::eventFilter(QObject* obj, QEvent* ev) {
-    if (obj == m_view && m_engine) {
+    if (obj == m_view && m_manager) {
         switch (ev->type()) {
         case QEvent::MouseMove: {
             const auto* me = static_cast<QMouseEvent*>(ev);
@@ -192,10 +203,10 @@ bool TopoPluginPanel::eventFilter(QObject* obj, QEvent* ev) {
 // =====================================================================
 // ReplayPluginPanel
 // =====================================================================
-ReplayPluginPanel::ReplayPluginPanel(LocalPluginEngine* engine,
+ReplayPluginPanel::ReplayPluginPanel(PluginManager* manager,
                                      const PluginLoadedInfo& info,
                                      QWidget* parent)
-    : PluginPanel(engine, info, parent),
+    : PluginPanel(manager, info, parent),
       m_func(info.panel_function.isEmpty() ? QStringLiteral("get_replay_data")
                                            : info.panel_function) {
     m_text = new QPlainTextEdit(this);
@@ -206,7 +217,7 @@ ReplayPluginPanel::ReplayPluginPanel(LocalPluginEngine* engine,
     m_text->setFont(f);
     body_layout()->addWidget(m_text, 1);
 
-    connect(m_engine, &LocalPluginEngine::text_ready,
+    connect(m_manager, &PluginManager::text_ready,
             this, &ReplayPluginPanel::on_text_ready, Qt::QueuedConnection);
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &ReplayPluginPanel::on_refresh_tick);
@@ -216,11 +227,11 @@ ReplayPluginPanel::ReplayPluginPanel(LocalPluginEngine* engine,
 
 void ReplayPluginPanel::on_refresh_tick() {
     if (!isVisible()) return;
-    m_engine->request_text(m_info.plugin_id, m_func);
+    m_manager->request_text(m_info.plugin_id, m_func);
 }
 
 void ReplayPluginPanel::refresh_now() {
-    m_engine->request_text(m_info.plugin_id, m_func);
+    m_manager->request_text(m_info.plugin_id, m_func);
 }
 
 void ReplayPluginPanel::on_text_ready(const QString& pid, const QString& func,
@@ -237,9 +248,9 @@ void ReplayPluginPanel::on_text_ready(const QString& pid, const QString& func,
 // =====================================================================
 // DiagPluginPanel
 // =====================================================================
-DiagPluginPanel::DiagPluginPanel(LocalPluginEngine* engine,
+DiagPluginPanel::DiagPluginPanel(PluginManager* manager,
                                  const PluginLoadedInfo& info, QWidget* parent)
-    : PluginPanel(engine, info, parent) {
+    : PluginPanel(manager, info, parent) {
     m_table = new QTableWidget(this);
     m_table->setColumnCount(3);
     m_table->setHorizontalHeaderLabels(
@@ -250,7 +261,7 @@ DiagPluginPanel::DiagPluginPanel(LocalPluginEngine* engine,
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     body_layout()->addWidget(m_table, 1);
 
-    connect(m_engine, &LocalPluginEngine::diag_alarms,
+    connect(m_manager, &PluginManager::diag_alarms,
             this, &DiagPluginPanel::on_diag_alarms, Qt::QueuedConnection);
 }
 
@@ -276,10 +287,10 @@ void DiagPluginPanel::on_diag_alarms(const QString& pid,
 // =====================================================================
 // ReportPluginPanel
 // =====================================================================
-ReportPluginPanel::ReportPluginPanel(LocalPluginEngine* engine,
+ReportPluginPanel::ReportPluginPanel(PluginManager* manager,
                                      const PluginLoadedInfo& info,
                                      QWidget* parent)
-    : PluginPanel(engine, info, parent),
+    : PluginPanel(manager, info, parent),
       m_func(info.panel_function.isEmpty() ? QStringLiteral("get_report")
                                            : info.panel_function) {
     m_btn = new QPushButton(trl::L("生成报表"), this);
@@ -290,14 +301,14 @@ ReportPluginPanel::ReportPluginPanel(LocalPluginEngine* engine,
     m_text->setPlaceholderText(trl::L("等待插件数据..."));
     body_layout()->addWidget(m_text, 1);
 
-    connect(m_engine, &LocalPluginEngine::text_ready,
+    connect(m_manager, &PluginManager::text_ready,
             this, &ReportPluginPanel::on_text_ready, Qt::QueuedConnection);
 }
 
 void ReportPluginPanel::on_generate() {
     m_btn->setEnabled(false);
     m_btn->setText(trl::L("正在生成..."));
-    m_engine->request_text(m_info.plugin_id, m_func);
+    m_manager->request_text(m_info.plugin_id, m_func);
 }
 
 void ReportPluginPanel::generate_now() {
@@ -315,10 +326,10 @@ void ReportPluginPanel::on_text_ready(const QString& pid, const QString& func,
 // =====================================================================
 // StatsPluginPanel
 // =====================================================================
-StatsPluginPanel::StatsPluginPanel(LocalPluginEngine* engine,
+StatsPluginPanel::StatsPluginPanel(PluginManager* manager,
                                    const PluginLoadedInfo& info,
                                    QWidget* parent)
-    : PluginPanel(engine, info, parent) {
+    : PluginPanel(manager, info, parent) {
     auto* lab = new QLabel(this);
     lab->setWordWrap(true);
     lab->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -328,12 +339,12 @@ StatsPluginPanel::StatsPluginPanel(LocalPluginEngine* engine,
 }
 
 // =====================================================================
-PluginPanel* create_plugin_panel(LocalPluginEngine* engine,
+PluginPanel* create_plugin_panel(PluginManager* manager,
                                  const PluginLoadedInfo& info, QWidget* parent) {
     const QString p = info.panel.toLower();
-    if (p == QLatin1String("topo"))   return new TopoPluginPanel(engine, info, parent);
-    if (p == QLatin1String("replay")) return new ReplayPluginPanel(engine, info, parent);
-    if (p == QLatin1String("diag"))   return new DiagPluginPanel(engine, info, parent);
-    if (p == QLatin1String("report")) return new ReportPluginPanel(engine, info, parent);
-    return new StatsPluginPanel(engine, info, parent);
+    if (p == QLatin1String("topo"))   return new TopoPluginPanel(manager, info, parent);
+    if (p == QLatin1String("replay")) return new ReplayPluginPanel(manager, info, parent);
+    if (p == QLatin1String("diag"))   return new DiagPluginPanel(manager, info, parent);
+    if (p == QLatin1String("report")) return new ReportPluginPanel(manager, info, parent);
+    return new StatsPluginPanel(manager, info, parent);
 }

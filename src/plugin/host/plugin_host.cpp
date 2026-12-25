@@ -34,6 +34,21 @@ void guard_backend(const char* what, F&& fn) {
     }
 }
 
+/// @brief 生效解析器去重键:同一显示帧的 ParseRequest 与 PanelFrame
+///        共享 arrival_us + NTB timestamp + raw_wire(外置解析器须按
+///        契约回显 raw_wire;未回显则键不匹配、PanelFrame 会再剖一次,
+///        属插件违约后果,见 .proto PanelFrame 注释)
+QByteArray panel_frame_key(const BplcFrame& f) {
+    QByteArray key;
+    key.reserve(16 + f.raw_wire.size());
+    const qint64 arrival = f.arrival_us;
+    const quint32 ts = f.meta.timestamp;
+    key.append(reinterpret_cast<const char*>(&arrival), sizeof(arrival));
+    key.append(reinterpret_cast<const char*>(&ts), sizeof(ts));
+    key.append(f.raw_wire);
+    return key;
+}
+
 }  // namespace
 
 PluginHost::PluginHost(const QString& socket_name, const QString& plugin_dir,
@@ -79,34 +94,7 @@ bool PluginHost::start(QString* err) {
         m_backend = nullptr;
         return false;
     }
-    // 插件主动请求重绘 → 发 RequestRedraw 给主进程
-    PluginHost* self = this;
-    m_backend->set_redraw_callback([self]() {
-        self->send_message(plugin_ipc::MsgType::RequestRedraw, QByteArray());
-    });
-    // 插件间通讯:插件发出 → PluginMessage 给主进程总线中转
-    // (from 填自己的清单名;manager 侧还会按运行时清单名覆写)
-    m_backend->set_bus_send_callback(
-        [self](const QString& to, const QString& topic,
-               const QByteArray& payload) {
-            // 装帧核算先行:payload 上限 512 KiB、帧上限 1 MiB,近上限
-            // payload 加头部必然超帧;本地拒绝告警,不进 encode 失败
-            // 路径(更不断开连接)。
-            if (!plugin_ipc::plugin_message_fits_frame(
-                    self->m_manifest.name, to, topic, payload.size())) {
-                qWarning() << "PluginHost: bus message to" << to << "topic"
-                           << topic << "payload" << payload.size()
-                           << "bytes does not fit IPC frame, dropped";
-                return;
-            }
-            pbmsg::PluginMessage msg;
-            msg.set_from(self->m_manifest.name.toStdString());
-            msg.set_to(to.toStdString());
-            msg.set_topic(topic.toStdString());
-            msg.set_payload(payload.constData(), size_t(payload.size()));
-            self->send_message(plugin_ipc::MsgType::PluginMessage,
-                               plugin_ipc::serialize_message(msg));
-        });
+    apply_backend_hooks();
     // 后端协议 id 须与清单一致
     if (m_backend->protocol_id() != m_manifest.protocol_id) {
         *err = QStringLiteral("protocolId mismatch: manifest=%1 backend=%2")
@@ -115,6 +103,12 @@ bool PluginHost::start(QString* err) {
         m_backend = nullptr;
         return false;
     }
+
+    // 面板统计/告警周期 flush(500 ms,同原进程内引擎节奏)
+    m_flush_timer = new QTimer(this);
+    connect(m_flush_timer, &QTimer::timeout,
+            this, &PluginHost::flush_panel_periodic);
+    m_flush_timer->start(500);
 
     connect(&m_socket, &QLocalSocket::connected, this, &PluginHost::on_connected);
     connect(&m_socket, &QLocalSocket::readyRead, this, &PluginHost::on_ready_read);
@@ -152,6 +146,12 @@ void PluginHost::on_connected() {
     // manager 侧 hello_version_rejection 据此再把关一次(双方版本文案)。
     hello.set_min_host_wire(uint32_t(qMax(plugin_ipc::kMinSupportedWireVersion,
                                           m_manifest.min_wire_version)));
+    // 后端实际图形能力:manager 据此组装面板创建信息(声明 graphics
+    // 但后端无图形时面板降级 stats)
+    bool graphics = false;
+    guard_backend("has_graphics",
+                  [&] { graphics = m_backend && m_backend->has_graphics(); });
+    hello.set_has_graphics(graphics);
     send_message(plugin_ipc::MsgType::Hello,
                  plugin_ipc::serialize_message(hello));
 }
@@ -229,13 +229,218 @@ void PluginHost::send_message(plugin_ipc::MsgType t, const QByteArray& payload) 
         qWarning() << "PluginHost: failed to encode protobuf frame, type"
                    << int(t) << "payload" << payload.size() << "bytes";
         if (t == plugin_ipc::MsgType::PluginMessage ||
-            t == plugin_ipc::MsgType::RequestRedraw)
+            t == plugin_ipc::MsgType::RequestRedraw ||
+            t == plugin_ipc::MsgType::HostJumpToFrame ||
+            t == plugin_ipc::MsgType::HostShowTable ||
+            t == plugin_ipc::MsgType::PluginStats ||
+            t == plugin_ipc::MsgType::DiagAlarms)
             return;
         m_socket.abort();
         return;
     }
     m_socket.write(frame);
     m_socket.flush();
+}
+
+void PluginHost::apply_backend_hooks() {
+    if (!m_backend) return;
+    PluginHost* self = this;
+    // 插件主动请求重绘 → 发 RequestRedraw 给主进程
+    m_backend->set_redraw_callback([self]() {
+        self->send_message(plugin_ipc::MsgType::RequestRedraw, QByteArray());
+    });
+    // 插件间通讯:插件发出 → PluginMessage 给主进程总线中转
+    // (from 填自己的清单名;manager 侧还会按运行时清单名覆写)
+    m_backend->set_bus_send_callback(
+        [self](const QString& to, const QString& topic,
+               const QByteArray& payload) {
+            // 装帧核算先行:payload 上限 512 KiB、帧上限 1 MiB,近上限
+            // payload 加头部必然超帧;本地拒绝告警,不进 encode 失败
+            // 路径(更不断开连接)。
+            if (!plugin_ipc::plugin_message_fits_frame(
+                    self->m_manifest.name, to, topic, payload.size())) {
+                qWarning() << "PluginHost: bus message to" << to << "topic"
+                           << topic << "payload" << payload.size()
+                           << "bytes does not fit IPC frame, dropped";
+                return;
+            }
+            pbmsg::PluginMessage msg;
+            msg.set_from(self->m_manifest.name.toStdString());
+            msg.set_to(to.toStdString());
+            msg.set_topic(topic.toStdString());
+            msg.set_payload(payload.constData(), size_t(payload.size()));
+            self->send_message(plugin_ipc::MsgType::PluginMessage,
+                               plugin_ipc::serialize_message(msg));
+        });
+    // 主界面控制(3A:原进程内引擎回调改走 IPC):host.jumpToFrame /
+    // host.showTable → 主进程 MainWindow 跳帧/弹表。回调可能在插件
+    // 自己的线程触发,send_message 已做跨线程排队。
+    m_backend->set_host_jump_callback([self](qint64 frame_index) {
+        pbmsg::HostJumpToFrame msg;
+        msg.set_frame_index(frame_index);
+        self->send_message(plugin_ipc::MsgType::HostJumpToFrame,
+                           plugin_ipc::serialize_message(msg));
+    });
+    m_backend->set_host_table_callback(
+        [self](const QString& title, const QStringList& columns,
+               const QList<QStringList>& rows) {
+            pbmsg::HostShowTable msg;
+            msg.set_title(title.toStdString());
+            for (const QString& c : columns) msg.add_columns(c.toStdString());
+            for (const QStringList& row : rows) {
+                auto* r = msg.add_rows();
+                for (const QString& c : row) r->add_cells(c.toStdString());
+            }
+            // 表格过大装不进帧上限:丢弃告警,不让 encode 失败断开连接
+            if (msg.ByteSizeLong() > size_t(plugin_ipc::kMaxIpcFrame) - 64) {
+                qWarning() << "PluginHost: showTable payload too large,"
+                              " dropped";
+                return;
+            }
+            self->send_message(plugin_ipc::MsgType::HostShowTable,
+                               plugin_ipc::serialize_message(msg));
+        });
+    // 当前主题/语言(PanelReset 重初始化后恢复;start 时为缺省值,
+    // HelloAck 后 manager 会发 UiEnvironment 覆盖)
+    m_backend->set_ui_dark(m_ui_dark);
+    m_backend->set_ui_english(m_ui_english);
+}
+
+void PluginHost::account_parse(const ParseResult& r, bool err_empty,
+                               qint64 frame_no) {
+    if (err_empty && r.accept) {
+        ++m_accept;
+        // 诊断面板:收集 Diagnosis 子节点(同原进程内引擎口径)
+        if (m_manifest.panel.trimmed().toLower() == QLatin1String("diag")) {
+            for (const auto& top : r.msdu.tree) {
+                if (top.name != QLatin1String("Diagnosis")) continue;
+                for (const auto& c : top.children) {
+                    if (m_pending_alarms.size() >= 500) break;
+                    m_pending_alarms.append({frame_no, c.name, c.value});
+                }
+            }
+            if (m_pending_alarms.size() >= 200) send_diag_alarms();
+        }
+    } else {
+        ++m_reject;
+    }
+}
+
+void PluginHost::send_diag_alarms() {
+    if (m_pending_alarms.isEmpty() || !m_hello_done) return;
+    pbmsg::DiagAlarms msg;
+    for (const PendingAlarm& a : m_pending_alarms) {
+        auto* out = msg.add_alarms();
+        out->set_frame_no(a.frame_no);
+        out->set_name(a.name.toStdString());
+        out->set_value(a.value.toStdString());
+    }
+    m_pending_alarms.clear();
+    send_message(plugin_ipc::MsgType::DiagAlarms,
+                 plugin_ipc::serialize_message(msg));
+}
+
+void PluginHost::flush_panel_periodic() {
+    if (!m_hello_done) return;
+    send_diag_alarms();
+    pbmsg::PluginStats stats;
+    stats.set_accept(m_accept);
+    stats.set_reject(m_reject);
+    send_message(plugin_ipc::MsgType::PluginStats,
+                 plugin_ipc::serialize_message(stats));
+}
+
+void PluginHost::handle_panel_frame(const QByteArray& payload) {
+    if (!m_hello_done || !m_backend) return;
+    pbmsg::PanelFrame msg;
+    if (!plugin_ipc::parse_message(payload, &msg)) {
+        qWarning() << "PluginHost: dropping malformed PanelFrame";
+        return;
+    }
+    BplcFrame frame;
+    plugin_proto::from_proto(msg.frame(), &frame);
+    // 生效外置解析器同帧已走 ParseRequest 并记账:不重剖(状态只推进
+    // 一次)。键消费后移除,同键的后续真帧仍可剖。
+    const QByteArray key = panel_frame_key(frame);
+    if (m_recent_parse_keys.remove(key)) {
+        m_recent_parse_order.removeAll(key);
+        return;
+    }
+    // 纯分析身份不逐帧 parse(manager 已过滤,此处防御同口径)
+    if (!m_manifest.has_parser && m_manifest.protocol_id.isEmpty()) return;
+    ParseFilter filter;
+    QString err;
+    ParseResult r;
+    bool threw = false;
+    try {
+        r = m_backend->parse(frame, m_panel_msdu, filter, &err);
+    } catch (const std::exception& e) {
+        qWarning() << "PluginHost: panel parse threw:" << e.what();
+        threw = true;
+    } catch (...) {
+        qWarning() << "PluginHost: panel parse threw unknown exception";
+        threw = true;
+    }
+    account_parse(r, err.isEmpty() && !threw, frame.decoded_index);
+}
+
+void PluginHost::handle_text_request(const QByteArray& payload) {
+    pbmsg::TextRequest req;
+    if (!plugin_ipc::parse_message(payload, &req)) {
+        qWarning() << "PluginHost: dropping malformed TextRequest";
+        return;
+    }
+    pbmsg::TextResponse resp;
+    resp.set_seq(req.seq());
+    if (m_hello_done && m_backend) {
+        try {
+            QString err;
+            const QString text = m_backend->call_text_function(
+                req.function().c_str(), &err);
+            resp.set_ok(err.isEmpty());
+            resp.set_text((err.isEmpty() ? text : err).toStdString());
+        } catch (const std::exception& e) {
+            qWarning() << "PluginHost: call_text_function threw:" << e.what();
+            resp.set_text(QStringLiteral("plugin exception: %1")
+                              .arg(QString::fromUtf8(e.what()))
+                              .toStdString());
+        } catch (...) {
+            resp.set_text("plugin exception: unknown");
+        }
+    } else {
+        resp.set_text("not ready");
+    }
+    send_message(plugin_ipc::MsgType::TextResponse,
+                 plugin_ipc::serialize_message(resp));
+}
+
+void PluginHost::handle_panel_reset() {
+    if (!m_hello_done || !m_backend) return;
+    // 完整重初始化(同原进程内引擎 reset_all):面板累计状态清零。
+    // 失败保留后端对象并告警(旧口径:reset 失败保留旧状态、只清计数;
+    // 此处 shutdown 已执行,initialize 失败后后端可能不可用,后续
+    // parse 以 reject 记账,不杀 host)。
+    guard_backend("panel reset shutdown",
+                  [&] { m_backend->shutdown(); });
+    QString err;
+    bool ok = false;
+    try {
+        ok = m_backend->initialize(m_manifest, &err);
+    } catch (const std::exception& e) {
+        err = QString::fromUtf8(e.what());
+    } catch (...) {
+        err = QStringLiteral("unknown exception");
+    }
+    if (!ok)
+        qWarning() << "PluginHost: panel reset re-initialize failed:" << err;
+    apply_backend_hooks();  // 回调/环境恢复(shutdown 可能清掉注入)
+    m_panel_msdu = MsduState();
+    m_accept = 0;
+    m_reject = 0;
+    m_pending_alarms.clear();
+    m_recent_parse_keys.clear();
+    m_recent_parse_order.clear();
+    flush_panel_periodic();  // 统计立即归零回传,面板不等下一周期
 }
 
 void PluginHost::handle_message(plugin_ipc::MsgType t,
@@ -303,6 +508,43 @@ void PluginHost::handle_message(plugin_ipc::MsgType t,
     case plugin_ipc::MsgType::ParseRequest:
         handle_parse_request(payload);
         break;
+    case plugin_ipc::MsgType::PanelFrame:
+        handle_panel_frame(payload);
+        break;
+    case plugin_ipc::MsgType::TextRequest:
+        handle_text_request(payload);
+        break;
+    case plugin_ipc::MsgType::PanelReset:
+        handle_panel_reset();
+        break;
+    case plugin_ipc::MsgType::FrameSelected: {
+        pbmsg::FrameSelected msg;
+        if (!plugin_ipc::parse_message(payload, &msg)) {
+            qWarning() << "PluginHost: dropping malformed FrameSelected";
+            break;
+        }
+        if (m_hello_done && m_backend)
+            guard_backend("notify_frame_selected", [&] {
+                m_backend->notify_frame_selected(msg.frame_index(),
+                                                 msg.force_history());
+            });
+        break;
+    }
+    case plugin_ipc::MsgType::UiEnvironment: {
+        pbmsg::UiEnvironment msg;
+        if (!plugin_ipc::parse_message(payload, &msg)) {
+            qWarning() << "PluginHost: dropping malformed UiEnvironment";
+            break;
+        }
+        m_ui_dark = msg.dark();
+        m_ui_english = msg.english();
+        if (m_backend)
+            guard_backend("set_ui_environment", [&] {
+                m_backend->set_ui_dark(m_ui_dark);
+                m_backend->set_ui_english(m_ui_english);
+            });
+        break;
+    }
     case plugin_ipc::MsgType::RenderRequest:
         handle_render_request(payload);
         break;
@@ -383,8 +625,19 @@ void PluginHost::handle_parse_request(const QByteArray& payload) {
             QString err;
             m_backend->set_display_context(display);
             r = m_backend->parse(frame, msdu, filter, &err);
-            // JS 等脚本后端可能置 err:accept=false 时 reject_reason 已填
-            Q_UNUSED(err);
+            // 面板记账(3A 单实例):生效解析器的这次 parse 即面板那次,
+            // PanelFrame 同帧去重不再剖。probe 重剖不计、不作去重锚。
+            if (!req.probe()) {
+                account_parse(r, err.isEmpty(), display.row_index);
+                const QByteArray key = panel_frame_key(frame);
+                if (!m_recent_parse_keys.contains(key)) {
+                    m_recent_parse_keys.insert(key);
+                    m_recent_parse_order.append(key);
+                    while (m_recent_parse_order.size() > 8192)
+                        m_recent_parse_keys.remove(
+                            m_recent_parse_order.takeFirst());
+                }
+            }
         } catch (const std::exception& e) {
             qWarning() << "PluginHost: parse threw:" << e.what();
             ok = false;
@@ -392,12 +645,14 @@ void PluginHost::handle_parse_request(const QByteArray& payload) {
             r.accept = false;
             r.reject_reason = QStringLiteral("plugin exception: %1")
                                   .arg(QString::fromUtf8(e.what()));
+            if (!req.probe()) account_parse(r, false, display.row_index);
         } catch (...) {
             qWarning() << "PluginHost: parse threw unknown exception";
             ok = false;
             r = ParseResult();
             r.accept = false;
             r.reject_reason = QStringLiteral("plugin exception: unknown");
+            if (!req.probe()) account_parse(r, false, display.row_index);
         }
     }
     pbmsg::ParseResponse resp;

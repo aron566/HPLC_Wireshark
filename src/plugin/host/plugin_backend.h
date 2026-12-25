@@ -40,8 +40,8 @@ public:
     // ---- 主界面控制(Phase4) ----
     /// @brief 插件请求主界面跳转到指定帧的回调类型(host.jumpToFrame)
     /// @details 后端在脚本侧暴露 host 对象;脚本调用 host.jumpToFrame(idx)
-    ///          时触发此回调(工作线程),经 PluginWorker/LocalPluginEngine
-    ///          转发到 MainWindow::jump_packet_to_frame(GUI 线程)。
+    ///          时触发此回调,经 PluginHost IPC(HostJumpToFrame)转发到
+    ///          MainWindow::jump_packet_to_frame(GUI 线程)。
     using HostJumpCallback = std::function<void(qint64)>;
     virtual void set_host_jump_callback(HostJumpCallback cb) {
         m_host_jump_cb = cb;
@@ -49,13 +49,13 @@ public:
 
     // ---- 界面语言(Phase5) ----
     /// @brief 设置当前界面语言(供 host.getEnv("BPLC_LANG") 用)
-    /// @details 缺省中文;宿主(LocalPluginEngine)在 initialize 后按
-    ///          trl::enabled() 调用一次
+    /// @details 缺省中文;PluginHost 按 manager 下发的 UiEnvironment
+    ///          调用(HelloAck 后一份 + 主题切换时)
     virtual void set_ui_english(bool en) { m_ui_english = en; }
 
     // ---- 界面主题(供 host.getEnv("BPLC_THEME") 用) ----
-    /// @brief 设置当前界面是否深色(缺省深色;宿主在 initialize 后按
-    ///        theme::apply 解析后的主题调用一次)
+    /// @brief 设置当前界面是否深色(缺省深色;PluginHost 按 manager
+    ///        下发的 UiEnvironment 调用)
     virtual void set_ui_dark(bool dark) { m_ui_dark = dark; }
 
     // ---- 主界面弹表格窗口(host.showTable) ----
