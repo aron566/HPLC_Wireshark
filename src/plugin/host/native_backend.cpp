@@ -80,9 +80,9 @@ bool NativeBackend::initialize(const PluginManifest& m, QString* err) {
                                                       InterfaceKind::Bus);
     inject_bus_sender();
 
-    if (!m_plugin && !m_graphics) {
+    if (!m_plugin && !m_graphics && !m_feed) {
         *err = QStringLiteral(
-            "implements neither parser nor graphics interface");
+            "implements neither parser, graphics nor msdu-feed interface");
         shutdown();
         return false;
     }
@@ -100,7 +100,7 @@ bool NativeBackend::initialize(const PluginManifest& m, QString* err) {
         }
         m_protocol_id = QString::fromStdString(m_plugin->protocol_id());
     } else {
-        m_protocol_id = m.protocol_id;  // 纯图形插件取清单
+        m_protocol_id = m.protocol_id;  // 纯图形/纯分析插件取清单(可空,身份=name)
     }
     if (m.graphics && !m_graphics) {
         *err = QStringLiteral(

@@ -525,7 +525,7 @@ bool MainWindow::external_selection_unavailable() {
     m_status_left->setText(
         trl::L("所选外置解析器插件 %1 不可用,未开始采集,请重新选择协议")
             .arg(PluginManager::instance().plugin_display_name(
-                sel.protocol_id)));
+                sel.owner_plugin_id)));  // 身份键=name(2A)
     return true;
 }
 
@@ -654,8 +654,10 @@ void MainWindow::reset_dispatcher() {
 void MainWindow::apply_external_parser_ui() {
     const QString pid = m_capture ? m_capture->external_protocol_id() : QString();
     const QString owner = m_capture ? m_capture->external_owner_id() : QString();
+    // 能力位按归属身份查:同 protocol_id 多插件时不能串到他人头上
     const bool external = !pid.isEmpty() &&
-        (PluginManager::instance().plugin_capabilities(pid) &
+        (PluginManager::instance().plugin_capabilities(
+             owner.isEmpty() ? pid : owner) &
          plugin_ipc::kCapabilityProvidesWindows);
     // 显隐对称:同一判定结果直接 setVisible,不另写恢复路径
     const bool show = !external;
@@ -691,15 +693,16 @@ void MainWindow::apply_external_parser_ui() {
 void MainWindow::on_plugin_status_changed(const QString& plugin_id, const QString& status) {
     const ProtocolSelection sel =
         decode_protocol_selection(appcfg::protocol());
+    // plugin_id 为身份 name(2A):与选择串的归属比,不与 protocol_id 比
     const bool selected = !sel.owner_plugin_id.isEmpty() &&
-                          sel.protocol_id == plugin_id;
+                          sel.owner_plugin_id == plugin_id;
     if (status == QLatin1String(plugin_ipc::kStatusReady)) {
         if (selected && !m_capture->is_running())
             reset_dispatcher();
         return;
     }
     const auto action = plugin_status::decide(
-        plugin_id, m_capture->external_protocol_id(), selected,
+        plugin_id, m_capture->external_owner_id(), selected,
         m_capture->is_running());
     if (action == plugin_status::Action::Ignore)
         return;  // 无关插件:不重建、不停采集、不清状态
@@ -707,8 +710,8 @@ void MainWindow::on_plugin_status_changed(const QString& plugin_id, const QStrin
         action == plugin_status::Action::StopCapture;
     if (was_running) m_capture->stop();
     // 视图恢复只认生效插件失效;选中未生效插件不碰宿主视图状态
-    const bool active_died = !m_capture->external_protocol_id().isEmpty() &&
-        plugin_id == m_capture->external_protocol_id();
+    const bool active_died = !m_capture->external_owner_id().isEmpty() &&
+        plugin_id == m_capture->external_owner_id();
     if (active_died && m_external_ui_active) {
         if (m_table_packets) m_table_packets->setVisible(true);
         if (m_splitter_bottom) m_splitter_bottom->setVisible(true);

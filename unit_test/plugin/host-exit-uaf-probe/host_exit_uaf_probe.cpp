@@ -183,18 +183,20 @@ int main(int argc, char** argv) {
     QHash<QString, QStringList> status;
     QObject::connect(&pm, &PluginManager::plugin_status_changed,
                      [&](const QString& id, const QString& st) { status[id] << st; });
-    auto st = [&](const char* tag) { return status.value(pid(tag)).join(QStringLiteral(" | ")); };
+    // 状态信号以身份 name 为键(2A):status 按 uaf-<tag> 查
+    auto sname = [](const char* tag) { return QStringLiteral("uaf-") + QString::fromLatin1(tag); };
+    auto st = [&](const char* tag) { return status.value(sname(tag)).join(QStringLiteral(" | ")); };
     // 停用原因可能是 "host process error"/"host process exited unexpectedly"(QProcess 信号先到,
     // 即修复前的 UAF 路径)或 "host disconnected"(IPC 线程先看到 socket 断开),两者都算
     auto ready_then_disabled = [&](const char* tag) {
-        const QStringList l = status.value(pid(tag));
+        const QStringList l = status.value(sname(tag));
         const int r = l.indexOf(QStringLiteral("ready"));
         for (int i = r + 1; r >= 0 && i < l.size(); ++i)
             if (l.at(i).startsWith(QStringLiteral("disabled: host "))) return true;
         return false;
     };
     auto disabled_seen = [&](const char* tag) {
-        for (const QString& s : status.value(pid(tag)))
+        for (const QString& s : status.value(sname(tag)))
             if (s.startsWith(QStringLiteral("disabled: host "))) return true;
         return false;
     };
@@ -218,7 +220,7 @@ int main(int argc, char** argv) {
           st("early").contains(QStringLiteral("disabled: host process")), st("early").toUtf8());
     check("offlive: healthy host ready", pm.is_plugin_protocol(pid("offlive")), st("offlive").toUtf8());
     check("off: meta.json enabled=false ⇒ never started", !pm.is_plugin_protocol(pid("off")) &&
-          status.value(pid("off")).isEmpty(), st("off").toUtf8());
+          status.value(sname("off")).isEmpty(), st("off").toUtf8());
     spin_for(500);   // 让 deleteLater 等排队删除执行
     check("dead hosts' QProcess objects reclaimed (only offlive left)", procs() == 1,
           "QProcess children=" + QByteArray::number(procs()));
@@ -248,7 +250,7 @@ int main(int argc, char** argv) {
           !pm.is_plugin_protocol(pid("offlive")) &&
               st("offlive").contains(QStringLiteral("disabled: disabled in meta.json")),
           st("offlive").toUtf8());
-    check("off: still not started", !pm.is_plugin_protocol(pid("off")) && status.value(pid("off")).isEmpty());
+    check("off: still not started", !pm.is_plugin_protocol(pid("off")) && status.value(sname("off")).isEmpty());
 
     // ③ 第二代宿主再崩溃(restart_plugin 路径)
     std::printf("== round 3: restarted host crashes again ==\n");

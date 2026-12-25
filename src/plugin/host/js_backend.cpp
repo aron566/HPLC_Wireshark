@@ -234,29 +234,37 @@ bool JsBackend::initialize(const PluginManifest& m, QString* err) {
         QStringLiteral("host"),
         m_engine.newQObject(m_host_helper));
 
-    // get_info()
+    // get_info():解析器插件必填;纯分析/面板身份(protocol_id 为空,
+    // 2A)可不定义,以清单 name 为身份、只订阅 feed/面板入口。
+    // 带 protocol_id 的旧清单维持原要求,不静默放宽。
     QJSValue get_info = m_engine.globalObject().property("get_info");
     if (!get_info.isCallable()) {
-        *err = QStringLiteral("missing function get_info()");
-        return false;
-    }
-    const QJSValue info = get_info.call();
-    if (!check_error(info, err, QStringLiteral("get_info"))) return false;
-    m_protocol_id = info.property("protocolId").toString();
-    m_display_name = info.property("displayName").toString();
-    if (m_protocol_id.isEmpty()) {
-        *err = QStringLiteral("get_info() missing protocolId");
-        return false;
-    }
-    // 清单与脚本声明一致性校验
-    if (m_protocol_id != m.protocol_id) {
-        *err = QStringLiteral("protocolId mismatch: manifest=%1 script=%2")
-                   .arg(m.protocol_id, m_protocol_id);
-        return false;
+        if (m.has_parser || !m.protocol_id.isEmpty()) {
+            *err = QStringLiteral("missing function get_info()");
+            return false;
+        }
+        m_protocol_id = m.protocol_id;
+        m_display_name = m.display_name;
+    } else {
+        const QJSValue info = get_info.call();
+        if (!check_error(info, err, QStringLiteral("get_info"))) return false;
+        m_protocol_id = info.property("protocolId").toString();
+        m_display_name = info.property("displayName").toString();
+        if (m.has_parser && m_protocol_id.isEmpty()) {
+            *err = QStringLiteral("get_info() missing protocolId");
+            return false;
+        }
+        // 清单与脚本声明一致性校验(纯分析两者同为空亦一致)
+        if (m_protocol_id != m.protocol_id) {
+            *err = QStringLiteral("protocolId mismatch: manifest=%1 script=%2")
+                       .arg(m.protocol_id, m_protocol_id);
+            return false;
+        }
     }
 
     m_parse_fn = m_engine.globalObject().property("parse");
-    if (!m_parse_fn.isCallable()) {
+    if ((m.has_parser || !m.protocol_id.isEmpty()) &&
+        !m_parse_fn.isCallable()) {
         *err = QStringLiteral("missing function parse(frame)");
         return false;
     }
@@ -375,6 +383,12 @@ ParseResult JsBackend::parse(const BplcFrame& frame, MsduState& msdu,
     r.raw_wire = frame.raw_wire;
     r.arrival_us = frame.arrival_us;
     r.payload_for_log = frame.data;
+    if (!m_parse_fn.isCallable()) {  // 纯分析/面板插件无 parse 入口
+        r.accept = false;
+        r.reject_reason = QStringLiteral("parse() not found");
+        if (err) *err = r.reject_reason;
+        return r;
+    }
 
     // 构造 frame 对象(旧字段形状不变;js/lua 统一阶段新增 proto 契约
     // 全量字段:meta/mpdu 全字段/msduState/filter/displayContext,

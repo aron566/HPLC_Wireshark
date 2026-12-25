@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
     QStringList status;
     QObject::connect(&pm, &PluginManager::plugin_status_changed,
                      [&](const QString& id, const QString& st) {
-                         if (id == kId) status << st;
+                         if (id == QStringLiteral("a3-silent")) status << st;  // 身份键=name(2A)
                      });
     pm.load_all(plugins);
     check("silent plugin ready", spin_until([&] { return pm.is_plugin_protocol(kId); }, 20000));

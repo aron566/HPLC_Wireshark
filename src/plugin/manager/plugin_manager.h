@@ -141,7 +141,7 @@ public:
     ///          插件目录时只加载一次,不会覆盖并泄漏旧 Runtime。
     void load_all(const QString& plugins_dir);
     /// @brief 扫描并启动多个插件根目录下的所有插件(同上,多目录版)
-    /// @details 各目录按序扫描;同一协议出现在多个目录时以后面的为准
+    /// @details 各目录按序扫描;同一 name 出现在多个目录时以后面的为准
     ///          (与进程内引擎 load_plugin_dirs 的后来居上一致:市场安装
     ///          目录后扫,用户新装的插件优先于随程序分发的同名插件)。
     ///          目录本身先按 canonicalFilePath 去重。
@@ -160,9 +160,11 @@ public:
     ///          注意两种 disabled 的区别:这里 gate 的是市场层开关
     ///          (PluginManifest::enabled);崩溃/断连置位的内部状态
     ///          (PluginRuntime::disabled)不在此 gate,重启应复活它。
+    /// @param plugin_id 插件身份 = manifest.name(旧调用传 protocol_id
+    ///        时回退解析;同 protocol_id 多插件时以 name 为准)
     /// @return true=新 host 已启动(握手随后异步完成)或已禁用而跳过,
-    ///         false=未知协议 id / 插件目录已不存在 / 重建失败
-    bool restart_plugin(const QString& protocol_id);
+    ///         false=未知插件 / 插件目录已不存在 / 重建失败
+    bool restart_plugin(const QString& plugin_id);
     /// @brief 一键重加载全部已知插件(串行,GUI 线程)
     /// @details 对登记的清单快照逐个调 restart_plugin:运行中的先停旧进程
     ///          再重建,已禁用的直接重建。逐个重建是串行的,start_plugin 的
@@ -176,27 +178,31 @@ public:
     ///        见实现注释)。供应用退出与插件市场删除/更新旧版前调用——
     ///        host 进程映射着插件 DLL,不停机则 Windows 下删不掉旧目录。
     void stop_all();
-    /// @brief 已注册的插件协议 id 列表(供 UI/配置)
+    /// @brief 运行中插件的协议 id 列表(去重、非空;供 UI/配置)
     QStringList plugin_protocol_ids() const;
+    /// @brief 运行中插件身份列表(manifest.name;纯分析插件也在内)
+    QStringList plugin_names() const;
     /// @brief 协议 id 是否来自插件
     bool is_plugin_protocol(const QString& protocol_id) const;
     /// @brief 插件握手时声明的能力位(0 = 未声明/旧版 host);供探针与诊断用
-    quint32 plugin_capabilities(const QString& protocol_id) const;
+    /// @param plugin_id 身份 name(或旧式 protocol_id 回退解析)
+    quint32 plugin_capabilities(const QString& plugin_id) const;
     /// @brief 插件是否处于需重启状态(已禁用或已退役:清单已知但无运行中运行时)
     /// @details 供插件市场对话框在已安装列表显示“插件需要重启”徽标。
     ///          运行时存在时看 disabled 标志;运行时已退役则看清单是否登记过
     ///          (登记过 = 曾经启动成功,现已停用);从未启动过的返回 false。
     ///          清单目录已不存在(已卸载)一律返回 false。
-    bool plugin_needs_restart(const QString& protocol_id) const;
+    bool plugin_needs_restart(const QString& plugin_id) const;
     /// @brief 插件是否处于未加载状态(崩溃/断连/心跳或解析超时/握手失败后)
     /// @details 供插件市场已安装列表显示“未加载”徽标(用户 2026-12-19
     ///          定:崩掉的插件在插件列表属未加载),与协议错误/用户禁用
     ///          的“插件需要重启/已禁用”区分。集合只在 GUI 线程读写
     ///          (disable/ready/start 均在 GUI),查询亦限 GUI 线程。
-    bool plugin_not_loaded(const QString& protocol_id) const;
-    /// @brief 插件显示名(运行时或登记清单;未知 id 回退 protocol_id 本身)
+    bool plugin_not_loaded(const QString& plugin_id) const;
+    /// @brief 插件显示名(运行时或登记清单;未知 id 回退入参本身)
+    /// @param plugin_id 身份 name(或旧式 protocol_id 回退解析)
     /// @details 供 MainWindow 状态栏点名失效的外置解析器插件。
-    QString plugin_display_name(const QString& protocol_id) const;
+    QString plugin_display_name(const QString& plugin_id) const;
 
     /// @brief 经插件解析一帧(阻塞,worker 线程调用)
     /// @param probe 探针模式(导出字段树重剖等只读重剖):超时/响应损坏
@@ -260,7 +266,7 @@ public:
 
     // ---- 图形(Phase3) ----
     /// @brief 插件是否有图形能力
-    bool has_graphics(const QString& protocol_id) const;
+    bool has_graphics(const QString& plugin_id) const;
     /// @brief 渲染回调:seq 为该请求的序号,ok=false 时 img 为空
     using RenderCallback = std::function<void(quint64 seq, bool ok, const QImage& img)>;
     /// @brief 图形事件 ack 回调:ok=false 表示未得到 ack(超时/断线等)
@@ -270,11 +276,11 @@ public:
     /// @return 请求 seq;0 = 未发出(插件不存在/未就绪/无图形能力),此时回调不会被调用。
     /// @details 回调总是经事件循环排队在 GUI 线程执行(从不在本调用内同步执行),
     ///          恰好一次:响应到达、超时(5 s)、插件停用/断线/停机任一先到。
-    quint64 request_render_async(const QString& protocol_id, int w, int h,
+    quint64 request_render_async(const QString& plugin_id, int w, int h,
                                  QObject* context, RenderCallback cb);
     /// @brief 异步发送图形事件(GUI 线程调用,立即返回)。cb 为空 = 发后不管
     ///        (ack 到达时直接丢弃)。返回值/回调语义同 request_render_async。
-    quint64 send_graphics_event_async(const QString& protocol_id,
+    quint64 send_graphics_event_async(const QString& plugin_id,
                                       const GraphicsEvent& e,
                                       QObject* context = nullptr,
                                       EventCallback cb = {});
@@ -283,7 +289,7 @@ public:
     int heartbeat_idle_interval_ms() const;   ///< 空闲间隔
     int heartbeat_timeout_ms() const;         ///< 超时
     /// @brief 该插件已发 Ping 数(测试/诊断用;无此插件返回 0)
-    quint64 ping_count(const QString& protocol_id) const;
+    quint64 ping_count(const QString& plugin_id) const;
     /// @brief 当前登记中的异步请求数(全部插件;测试/诊断用)
     int pending_async_requests() const;
     /// @brief 总线入口限流丢弃数(host 来源,IPC 线程入队前;测试/诊断用)
@@ -315,13 +321,15 @@ public:
         return m_pong_mismatch.load();
     }
     /// @brief 注册图形视图(收 RequestRedraw 时通知重绘)
-    void register_graphics_view(const QString& protocol_id,
+    void register_graphics_view(const QString& plugin_id,
                                 PluginGraphicsView* view);
-    void unregister_graphics_view(const QString& protocol_id,
+    void unregister_graphics_view(const QString& plugin_id,
                                   PluginGraphicsView* view);
 
 signals:
     /// @brief 插件状态变化(崩溃/禁用/就绪),UI 可据此提示
+    /// @details plugin_id = 身份 manifest.name(2A;不再是 protocol_id,
+    ///          纯分析插件无 protocol_id、同 protocol_id 多插件靠 name 区分)
     void plugin_status_changed(const QString& plugin_id, const QString& status);
     /// @brief 收到某 host 插件发往其他插件的总线消息(主进程中转;
     ///        MainWindow 据此补投进程内引擎实例,host→host 直投已由
@@ -402,33 +410,45 @@ private:
     void fail_async(PluginRuntime* rt);
     /// @brief 超时扫描(GUI 线程定时器):过期的异步请求丢弃 seq 并以失败回调
     void sweep_async_timeouts();
-    PluginRuntime* find_runtime(const QString& protocol_id) const;
+    /// @brief 按身份 name 精确找运行时(m_plugins 键)
+    PluginRuntime* find_runtime(const QString& plugin_name) const;
+    /// @brief 身份寻址:name 精确命中优先,否则按 protocol_id 回退解析
+    ///        (旧调用方/探针传 protocol_id;同 protocol_id 多运行时取
+    ///        解析器注册归属者,无归属取 name 序首个)。空串恒不命中
+    ///        (纯分析插件 protocol_id 为空,不能被空串寻址)。
+    PluginRuntime* find_runtime_any(const QString& plugin_id) const;
+    /// @brief 协议寻址:protocol_id → 生效解析器运行时(注册归属优先,
+    ///        无归属回退任一同协议运行时,保旧 parse 直调语义)
+    PluginRuntime* find_runtime_for_protocol(const QString& protocol_id) const;
+    /// @brief 把入参(name 或旧式 protocol_id)解析为身份 name;未知回空
+    QString identity_for(const QString& plugin_id) const;
     /// @brief 清理已卸载插件的登记(清单目录已不存在):摘 m_known_manifests
     ///        与 m_not_loaded,使 plugin_needs_restart 不再报真、restart_all
     ///        不再尝试重启它(卸载只删目录,不经管理器注销)
     void prune_uninstalled();
     void check_heartbeats();
-    /// @brief 扫描目录得到去重后的清单列表(canonical 目录去重 + 协议 id 去重)
+    /// @brief 扫描目录得到去重后的清单列表(canonical 目录去重 + name 去重)
     /// @details load_all / restart_all 共用:两者都必须以磁盘为准,
     ///          只遍历 m_known_manifests 会漏掉新装/新拷贝进来的插件。
     static QList<PluginManifest> scan_manifests(const QString& plugins_dir);
     /// @brief 扫描多个目录得到去重后的清单列表(同上,多目录版)
-    /// @details 各目录按序扫描;同一协议出现在多个目录时以后面的为准
-    ///          (与 load_all(const QStringList&) 一致)。
+    /// @details 各目录按序扫描;同一 name 出现在多个目录时以后面的为准
+    ///          (与 load_all(const QStringList&) 一致);同 protocol_id
+    ///          不同 name 共存。
     static QList<PluginManifest> scan_manifests_all(
         const QStringList& plugins_dirs);
 
     mutable QReadWriteLock m_plugins_lock;    ///< 保护 m_plugins 与 m_known_manifests(GUI 增删,worker 查找)
-    QMap<QString, PluginRuntime*> m_plugins;  ///< key: protocol_id
-    QMap<QString, PluginManifest> m_known_manifests;  ///< protocol_id → 清单(供 restart_plugin 重建;start_plugin 成功时登记)
-    QSet<QString> m_not_loaded;  ///< 未加载的 protocol_id(崩溃/超时/握手失败后;仅 GUI 线程读写,ready/start 时清除)
+    QMap<QString, PluginRuntime*> m_plugins;  ///< key: 身份 manifest.name(2A)
+    QMap<QString, PluginManifest> m_known_manifests;  ///< name → 清单(供 restart_plugin 重建;start_plugin 成功时登记)
+    QSet<QString> m_not_loaded;  ///< 未加载的插件 name(崩溃/超时/握手失败后;仅 GUI 线程读写,ready/start 时清除)
     QStringList m_plugins_dirs;     ///< 最近一次 load_all 的插件根目录(restart_all 重扫用)
     std::atomic<quint64> m_socket_seq{0};  ///< socket 名序号:每次 start_plugin 递增,重启窗口内新旧不撞名
     QList<PluginRuntime*> m_retired;  ///< stop_all 退役的运行时本体:重对象
                                       ///< (进程/socket)已在 stop_all 内释放,
                                       ///< 本体留置此处待管理器析构统一 delete,
                                       ///< 保证迟到的请求线程手中的指针永不悬空
-    QMap<QString, QList<PluginGraphicsView*>> m_graphics_views;  ///< key: protocol_id
+    QMap<QString, QList<PluginGraphicsView*>> m_graphics_views;  ///< key: 身份 name(注册时解析;未加载时保留入参,RequestRedraw 双查)
     QTimer m_async_timer;            ///< 异步请求超时扫描(GUI 线程;有登记时才运行)
     QTimer m_hb_timer;               ///< 心跳定时器(GUI 线程;Ping 经 post_message 排队)
     /// @brief 心跳参数:启动时读一次配置,之后不再每轮重读

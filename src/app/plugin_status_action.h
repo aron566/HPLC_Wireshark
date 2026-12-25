@@ -1,6 +1,6 @@
 /// @file plugin_status_action.h
 /// @brief 插件非 ready 状态对采集的动作判定(纯函数,探针可测)
-/// @details 只有当前生效的外置解析器(plugin_id == 生效协议 id)进入
+/// @details 只有当前生效的外置解析器(plugin_id == 生效归属身份 name)进入
 ///          非 ready 才停采集;只是被选中(保存的选择串指向它、尚未
 ///          生效,采集仍走内置/其他解析器)的插件只提示不可用,绝不
 ///          停掉与它无关的采集;无关插件忽略。空闲时生效插件也只
@@ -19,10 +19,10 @@ enum class Action {
 };
 
 inline Action decide(const QString& plugin_id,
-                     const QString& active_protocol_id,
+                     const QString& active_plugin_id,
                      bool selected, bool capture_running) {
-    const bool active = !active_protocol_id.isEmpty() &&
-                        plugin_id == active_protocol_id;
+    const bool active = !active_plugin_id.isEmpty() &&
+                        plugin_id == active_plugin_id;
     if (!active && !selected) return Action::Ignore;
     if (active && capture_running) return Action::StopCapture;
     return Action::UnavailableNotice;

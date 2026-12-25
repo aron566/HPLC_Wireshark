@@ -344,7 +344,11 @@ int main(int argc, char** argv) {
     auto reject_case = [&](const char* label, const QString& dir, const QString& pid,
                            const QString& plugin_ver, const QString& host_ver) {
         const QString ack = read_file(dir + QStringLiteral("/ack.txt"));
-        const QString st = status.value(pid).join(QStringLiteral(" | "));
+        // 状态信号以身份 name 为键(2A):WIRE_OLD -> wire-old 等
+        const QString st = status.value(
+            QStringLiteral("wire-") +
+            pid.mid(5).toLower().replace(QLatin1Char('_'), QLatin1Char('-')))
+            .join(QStringLiteral(" | "));
         std::printf("  [diag] %s ack=[%s] status=[%s]\n", label,
                     ack.toUtf8().constData(), st.toUtf8().constData());
         check((QByteArray(label) + ": HelloAck ok=0, reason names both versions").constData(),

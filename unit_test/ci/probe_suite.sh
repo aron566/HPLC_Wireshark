@@ -386,6 +386,13 @@ p_plugin_hello_capabilities_probe() {   # A-5: Hello 能力位 + 注册唯一 id
     (cd "$d" && run hello-capabilities 120 ./hello_capabilities_probe) && OUT="$LOGD/hello-capabilities.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_plugin_identity_probe() {   # 1B+2A:脚本解析器未声明 provides_windows 加载告警;protocol_id 可选/纯分析以 name 收 feed 不注册/同 protocol_id 两 name 共存归属唯一
+    build plugin/plugin-identity-probe || return 1
+    local d; d=$(rundir plugin-identity)
+    cp "$UT/plugin/plugin-identity-probe/build/plugin_identity_probe/plugin_identity_probe" "$d/" || return 1
+    (cd "$d" && run plugin-identity 120 ./plugin_identity_probe) && OUT="$LOGD/plugin-identity.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_proto_convert_probe() {   # 统一 protobuf 阶段0:域结构体↔proto 逐字段往返等值(含 QDataStream 旧路径丢字段)
     build plugin/proto-convert-probe || return 1
     # detect_container_overflow=0:vendored libprotobuf.a 未以 ASan 插桩构建,

@@ -10,7 +10,7 @@
 ///     "min_wire_version": 11,        // 要求的最低宿主 wire(可选,缺省 0=不声明)
 ///     "min_app_version": "2.4.3",    // 要求的最低主程序版本(可选,缺省空=不声明;
 ///                                    // 与市场 feed 同名字段同语义)
-///     "protocol_id": "MYPROTO_2024", // 协议唯一标识(解析器插件必填)
+///     "protocol_id": "MYPROTO_2024", // 协议标识(可选;has_parser 时必填,见下)
 ///     "display_name": "My Protocol", // 显示名(中文界面用)
 ///     "display_name_en": "My Protocol", // 显示名英文(可选,缺省回退 display_name)
 ///     "description": "...",          // 描述(可选,中文界面用)
@@ -23,6 +23,12 @@
 ///   }
 /// @note 未声明能力的老插件不再进下拉框:只有 has_parser=true 的插件才会在
 ///       握手时注册外置解析器;其余插件仍可 ready(面板/二次分析)。
+/// @note protocol_id 可选(2A):纯分析/面板插件可不填,以 name 为独立身份
+///       加载、只订阅 feed,不注册解析器、不进下拉框;旧清单填了照常接受。
+///       声明 has_parser 却不填 protocol_id 无从注册,按无效清单拒绝。
+/// @note 脚本解析器必须自带窗口(1B):js/lua 声明 has_parser 时须同时声明
+///       provides_windows,自带界面/字段树/hex——宿主字段树不渲染脚本
+///       parse 返回的 fields(只进 msdu.tree);未声明加载时明确告警。
 #ifndef BPLC_PLUGIN_MANIFEST_H
 #define BPLC_PLUGIN_MANIFEST_H
 
@@ -81,7 +87,7 @@ struct PluginManifest {
     int     api_version = 0;   ///< 要求的最低宿主 api(必填,>0)
     int     min_wire_version = 0; ///< 要求的最低宿主 wire(可选,0=不声明)
     QString min_app_version;   ///< 要求的最低主程序版本(可选,空=不声明)
-    QString protocol_id;   ///< 解析器插件的协议标识
+    QString protocol_id;   ///< 协议标识(可选;has_parser 时必填,纯分析/面板可空)
     QString display_name;
     QString display_name_en;  ///< 英文显示名(可选,缺省回退 display_name)
     QString description;
@@ -319,6 +325,18 @@ inline QString plugin_manifest_min_rejection(const PluginManifest& m,
     return QString();
 }
 
+/// @brief 脚本解析器未声明自带窗口(1B 告警判定)
+/// @details js/lua 解析器须声明 provides_windows 自带界面/字段树/hex:
+///          脚本 parse 返回的 fields 只进 msdu.tree,宿主字段树不渲染它,
+///          未声明 provides_windows 时选中该协议宿主五视图照常显示但
+///          字段树/hex 无脚本内容。加载方(manager/进程内引擎)据此明确
+///          告警,不静默;native 解析器可走宿主渲染,不在此列。
+inline bool plugin_script_parser_needs_windows_warning(const PluginManifest& m) {
+    return m.has_parser && !m.provides_windows &&
+           (m.runtime == QStringLiteral("js") ||
+            m.runtime == QStringLiteral("lua"));
+}
+
 /// @brief 从插件目录读取并校验 plugin.json
 inline PluginManifest read_plugin_manifest(const QString& plugin_dir) {
     PluginManifest m;
@@ -419,7 +437,10 @@ inline PluginManifest read_plugin_manifest(const QString& plugin_dir) {
     if (m.runtime.isEmpty())      { m.error = QStringLiteral("missing 'runtime'"); return m; }
     if (m.entry.isEmpty())        { m.error = QStringLiteral("missing 'entry'"); return m; }
     if (m.api_version <= 0)       { m.error = QStringLiteral("missing/invalid 'api_version'"); return m; }
-    if (m.protocol_id.isEmpty())  { m.error = QStringLiteral("missing 'protocol_id'"); return m; }
+    if (m.has_parser && m.protocol_id.isEmpty()) {
+        m.error = QStringLiteral("has_parser requires 'protocol_id'");
+        return m;
+    }
     // native 插件允许 entry 为裸库名(按平台解析);脚本插件 entry 必须为确切文件名。
     // 入口必须是插件目录内的文件(canonical 包含检查,拒绝 ../、绝对路径、越界符号链接)
     const QString entry_path = plugin_contained_entry_path(plugin_dir, m.runtime, m.entry);

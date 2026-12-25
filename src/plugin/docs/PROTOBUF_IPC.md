@@ -101,10 +101,18 @@ manager 只信线上的值；未声明按 0 对待。已知位：
 无额外 UI 标注，插件列表状态即标注）：
 
 - 无 `has_parser`：不注册、不进下拉框，仍 ready，可作面板/二次
-  分析/feed 订阅者。
+  分析/feed 订阅者。`protocol_id` 可选：纯分析/面板插件可不填，
+  Hello 的 `protocol_id` 为空，以清单 `name` 为独立身份
+  （manager 身份键 = name）；声明 `has_parser` 时清单必须填
+  `protocol_id`，否则清单无效。同 `protocol_id` 不同 `name`
+  可共存 ready，解析器注册归属唯一先到先得，后到者
+  `HelloAck.registration_id` 为空、不进下拉框。
 - 无 `subscribe_msdu_info`：一条 feed 都收不到，其余功能不受影响。
 - 无 `provides_windows`：外置解析器生效时宿主**不**隐藏五视图，
   也不发 `ParserActivated` 开窗通知（TOPO 独立窗口恒不受影响）。
+  脚本（js/lua）解析器必须声明 `provides_windows` 自带
+  界面/字段树/hex（宿主字段树不渲染脚本 `fields`），未声明
+  加载时明确告警；native 解析器可走宿主渲染。
 - 清单声明 `graphics: true` 但后端无图形（js/lua 无 `render`、
   native 无图形接口）：后端 `initialize` 明确失败并点名原因，
   插件不加载——不静默降级。native 有图形接口但
@@ -290,6 +298,8 @@ v36.2 头文件不兼容）：
   视为流失步并断开。
 - 清单 `has_parser` 缺省为 false:未声明的插件不注册外置解析器、
   不进协议下拉框,仍可作面板/二次分析/feed 订阅者。
+  `protocol_id` 可选(纯分析/面板可空,身份=name);脚本解析器
+  须声明 `provides_windows` 自带窗口,未声明加载告警。
 - 插件 SDK 头文件(`src/plugin/plugin_api/`)纯标准库:只依赖
   C++ 标准库,不依赖 Qt 与仓内头。native 插件导出
   `bplc_create_plugin`/`bplc_destroy_plugin` 工厂符号,经

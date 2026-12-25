@@ -2,6 +2,7 @@
 /// @brief 主界面内置插件引擎实现(工作线程喂帧 + GUI 线程展示)
 #include "local_plugin_engine.h"
 
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -104,6 +105,13 @@ void PluginWorker::start_load(const QString& dir) {
             emit plugin_loaded(info);
             continue;
         }
+        // 1B:脚本解析器须自带窗口,未声明 provides_windows 明确告警
+        if (plugin_script_parser_needs_windows_warning(m))
+            qWarning() << "PluginWorker: script parser" << m.name
+                       << "declares has_parser without provides_windows:"
+                          " script parsers must provide their own windows"
+                          " (interface/field tree/hex); the host field tree"
+                          " does not render script fields";
         // abi 仅展示不作加载门槛(布局指纹已退役,字节接口)
         info.plugin_id = m.name;
         info.protocol_id = m.protocol_id;
@@ -202,6 +210,10 @@ void PluginWorker::on_frame(const BplcFrame& f) {
     BplcFrame pf = f;
     if (!pf.raw_wire.isEmpty()) pf.data = pf.raw_wire;
     for (auto* rt : m_plugins) {
+        // 纯分析/面板身份(无 protocol_id 且非解析器,2A):只订阅
+        // feed/面板入口,不逐帧喂 parse(脚本可无 parse 函数)
+        if (!rt->manifest.has_parser && rt->manifest.protocol_id.isEmpty())
+            continue;
         QString perr;
         ParseFilter filter;
         const ParseResult r = rt->backend->parse(pf, rt->msdu, filter, &perr);

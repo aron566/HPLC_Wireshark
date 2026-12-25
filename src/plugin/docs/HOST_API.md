@@ -171,6 +171,15 @@ name, the legacy representation wins:
   parser became (`true`) / stopped being (`false`) the active parser.
   Only sent to `provides_windows` plugins; decided at selection time,
   not first frame. Open/close your own windows accordingly.
+  Script (js/lua) parsers **must** declare `provides_windows` and
+  provide their own interface/field tree/hex: the host field tree
+  does not render the `fields` returned by script `parse` (they only
+  land in `msdu.tree`). Loading a script parser without
+  `provides_windows` logs an explicit warning naming the plugin.
+  Pure analysis/panel plugins may omit `protocol_id` in the manifest
+  (identity is `name`, feed-only, no parser registration) and may
+  omit `get_info`/`parse`; if `get_info` is defined, its
+  `protocolId` must match the manifest (both empty is fine).
 - `on_dissect_reset()`: new capture/replay/protocol switch/import;
   clear cross-frame state.
 - `on_plugin_message(from, topic, text)`: plugin-bus message

@@ -1002,6 +1002,7 @@ jobs:
       #   主线程不泵事件循环,断言 GUI 泵之前条目已空
       # plugin-proxy-fallback:外置失效不回退,代理拒收 plugin unavailable,不拿内置顶替
       # hello-capabilities(A-5):Hello 能力位 + 注册唯一 id + 下拉框标识;未声明能力的插件 ready 但不注册,旧版 4 字段 Hello 兼容
+      # plugin-identity(1B+2A):脚本解析器未声明 provides_windows 加载告警;protocol_id 可选,纯分析以 name 收 feed 不注册,同 protocol_id 两 name 共存归属唯一
       # parser-activation(A-2):外置解析器激活通知(ParserActivated)发送门控;激活/切回、未 ready、注册 id 不符、无运行时四路
       # dissect-reset(A-9):解剖重置广播(ResetDissector,arch 移植)发送门控;ready 收、未 ready 不收
       # host-error(A-10):host 异常隔离,native 插件 parse 抛异常以 accept=false 回复、host 存活(真实 host + thrower)
@@ -1032,6 +1033,7 @@ jobs:
           plugin/plugin-parse-timeout-unregister-probe
           plugin/plugin-proxy-fallback-probe
           plugin/hello-capabilities-probe
+          plugin/plugin-identity-probe
           plugin/msdu-feed-probe
           plugin/ext-topo-probe
           plugin/script-proto-probe

@@ -180,7 +180,8 @@ void PluginManager::stop_all() {
         // 被他人持有会被误摘)。同归属重复注册使 ref_count>1 时逐次
         // 注销排空,保证 stop_all 后无残留、重载重新注册不撞旧条目;
         // 未注册(registration_id 为空)时注销为无操作。
-        while (unregister_parser_for_owner(rt->manifest.protocol_id,
+        while (!rt->manifest.protocol_id.isEmpty() &&
+               unregister_parser_for_owner(rt->manifest.protocol_id,
                                            rt->registration_id) &&
                override_ref_count(rt->manifest.protocol_id) > 0) {
         }
@@ -225,9 +226,48 @@ void PluginManager::stop_all() {
     }
 }
 
-PluginRuntime* PluginManager::find_runtime(const QString& protocol_id) const {
+PluginRuntime* PluginManager::find_runtime(const QString& plugin_name) const {
     QReadLocker rl(&m_plugins_lock);
-    return m_plugins.value(protocol_id, nullptr);
+    return m_plugins.value(plugin_name, nullptr);
+}
+
+PluginRuntime* PluginManager::find_runtime_for_protocol(
+    const QString& protocol_id) const {
+    if (protocol_id.isEmpty()) return nullptr;
+    QReadLocker rl(&m_plugins_lock);
+    PluginRuntime* fallback = nullptr;
+    for (PluginRuntime* rt : m_plugins) {
+        if (rt->manifest.protocol_id != protocol_id) continue;
+        // 注册归属者即生效解析器:同 protocol_id 多插件时 parse/能力
+        // 判定必须落到它头上,不能落到未注册的同协议插件
+        if (!rt->registration_id.isEmpty() &&
+            rt->registration_id == rt->manifest.name)
+            return rt;
+        if (!fallback) fallback = rt;
+    }
+    return fallback;
+}
+
+PluginRuntime* PluginManager::find_runtime_any(const QString& plugin_id) const {
+    if (plugin_id.isEmpty()) return nullptr;
+    if (PluginRuntime* rt = find_runtime(plugin_id)) return rt;
+    return find_runtime_for_protocol(plugin_id);
+}
+
+QString PluginManager::identity_for(const QString& plugin_id) const {
+    if (plugin_id.isEmpty()) return QString();
+    {
+        QReadLocker rl(&m_plugins_lock);
+        if (m_plugins.contains(plugin_id) ||
+            m_known_manifests.contains(plugin_id))
+            return plugin_id;  // 身份 name 精确命中
+    }
+    if (const PluginRuntime* rt = find_runtime_for_protocol(plugin_id))
+        return rt->manifest.name;
+    QReadLocker rl(&m_plugins_lock);
+    for (const PluginManifest& m : m_known_manifests)
+        if (m.protocol_id == plugin_id) return m.name;
+    return QString();
 }
 
 void PluginManager::wake_waiters(PluginRuntime* rt) {
@@ -241,13 +281,14 @@ void PluginManager::wake_waiters(PluginRuntime* rt) {
 ///      插件目录时只取一次。不去重会让同一插件被 start_plugin 两次,
 ///      m_plugins.insert 覆盖旧 Runtime,而旧 Runtime 的 QProcess/QLocalServer
 ///      无人释放(泄漏 + 两个 host 抢同一 socket)。
-///   2) protocol_id —— 两个不同目录声明同一协议 id 时先到先得,避免解析器重复注册。
+///   2) name(身份键,2A)—— 两个不同目录声明同一 name 时先到先得;
+///      同 protocol_id 不同 name 共存(解析器注册归属在握手时先到先得)。
 QList<PluginManifest> PluginManager::scan_manifests(const QString& plugins_dir) {
     QList<PluginManifest> out;
     const QDir d(plugins_dir);
     if (!d.exists()) return out;
     QSet<QString> seen_dirs;
-    QSet<QString> seen_pids;
+    QSet<QString> seen_names;
     const QStringList subs =
         d.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
     for (const QString& sub : subs) {
@@ -264,8 +305,8 @@ QList<PluginManifest> PluginManager::scan_manifests(const QString& plugins_dir) 
         if (m.runtime != QStringLiteral("native")
             && m.runtime != QStringLiteral("js")
             && m.runtime != QStringLiteral("lua")) continue;  // Phase2: native/js/lua
-        if (seen_pids.contains(m.protocol_id)) continue;
-        seen_pids.insert(m.protocol_id);
+        if (seen_names.contains(m.name)) continue;
+        seen_names.insert(m.name);
         out.append(m);
     }
     return out;
@@ -275,7 +316,7 @@ QList<PluginManifest> PluginManager::scan_manifests_all(
     const QStringList& plugins_dirs) {
     QList<PluginManifest> out;
     QSet<QString> seen_dirs;   // canonical 根目录去重
-    QSet<QString> seen_pids;   // 协议 id 去重:后面的目录优先
+    QSet<QString> seen_names;  // 身份 name 去重:后面的目录优先
     for (const QString& dir : plugins_dirs) {
         if (dir.isEmpty()) continue;
         QString canon = QFileInfo(dir).canonicalFilePath();
@@ -286,17 +327,17 @@ QList<PluginManifest> PluginManager::scan_manifests_all(
         if (seen_dirs.contains(canon)) continue;
         seen_dirs.insert(canon);
         for (const PluginManifest& m : scan_manifests(dir)) {
-            if (seen_pids.contains(m.protocol_id)) {
-                // 同一协议已在前面的目录出现:后面的为准,替换旧清单
+            if (seen_names.contains(m.name)) {
+                // 同一身份已在前面的目录出现:后面的为准,替换旧清单
                 for (int i = 0; i < out.size(); ++i) {
-                    if (out[i].protocol_id == m.protocol_id) {
+                    if (out[i].name == m.name) {
                         out[i] = m;
                         break;
                     }
                 }
                 continue;
             }
-            seen_pids.insert(m.protocol_id);
+            seen_names.insert(m.name);
             out.append(m);
         }
     }
@@ -333,56 +374,77 @@ void PluginManager::load_all(const QStringList& plugins_dirs) {
             // 市场层已禁用(meta.json enabled=false):不只是"不重新拉起",
             // 已在跑的必须真正停掉——旧实现只 continue,用户关掉开关后
             // 运行中的实例仍在解析帧,直到下次重启进程。
-            if (find_runtime(m.protocol_id))
-                disable_plugin(m.protocol_id,
+            if (find_runtime(m.name))
+                disable_plugin(m.name,
                                QStringLiteral("disabled in meta.json"));
             QWriteLocker wl(&m_plugins_lock);
-            m_known_manifests.remove(m.protocol_id);  // 不登记,restart_all 不再复活它
+            m_known_manifests.remove(m.name);  // 不登记,restart_all 不再复活它
             continue;
         }
-        if (find_runtime(m.protocol_id)) continue;    // 已在运行
+        if (find_runtime(m.name)) continue;    // 已在运行
         start_plugin(m);
     }
 }
 
 QStringList PluginManager::plugin_protocol_ids() const {
     QReadLocker rl(&m_plugins_lock);
+    QStringList out;
+    for (const PluginRuntime* rt : m_plugins)
+        if (!rt->manifest.protocol_id.isEmpty() &&
+            !out.contains(rt->manifest.protocol_id))
+            out.append(rt->manifest.protocol_id);
+    out.sort();
+    return out;
+}
+
+QStringList PluginManager::plugin_names() const {
+    QReadLocker rl(&m_plugins_lock);
     return m_plugins.keys();
 }
 
 bool PluginManager::is_plugin_protocol(const QString& protocol_id) const {
-    const PluginRuntime* rt = find_runtime(protocol_id);
+    const PluginRuntime* rt = find_runtime_for_protocol(protocol_id);
     return rt && rt->ready && !rt->disabled;
 }
 
-quint32 PluginManager::plugin_capabilities(const QString& protocol_id) const {
-    const PluginRuntime* rt = find_runtime(protocol_id);
+quint32 PluginManager::plugin_capabilities(const QString& plugin_id) const {
+    const PluginRuntime* rt = find_runtime_any(plugin_id);
     return rt ? rt->capabilities : 0;
 }
 
-bool PluginManager::plugin_needs_restart(const QString& protocol_id) const {
-    const PluginRuntime* rt = find_runtime(protocol_id);
+bool PluginManager::plugin_needs_restart(const QString& plugin_id) const {
+    const QString name = identity_for(plugin_id);
+    if (name.isEmpty()) return false;
+    const PluginRuntime* rt = find_runtime(name);
     if (rt) {
         // 目录已删(已卸载)不算需重启:重启也无从重建
         return rt->disabled.load() && QDir(rt->manifest.dir_path).exists();
     }
     QReadLocker rl(&m_plugins_lock);
-    const auto it = m_known_manifests.find(protocol_id);
+    const auto it = m_known_manifests.find(name);
     return it != m_known_manifests.end() &&
            QDir(it.value().dir_path).exists();
 }
 
-bool PluginManager::plugin_not_loaded(const QString& protocol_id) const {
-    // 集合仅 GUI 线程读写(见头文件);此处不加锁,调用方限 GUI 线程。
-    return m_not_loaded.contains(protocol_id);
+bool PluginManager::plugin_not_loaded(const QString& plugin_id) const {
+    // 集合仅 GUI 线程读写(见头文件),以身份 name 为键;此处不加锁,
+    // 调用方限 GUI 线程。旧式 protocol_id 入参经 identity_for 回退解析
+    // (它只读 m_plugins/m_known_manifests,持读锁)。
+    if (m_not_loaded.contains(plugin_id)) return true;
+    const QString name = identity_for(plugin_id);
+    return !name.isEmpty() && m_not_loaded.contains(name);
 }
 
-QString PluginManager::plugin_display_name(const QString& protocol_id) const {
-    if (const PluginRuntime* rt = find_runtime(protocol_id))
+QString PluginManager::plugin_display_name(const QString& plugin_id) const {
+    if (const PluginRuntime* rt = find_runtime_any(plugin_id))
         return rt->manifest.display_name;
-    QReadLocker rl(&m_plugins_lock);
-    auto it = m_known_manifests.find(protocol_id);
-    return it != m_known_manifests.end() ? it->display_name : protocol_id;
+    const QString name = identity_for(plugin_id);
+    if (!name.isEmpty()) {
+        QReadLocker rl(&m_plugins_lock);
+        auto it = m_known_manifests.find(name);
+        if (it != m_known_manifests.end()) return it->display_name;
+    }
+    return plugin_id;
 }
 
 namespace {
@@ -412,6 +474,15 @@ bool PluginManager::start_plugin(const PluginManifest& m) {
     // 注意:只 gate 清单/市场层的 enabled,绝不 gate 运行时内部的
     // PluginRuntime::disabled(崩溃/断连置位,重启应复活,见 R1)。
     if (!m.enabled) return false;
+    // 1B:脚本解析器必须自带窗口——js/lua 声明 has_parser 未声明
+    // provides_windows 时加载即明确告警(沿用 qWarning 通道,不静默):
+    // 宿主字段树不渲染脚本 fields,作者须自带界面/字段树/hex。
+    if (plugin_script_parser_needs_windows_warning(m))
+        qWarning() << "PluginManager: script parser" << m.name
+                   << "declares has_parser without provides_windows:"
+                      " script parsers must provide their own windows"
+                      " (interface/field tree/hex); the host field tree"
+                      " does not render script fields";
     // 最小版本声明把关(api_version/min_wire_version/min_app_version):
     // 宿主 >= 声明即加载、无上限;不足不启动 host,登记未加载并经状态
     // 信号报出双方版本,不静默。登记 known 清单供 restart_all 在宿主
@@ -424,23 +495,23 @@ bool PluginManager::start_plugin(const PluginManifest& m) {
                 plugin_ipc::kWireFormatVersion);
         if (!rej.isEmpty()) {
             qWarning() << "PluginManager: not loading" << m.name << "-" << rej;
-            m_not_loaded.insert(m.protocol_id);
+            m_not_loaded.insert(m.name);
             {
                 QWriteLocker wl(&m_plugins_lock);
-                m_known_manifests.insert(m.protocol_id, m);
+                m_known_manifests.insert(m.name, m);
             }
             emit plugin_status_changed(
-                m.protocol_id,
+                m.name,
                 QString::fromLatin1(plugin_ipc::kStatusDisabledPrefix) + rej);
             return false;
         }
     }
-    m_not_loaded.remove(m.protocol_id);  // 重新加载中:不再属未加载
+    m_not_loaded.remove(m.name);  // 重新加载中:不再属未加载
     ensure_ipc_thread();
     auto* rt = new PluginRuntime;
     rt->manifest = m;
     const QString sock_name = plugin_ipc::socket_name(m.name, ++m_socket_seq);
-    const QString pid = m.protocol_id;
+    const QString pid = m.name;  // 身份键(2A):回调/登记一律以 name 寻址
 
     // server 在 IPC 线程创建(父对象 = 住在 IPC 线程的 ctx)并监听;
     // newConnection 及其后 socket 的全部信号都在 IPC 线程处理
@@ -520,8 +591,8 @@ void PluginManager::on_host_disconnected(PluginRuntime* rt) {
     fail_async(rt);     // 在途异步图形请求排队失败回调
     if (rt->retired.load()) return;
     // 状态/信号/协议注册表归 GUI 线程:排队过去停用
-    const QString pid = rt->manifest.protocol_id;
-    // 执行时复查 rt 仍是该 id 的当前运行时(stop_all + 重新加载后同 id 是新对象)
+    const QString pid = rt->manifest.name;
+    // 执行时复查 rt 仍是该身份的当前运行时(stop_all + 重新加载后同名是新对象)
     QMetaObject::invokeMethod(this, [this, rt, pid]() {
         if (find_runtime(pid) != rt) return;
         disable_plugin(pid, QString::fromLatin1(plugin_ipc::kReasonHostDisconnected));
@@ -572,7 +643,7 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
                 rt->rx_discard_remaining = flen;
                 m_oversize_frame_dropped.fetch_add(1);
                 qWarning() << "PluginManager IPC: dropping oversize frame"
-                           << flen << "bytes from" << rt->manifest.protocol_id;
+                           << flen << "bytes from" << rt->manifest.name;
                 continue;
             }
         }
@@ -621,7 +692,7 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
                     QMutexLocker lock(&rt->ipc_mutex);
                     rt->resp_cv.wakeAll();
                 } else {
-                    const QString pid = rt->manifest.protocol_id;
+                    const QString pid = rt->manifest.name;
                     QMetaObject::invokeMethod(this, [this, rt, pid]() {
                         if (find_runtime(pid) != rt) return;
                         disable_plugin(pid, QString::fromLatin1(plugin_ipc::kReasonCorruptResponse));
@@ -662,7 +733,7 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
             }   // 类型与登记不符:按失败回调
             deliver_async(std::move(req), res);
             if (corrupt) {
-                const QString pid = rt->manifest.protocol_id;
+                const QString pid = rt->manifest.name;
                 QMetaObject::invokeMethod(this, [this, rt, pid]() {
                     if (find_runtime(pid) != rt) return;
                     disable_plugin(pid, QString::fromLatin1(plugin_ipc::kReasonCorruptResponse));
@@ -678,7 +749,7 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
                 pong.seq() == 0 || pong.seq() > rt->last_ping_seq.load()) {
                 m_pong_mismatch.fetch_add(1);
                 qWarning() << "PluginManager IPC: Pong seq mismatch from"
-                           << rt->manifest.protocol_id;
+                           << rt->manifest.name;
                 continue;
             }
             rt->last_pong_ms = steady_ms();
@@ -697,7 +768,7 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
             pbmsg::PluginMessage bus_msg;
             if (!plugin_ipc::parse_message(payload, &bus_msg)) {
                 qWarning() << "PluginManager: dropping malformed PluginMessage from"
-                           << rt->manifest.protocol_id;
+                           << rt->manifest.name;
                 continue;
             }
             const QString topic = QString::fromStdString(bus_msg.topic());
@@ -721,9 +792,9 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
         to_gui.append(legacy_frame);
     }
     if (!to_gui.isEmpty()) {
-        const QString pid = rt->manifest.protocol_id;
+        const QString pid = rt->manifest.name;
         QMetaObject::invokeMethod(this, [this, rt, pid, to_gui]() {
-            if (find_runtime(pid) != rt) return;   // 已退役/被同 id 新运行时替换
+            if (find_runtime(pid) != rt) return;   // 已退役/被同名新运行时替换
             for (const QByteArray& fr : to_gui) handle_message(pid, fr);
         }, Qt::QueuedConnection);
     }
@@ -731,7 +802,7 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
         // 帧长非法或 Envelope 解码失败:流已失步,无法恢复。先排队停用
         // (原因优先于随后的 "host disconnected"),再断开连接。
         rt->rx_buf.clear();
-        const QString pid = rt->manifest.protocol_id;
+        const QString pid = rt->manifest.name;
         const QString reason = QString::fromLatin1(bad_frame_reason);
         QMetaObject::invokeMethod(this, [this, rt, pid, reason]() {
             if (find_runtime(pid) != rt) return;
@@ -810,7 +881,14 @@ void PluginManager::handle_message(const QString& plugin_id,
             // 与内置同名共存为 Ext 条目,永不影子内置;同 id 已被另一插件登记时
             // 注册失败(先到先得),本插件仍保持 ready,只是协议不进下拉框。
             const QString pid = rt->manifest.protocol_id;
-            if (caps & plugin_ipc::kCapabilityHasParser) {
+            if ((caps & plugin_ipc::kCapabilityHasParser) && pid.isEmpty()) {
+                // 清单校验已拒 has_parser 无 protocol_id;线上能力位与
+                // 清单不一致时防御:无协议 id 无从注册,告警不静默,
+                // 插件仍 ready(纯分析身份)。
+                qWarning() << "PluginManager: plugin" << plugin_id
+                           << "declares has_parser but has no protocol_id,"
+                              " not registering external parser";
+            } else if (caps & plugin_ipc::kCapabilityHasParser) {
                 reg_id = rt->manifest.name;
                 if (protocol_owner_plugin_id(pid) != reg_id) {
                     if (!register_external_parser_provider(
@@ -881,9 +959,16 @@ void PluginManager::handle_message(const QString& plugin_id,
         break;
     }
     case plugin_ipc::MsgType::RequestRedraw: {
-        // 插件主动请求重绘:通知所有注册的视图(GUI 对象,只能在 GUI 线程)
+        // 插件主动请求重绘:通知所有注册的视图(GUI 对象,只能在 GUI 线程)。
+        // 视图以身份 name 登记;加载前以旧式 protocol_id 登记的视图
+        // 保留原键,此处双查。
         for (PluginGraphicsView* v : m_graphics_views.value(plugin_id))
             v->on_plugin_request_redraw();
+        if (!rt->manifest.protocol_id.isEmpty() &&
+            rt->manifest.protocol_id != plugin_id)
+            for (PluginGraphicsView* v :
+                 m_graphics_views.value(rt->manifest.protocol_id))
+                v->on_plugin_request_redraw();
         break;
     }
     default:
@@ -1010,8 +1095,13 @@ void PluginManager::broadcast_msdu_feed(const ParseResult& r, const BplcFrame& f
 bool PluginManager::notify_parser_activated(const QString& protocol_id,
                                             const QString& registration_id,
                                             bool active) {
-    PluginRuntime* rt = find_runtime(protocol_id);
-    if (!rt) return false;  // 无此运行时(内置协议/插件未加载)
+    // registration_id 即身份 name:同 protocol_id 多插件时按归属精确
+    // 寻址;无归属入参回退协议寻址(旧调用)。
+    PluginRuntime* rt = registration_id.isEmpty()
+                            ? find_runtime_for_protocol(protocol_id)
+                            : find_runtime(registration_id);
+    if (!rt || rt->manifest.protocol_id != protocol_id)
+        return false;  // 无此运行时(内置协议/插件未加载/归属已易主)
     // 注册 id 须与握手时赋予的一致:同协议 id 被另一插件接管时,旧归属的
     // 激活/关闭信号绝不能发到新插件头上。registration_id 只在握手时写
     // 一次(GUI 线程),与 capabilities 同款读法。
@@ -1162,7 +1252,7 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
                                    const ParseFilter& filter,
                                    ParseResult* result,
                                    const DisplayContext& display, bool probe) {
-    PluginRuntime* rt = find_runtime(protocol_id);
+    PluginRuntime* rt = find_runtime_for_protocol(protocol_id);
     if (!rt) return false;
     // 退役/禁用/未就绪:不再发请求(socket 只由 IPC 线程触碰,这里不读 rt->socket)
     if (!rt->ready || rt->disabled || rt->retired.load()) return false;
@@ -1235,14 +1325,17 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
         // 取解析器仍拿到已死代理。GUI lambda 只保留状态/退役收尾,不再注销
         // (重复注销无害,但单点更清晰;GUI disable_plugin 路径的注销照旧)。
         // 归属 = 注册唯一 id(未注册时为空,注销为无操作)。
-        unregister_parser_for_owner(rt->manifest.protocol_id, rt->registration_id);
+        if (!rt->manifest.protocol_id.isEmpty())
+            unregister_parser_for_owner(rt->manifest.protocol_id,
+                                        rt->registration_id);
         const QString reason = r.reject_reason;
-        QMetaObject::invokeMethod(this, [this, rt, protocol_id, reason, corrupt]() {
+        const QString plugin_name = rt->manifest.name;
+        QMetaObject::invokeMethod(this, [this, rt, plugin_name, reason, corrupt]() {
             if (rt->retired.load()) return;
             rt->disable_reason = reason;
             if (!corrupt)  // 解析超时:插件列表属未加载(协议错误不在此列)
-                m_not_loaded.insert(protocol_id);
-            emit plugin_status_changed(protocol_id, QString::fromLatin1(
+                m_not_loaded.insert(plugin_name);
+            emit plugin_status_changed(plugin_name, QString::fromLatin1(
                 corrupt ? plugin_ipc::kStatusProtocolErrorDisabled
                         : plugin_ipc::kStatusTimeoutDisabled));
             shutdown_runtime(rt);
@@ -1256,7 +1349,7 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
 
 void PluginManager::on_process_finished(const QString& plugin_id, int code) {
     Q_UNUSED(code);
-    PluginRuntime* rt = find_runtime(plugin_id);
+    PluginRuntime* rt = find_runtime_any(plugin_id);
     if (!rt) return;
     if (!rt->disabled) {
         // 非预期退出(未主动禁用):视为崩溃
@@ -1272,8 +1365,11 @@ void PluginManager::disable_plugin(const QString& plugin_id,
                                   const QString& reason) {
     // 调用方:GUI 线程。幂等条件是 retired(不是 disabled):解析超时路径的
     // worker 线程会先原子置 disabled 再排队到 GUI,排队部分也要能走到收尾。
-    PluginRuntime* rt = find_runtime(plugin_id);
+    // plugin_id 为身份 name;旧式 protocol_id 入参回退解析,状态/未加载
+    // 一律以 name 记录。
+    PluginRuntime* rt = find_runtime_any(plugin_id);
     if (!rt || rt->retired.load()) return;
+    const QString name = rt->manifest.name;
     rt->disabled = true;
     rt->disable_reason = reason;
     rt->ready = false;
@@ -1281,17 +1377,19 @@ void PluginManager::disable_plugin(const QString& plugin_id,
     fail_async(rt);     // 在途异步图形请求排队失败回调(不在本调用内重入回调)
     // 按归属注销:只摘本插件的覆盖条目(引用计数 -1),不动他人/内置;
     // 归属 = 注册唯一 id(未注册时为空,注销为无操作)
-    unregister_parser_for_owner(rt->manifest.protocol_id, rt->registration_id);
+    if (!rt->manifest.protocol_id.isEmpty())
+        unregister_parser_for_owner(rt->manifest.protocol_id,
+                                    rt->registration_id);
     if (is_not_loaded_reason(reason))
-        m_not_loaded.insert(plugin_id);
-    emit plugin_status_changed(plugin_id, QString::fromLatin1(plugin_ipc::kStatusDisabledPrefix) + reason);
+        m_not_loaded.insert(name);
+    emit plugin_status_changed(name, QString::fromLatin1(plugin_ipc::kStatusDisabledPrefix) + reason);
     shutdown_runtime(rt);
 }
 
 void PluginManager::shutdown_runtime(PluginRuntime* rt) {
     // 调用方:GUI 线程。先退役(防迟到的排队回调/请求线程再碰到它),再清 IPC,
     // 最后异步杀进程——terminate 不阻塞 GUI,2 s 兜底 kill。
-    const QString pid = rt->manifest.protocol_id;
+    const QString pid = rt->manifest.name;
     rt->retired.store(true);
     {
         QWriteLocker wl(&m_plugins_lock);
@@ -1356,22 +1454,27 @@ void PluginManager::shutdown_runtime(PluginRuntime* rt) {
     });
 }
 
-bool PluginManager::restart_plugin(const QString& protocol_id) {
+bool PluginManager::restart_plugin(const QString& plugin_id) {
     // 调用方:GUI 线程(起 QProcess + 动 m_plugins)。先停旧运行时(若有),
-    // 再用登记的清单走 start_plugin 重建全新运行时。
+    // 再用登记的清单走 start_plugin 重建全新运行时。plugin_id 为身份
+    // name;旧式 protocol_id 入参回退解析(同 protocol_id 多插件时
+    // 取注册归属者,精确重启请传 name)。
     PluginManifest m;
     bool found = false;
     {
-        PluginRuntime* rt = find_runtime(protocol_id);
+        PluginRuntime* rt = find_runtime_any(plugin_id);
         if (rt) {
             m = rt->manifest;
             found = true;
         } else {
-            QReadLocker rl(&m_plugins_lock);
-            const auto it = m_known_manifests.find(protocol_id);
-            if (it != m_known_manifests.end()) {
-                m = it.value();
-                found = true;
+            const QString name = identity_for(plugin_id);
+            if (!name.isEmpty()) {
+                QReadLocker rl(&m_plugins_lock);
+                const auto it = m_known_manifests.find(name);
+                if (it != m_known_manifests.end()) {
+                    m = it.value();
+                    found = true;
+                }
             }
         }
     }
@@ -1379,22 +1482,34 @@ bool PluginManager::restart_plugin(const QString& protocol_id) {
         // 未登记:restart_all 会把 meta.json 禁用的插件摘出登记(徽标语义:
         // 不算"需重启")。用户之后在市场改回启用再单独重启时,按磁盘重扫找回
         // 清单,否则 restart_plugin 永远返回 false、插件无法恢复。
-        for (const PluginManifest& sm : scan_manifests_all(m_plugins_dirs)) {
-            if (sm.protocol_id == protocol_id) {
+        // 先按 name 精确匹配,再回退 protocol_id(旧入参)。
+        const QList<PluginManifest> scanned =
+            scan_manifests_all(m_plugins_dirs);
+        for (const PluginManifest& sm : scanned) {
+            if (sm.name == plugin_id) {
                 m = sm;
                 found = true;
                 break;
             }
         }
+        if (!found && !plugin_id.isEmpty())
+            for (const PluginManifest& sm : scanned) {
+                if (sm.protocol_id == plugin_id) {
+                    m = sm;
+                    found = true;
+                    break;
+                }
+            }
     }
     if (!found) return false;
+    const QString name = m.name;
     if (!QDir(m.dir_path).exists()) {
         // 卸载后目录已不存在:先停掉还在跑的旧运行时(与改动前一致),
         // 再摘除登记,下次 restart_all 不再尝试它
-        if (find_runtime(protocol_id))
-            disable_plugin(protocol_id, QString::fromLatin1(plugin_ipc::kReasonRestartRequested));
+        if (find_runtime(name))
+            disable_plugin(name, QString::fromLatin1(plugin_ipc::kReasonRestartRequested));
         QWriteLocker wl(&m_plugins_lock);
-        m_known_manifests.remove(protocol_id);
+        m_known_manifests.remove(name);
         return false;
     }
     // 启用状态以磁盘最新 meta.json 为准:用户可能在插件启动后于市场
@@ -1405,15 +1520,15 @@ bool PluginManager::restart_plugin(const QString& protocol_id) {
     if (!m.enabled) {
         // 市场层已禁用:运行中的先停掉,然后返回 true 表示"跳过",
         // 不是失败(调用方 restart_all 另行计数 skipped_disabled)。
-        if (find_runtime(protocol_id))
-            disable_plugin(protocol_id, QString::fromLatin1(plugin_ipc::kReasonDisabledInMeta));
+        if (find_runtime(name))
+            disable_plugin(name, QString::fromLatin1(plugin_ipc::kReasonDisabledInMeta));
         QWriteLocker wl(&m_plugins_lock);
-        if (m_known_manifests.contains(protocol_id))
-            m_known_manifests[protocol_id] = m;  // 登记保持与磁盘一致
+        if (m_known_manifests.contains(name))
+            m_known_manifests[name] = m;  // 登记保持与磁盘一致
         return true;
     }
-    if (find_runtime(protocol_id))
-        disable_plugin(protocol_id, QString::fromLatin1(plugin_ipc::kReasonRestartRequested));
+    if (find_runtime(name))
+        disable_plugin(name, QString::fromLatin1(plugin_ipc::kReasonRestartRequested));
     return start_plugin(m);
 }
 
@@ -1437,19 +1552,19 @@ PluginRestartAllResult PluginManager::restart_all() {
         const PluginManifest fresh = read_plugin_manifest(m.dir_path);
         if (fresh.valid) m = fresh;
         if (!m.enabled) {
-            if (find_runtime(m.protocol_id))
-                disable_plugin(m.protocol_id,
+            if (find_runtime(m.name))
+                disable_plugin(m.name,
                                QStringLiteral("disabled in meta.json"));
             QWriteLocker wl(&m_plugins_lock);
-            m_known_manifests.remove(m.protocol_id);
+            m_known_manifests.remove(m.name);
             ++res.skipped_disabled;
             continue;
         }
         ++res.attempted;
         // 先停旧运行时再重建。旧 host 的退出是异步的(terminate + 2s 兜底 kill),
         // 新 host 用递增序号的 socket 名,重启窗口内新旧不会撞名。
-        if (find_runtime(m.protocol_id))
-            disable_plugin(m.protocol_id, QStringLiteral("restart requested"));
+        if (find_runtime(m.name))
+            disable_plugin(m.name, QStringLiteral("restart requested"));
         if (start_plugin(m)) ++res.ok;
     }
     return res;
@@ -1514,15 +1629,15 @@ int PluginManager::heartbeat_timeout_ms() const {
     return appcfg::plugin_heartbeat_timeout_ms();
 }
 
-quint64 PluginManager::ping_count(const QString& protocol_id) const {
-    const PluginRuntime* rt = find_runtime(protocol_id);
+quint64 PluginManager::ping_count(const QString& plugin_id) const {
+    const PluginRuntime* rt = find_runtime_any(plugin_id);
     return rt ? rt->ping_count.load() : 0;
 }
 
 // ---- 图形(Phase3):GUI 线程异步请求 ----
 
-bool PluginManager::has_graphics(const QString& protocol_id) const {
-    const PluginRuntime* rt = find_runtime(protocol_id);
+bool PluginManager::has_graphics(const QString& plugin_id) const {
+    const PluginRuntime* rt = find_runtime_any(plugin_id);
     return rt && rt->manifest.graphics;
 }
 
@@ -1555,12 +1670,12 @@ quint64 PluginManager::start_async(PluginRuntime* rt, PluginAsyncRequest::Kind k
     return seq;
 }
 
-quint64 PluginManager::request_render_async(const QString& protocol_id, int w, int h,
+quint64 PluginManager::request_render_async(const QString& plugin_id, int w, int h,
                                             QObject* context, RenderCallback cb) {
     Q_ASSERT_X(!QCoreApplication::instance() || QThread::currentThread() == thread(),
                "PluginManager::request_render_async", "must be called on the GUI thread");
     if (!context || !cb) return 0;
-    PluginRuntime* rt = find_runtime(protocol_id);
+    PluginRuntime* rt = find_runtime_any(plugin_id);
     if (!rt) return 0;
     auto seq_holder = std::make_shared<quint64>(0);
     const quint64 seq = start_async(
@@ -1580,13 +1695,13 @@ quint64 PluginManager::request_render_async(const QString& protocol_id, int w, i
     return seq;
 }
 
-quint64 PluginManager::send_graphics_event_async(const QString& protocol_id,
+quint64 PluginManager::send_graphics_event_async(const QString& plugin_id,
                                                  const GraphicsEvent& e,
                                                  QObject* context, EventCallback cb) {
     Q_ASSERT_X(!QCoreApplication::instance() || QThread::currentThread() == thread(),
                "PluginManager::send_graphics_event_async", "must be called on the GUI thread");
     if (cb && !context) return 0;
-    PluginRuntime* rt = find_runtime(protocol_id);
+    PluginRuntime* rt = find_runtime_any(plugin_id);
     if (!rt) return 0;
     auto seq_holder = std::make_shared<quint64>(0);
     std::function<void(const PluginAsyncResult&)> inner;
@@ -1670,14 +1785,22 @@ void PluginManager::sweep_async_timeouts() {
     if (remaining == 0) m_async_timer.stop();
 }
 
-void PluginManager::register_graphics_view(const QString& protocol_id,
+void PluginManager::register_graphics_view(const QString& plugin_id,
                                            PluginGraphicsView* view) {
-    m_graphics_views[protocol_id].append(view);
+    // 以身份 name 登记(旧式 protocol_id 入参解析到 name);插件尚未
+    // 加载时解析不出,保留入参原键,RequestRedraw 时双查。
+    const QString name = identity_for(plugin_id);
+    const QString key = name.isEmpty() ? plugin_id : name;
+    m_graphics_views[key].append(view);
     connect(view, &QObject::destroyed, this,
-            [this, protocol_id, view]() { unregister_graphics_view(protocol_id, view); });
+            [this, key, view]() { unregister_graphics_view(key, view); });
 }
 
-void PluginManager::unregister_graphics_view(const QString& protocol_id,
+void PluginManager::unregister_graphics_view(const QString& plugin_id,
                                              PluginGraphicsView* view) {
-    m_graphics_views[protocol_id].removeAll(view);
+    m_graphics_views[plugin_id].removeAll(view);
+    // 注册时键可能已解析为 name,注销入参是旧式 protocol_id 时再清一遍
+    const QString name = identity_for(plugin_id);
+    if (!name.isEmpty() && name != plugin_id)
+        m_graphics_views[name].removeAll(view);
 }

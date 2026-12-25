@@ -622,10 +622,10 @@ void PluginMarketDialog::rebuild_list() {
             } else if (!ip.enabled) {
                 badge = trl::L("已禁用");
             } else if (PluginManager::instance().plugin_not_loaded(
-                           ip.manifest.protocol_id)) {
+                           ip.manifest.name)) {  // 身份键=name(2A)
                 badge = trl::L("未加载");  // 崩溃/超时后(用户 2026-12-19 定)
             } else if (PluginManager::instance().plugin_needs_restart(
-                           ip.manifest.protocol_id)) {
+                           ip.manifest.name)) {
                 badge = trl::L("插件需要重启");
             }
             QPushButton* upd_btn = nullptr;
@@ -638,11 +638,9 @@ void PluginMarketDialog::rebuild_list() {
                 plugin_description(ip.manifest, en), badge, badge_update,
                 &upd_btn, &badge_lbl);
             if (badge_lbl) {
-                // 同时按 name 与 protocol_id 登记:plugin_status_changed 发的是
-                // protocol_id,而列表行以 manifest.name 为键。
+                // 按身份 name 登记:plugin_status_changed 发 name(2A),
+                // 列表行同以 manifest.name 为键。
                 m_badge_labels.insert(ip.manifest.name, badge_lbl);
-                if (!ip.manifest.protocol_id.isEmpty())
-                    m_badge_labels.insert(ip.manifest.protocol_id, badge_lbl);
             }
             if (upd_btn) {
                 const QString name = ip.manifest.name;

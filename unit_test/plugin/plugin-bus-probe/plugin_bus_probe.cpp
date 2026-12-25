@@ -602,7 +602,7 @@ int main(int argc, char** argv) {
               spin_until(
                   [&] {
                       return statuses_seen.contains(
-                          QStringLiteral("BUS_C|protocol-error-disabled"));
+                          QStringLiteral("bus-c|protocol-error-disabled"));  // 身份键=name(2A)
                   },
                   5000));
     }

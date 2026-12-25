@@ -522,6 +522,8 @@ int main(int argc, char** argv) {
     auto& pm = PluginManager::instance();
     pm.load_all(plugins);
     auto pid_of = [](const char* tag) { return QStringLiteral("ATK_") + QString::fromLatin1(tag).toUpper(); };
+    // 状态信号以身份 name 为键(2A)
+    auto name_of = [](const char* tag) { return QStringLiteral("atk-") + QString::fromLatin1(tag); };
     spin_until([&] {
         for (const Case& c : cases) if (!pm.is_plugin_protocol(pid_of(c.tag))) return false;
         return pm.is_plugin_protocol(pid_of("badenvelope"))
@@ -537,14 +539,14 @@ int main(int argc, char** argv) {
         ParseResult r;
         qint64 ms_used = 0;
         const bool ok = parse_once(pid, &r, &ms_used);
-        spin_until([&] { return c.expect_ok || !status.value(pid).isEmpty(); }, 3000);
+        spin_until([&] { return c.expect_ok || !status.value(name_of(c.tag)).isEmpty(); }, 3000);
         const QByteArray tag(c.tag);
         if (c.expect_ok) {
             check("e2e " + tag + ": parse ok, result intact, plugin still enabled",
                   ok && same_result(r, base) && pm.is_plugin_protocol(pid),
                   "ok=" + QByteArray::number(ok) + " " + QByteArray::number(ms_used) + " ms");
         } else {
-            const QString st = status.value(pid).join(QStringLiteral(" | "));
+            const QString st = status.value(name_of(c.tag)).join(QStringLiteral(" | "));
             check("e2e " + tag + ": parse refused, no half tree, plugin disabled (protocol error)",
                   !ok && r.msdu.tree.isEmpty() && r.dissect_fields.isEmpty() && !pm.is_plugin_protocol(pid) &&
                       st.contains(QStringLiteral("protocol-error-disabled")) && ms_used < 3000,
@@ -560,8 +562,8 @@ int main(int argc, char** argv) {
         ParseResult r;
         qint64 ms_used = 0;
         const bool ok = parse_once(pid, &r, &ms_used);
-        spin_until([&] { return !status.value(pid).isEmpty(); }, 3000);
-        const QString st = status.value(pid).join(QStringLiteral(" | "));
+        spin_until([&] { return !status.value(name_of(rc.first)).isEmpty(); }, 3000);
+        const QString st = status.value(name_of(rc.first)).join(QStringLiteral(" | "));
         check(QByteArray("e2e ") + rc.first + ": disabled with reason '" + rc.second + "'",
               !ok && !pm.is_plugin_protocol(pid)
                   && st.contains(QString::fromLatin1(rc.second)),

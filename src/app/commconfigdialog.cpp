@@ -194,7 +194,8 @@ void CommConfigDialog::build_ui() {
         // 显示第一项但 config 未改,未重选就开始会被 MainWindow 拦截。
         const ProtocolSelection sel = decode_protocol_selection(saved_proto);
         const bool crashed = !sel.owner_plugin_id.isEmpty() &&
-            PluginManager::instance().plugin_not_loaded(sel.protocol_id);
+            PluginManager::instance().plugin_not_loaded(
+                sel.owner_plugin_id);  // 身份键=name(2A)
         if (!crashed) {
             m_cmb_protocol->addItem(saved_proto, saved_proto);
             proto_idx = m_cmb_protocol->count() - 1;

@@ -41,14 +41,22 @@
    回填都是作者义务（见 §6）。
 6. **不能覆盖内置**：插件只能注册新协议 id；注册内置 id 被拒绝。
    同名内置与外置协议在下拉框并列，外置标 `(Ext)`（见 §7.1）。
+7. **身份是 `name`，`protocol_id` 可选**：纯分析/面板插件可不填
+   `protocol_id`，以 `name` 独立身份加载、只订阅 feed，不注册
+   解析器、不进下拉框；同 `protocol_id` 不同 `name` 可共存，
+   解析器注册归属唯一（§3、§7.1）。
+8. **脚本解析器必须自带窗口**：js/lua 声明 `has_parser` 必须同时
+   声明 `provides_windows`，自带界面/字段树/hex——宿主字段树
+   不渲染脚本 `parse` 返回的 `fields`；未声明加载时明确告警
+   （§7.2）。native 解析器可走宿主渲染。
 
 ## 2. 插件类型选型
 
 | 你想做 | runtime 建议 | 清单声明 | 入口 | 示例 |
 |---|---|---|---|---|
-| 新协议解析器（界面渲染） | native/js/lua | `has_parser` | `parse` | `echo_parser`、`js_echo`、`lua_echo` |
-| 新协议解析器（自带窗口） | native | `has_parser`+`provides_windows` | `parse`+激活通知 | §7.2（无现成示例） |
-| 二次分析（帧周期、覆盖率等） | 任意 | `subscribe_msdu_info` | `on_msdu_info` | §6.4（示例未声明，照加） |
+| 新协议解析器（宿主界面渲染） | native | `has_parser` | `parse` | `echo_parser` |
+| 新协议解析器（自带窗口） | native/js/lua | `has_parser`+`provides_windows`（脚本解析器**必须**自带窗口，§7.2） | `parse`+激活通知 | §7.2（无现成示例） |
+| 二次分析（帧周期、覆盖率等） | 任意 | `subscribe_msdu_info`（`protocol_id` 可不填） | `on_msdu_info` | §6.4（示例未声明，照加） |
 | 图形/拓扑面板 | native/js/lua | `graphics`（+`panel`） | `render_png`/`render(p)` | `cpp_coverage`、`js_graphics`、`lua_graphics`、`js_topo` |
 | 文本诊断/报表面板 | js/lua | `panel`（+`panel_function`） | 脚本函数 | `lua_diag`、`lua_report` |
 | 插件间协作 | 任意 | 无（总线按名寻址） | 总线入口 | §9 |
@@ -113,12 +121,12 @@ README.md       # 可选；市场详情优先展示包内 README
 | `api_version` | 是 | 要求的**最低**宿主 api（当前 1）；≤0 无效 |
 | `min_wire_version` | 否 | 要求的最低宿主 wire（整数，当前 11）；缺省不声明 |
 | `min_app_version` | 否 | 要求的最低主程序版本（点分数字串）；与市场 feed 同名字段同语义 |
-| `protocol_id` | 是 | 协议唯一标识（如 `MYPROTO_2024`）；非解析器插件也须填一个 |
+| `protocol_id` | 否 | 协议标识（如 `MYPROTO_2024`）。**可选**：纯分析/面板插件可不填，以 `name` 为独立身份加载、只订阅 feed，不注册解析器、不进下拉框；声明 `has_parser` 时必填（无从注册则清单无效）。同 `protocol_id` 不同 `name` 可共存，注册归属唯一先到先得。旧清单填了照常接受 |
 | `display_name`/`display_name_en` | 否 | 显示名；英文缺省回退中文 |
 | `description`/`description_en`/`author` | 否 | 市场与详情展示（社区插件 author 以仓库 owner 为准，见 §10） |
 | `has_parser` | 否 | 能力位 bit0：注册外置解析器进下拉框 `(Ext)`。缺省 false |
 | `subscribe_msdu_info` | 否 | 能力位 bit1：订阅 MsduInfo feed（§6.4）。缺省 false |
-| `provides_windows` | 否 | 能力位 bit2：自带窗口（§7.2）。缺省 false |
+| `provides_windows` | 否 | 能力位 bit2：自带窗口（§7.2）。缺省 false；**js/lua 解析器必须声明**（脚本解析器自带界面/字段树/hex，未声明加载告警） |
 | `graphics` | 否 | 提供图形面板；声明了但后端无图形实现则加载明确失败 |
 | `panel` | 否 | 面板类型：`topo`/`replay`/`diag`/`report`/`stats` |
 | `panel_function` | 否 | 文本类面板调用的脚本函数名 |
@@ -193,7 +201,7 @@ host_api_version}`。只有握手 ok 且声明 `has_parser` 的插件才拿到
 |---|---|---|---|
 | bit0 | `has_parser` | 注册外置解析器 `(Ext)` | 不注册，仍 ready，可作面板/feed 订阅者 |
 | bit1 | `subscribe_msdu_info` | 订阅 feed | 一条 feed 都收不到，其余不受影响 |
-| bit2 | `provides_windows` | 自带窗口，宿主隐藏五视图并发激活通知 | 不隐藏、不发通知，结果渲染在宿主界面 |
+| bit2 | `provides_windows` | 自带窗口，宿主隐藏五视图并发激活通知 | 不隐藏、不发通知；native 结果渲染在宿主界面，**脚本解析器未声明则加载告警**（须自带窗口，§7.2） |
 
 未知能力位（未来能力）一律忽略、不拒绝：已知位照常生效。
 
@@ -257,6 +265,9 @@ camelCase（新字段自动出现），另有 `index`/`epochMs`/`arrivalUs`/
   `topoEvent` 等价 `msdu.topoEvent`；未填标量保留宿主哨兵缺省
   （脚本侧不需手写哨兵）；`msdu.present` 恒 true；未知键被忽略；
   旧形状（只 `accept/summary/fields`、旧字段名别名）行为不变。
+  注意脚本 `fields` 只进 `msdu.tree`，**宿主字段树不渲染它**
+  （界面只渲染 `dissect_fields`）——这正是脚本解析器必须声明
+  `provides_windows` 自带字段树/hex 的原因（§7.2）。
 
 ### 6.3 拓扑事件义务（让 TOPO 正常显示）
 
@@ -360,6 +371,17 @@ function on_dissect_reset() { lastByTei = {}; }
 
 ### 7.1 注册与选择
 
+- 身份键是 `name`：插件以 `name` 独立加载/重启/显示状态；
+  `protocol_id` 只是解析器注册属性。纯分析/面板插件不填
+  `protocol_id`、不声明 `has_parser` 时只订阅 feed/面板，
+  不注册、不进下拉框（脚本可不定义 `get_info`/`parse`，
+  `get_info().protocolId` 与清单同为空即可；native 纯分析
+  实现 `IMsduFeedPlugin` 即可）。
+- 同 `protocol_id` 不同 `name` 的两个解析器插件可共存 ready，
+  但注册归属唯一：先握手者注册进下拉框，后到者注册失败、
+  仍 ready（可作 feed/面板），`HelloAck.registration_id` 为空；
+  生效解析的 parse 落到归属者。归属者失效后后到者不会自动
+  接管，须重启后到者重新注册。
 - 声明 `has_parser` 且握手 ready 后，协议以
   `<protocol_id> (Ext)` 进下拉框，与同名内置并列两条；注册表/
   下拉框按「协议 id + 归属」区分，工厂按用户选择（带归属）取。
@@ -377,7 +399,15 @@ function on_dissect_reset() { lastByTei = {}; }
   `IParserActivatedPlugin::on_parser_activated(bool)`，脚本
   `on_parser_activated(active)`（仅 provides_windows 插件收到）。
 - 未声明时宿主不隐藏、不发通知，`ParseResult` 直接渲染在宿主
-  界面——多数解析器走这条。
+  界面——native 解析器可走这条。
+- **脚本（js/lua）解析器必须声明 `provides_windows` 自带窗口**：
+  自带界面/字段树/hex。脚本 `parse` 返回的 `fields` 只进
+  `msdu.tree`，宿主字段树不渲染它，未声明时选中该协议宿主
+  五视图照常显示但字段树/hex 无脚本内容。加载时脚本
+  `has_parser` 未声明 `provides_windows` 会明确告警
+  （日志点名插件），不静默；仍可加载运行，但界面义务在作者。
+  示例 `js_echo`/`lua_echo` 未声明，加载时会触发该告警，
+  它们只演示 parse 形状，不是合规的自带窗口解析器。
 
 ### 7.3 native 解析器接口
 
@@ -677,7 +707,8 @@ cp "$SDK/examples/echo_parser/plugin.json" build/echo-parser/
 | 现象 | 先查 |
 |---|---|
 | 插件列表状态不是 ready | 状态串点名原因；核 `plugin.json` 必填与 `entry` 文件在包里、native 依赖 `ldd` 无 not found、工厂符号导出 `nm -D lib*.so \| grep bplc_` |
-| 下拉框没有你的协议 | `has_parser` 未声明或握手未 ready |
+| 下拉框没有你的协议 | `has_parser` 未声明、握手未 ready，或同 `protocol_id` 已被另一插件注册（归属唯一，重启本插件重试）；纯分析插件本就不进下拉框 |
+| 加载日志告警 provides_windows | js/lua 解析器未声明自带窗口：补 `provides_windows: true` 并自带界面/字段树/hex（§7.2） |
 | 选中后停采集 | 生效解析器崩溃/超时/协议错误（大响应超帧、字段树超预算、seq 不回填、非法 protobuf）；不自动回退，修好后重新选择；拒帧用 `accept=false` |
 | TOPO 没节点 | `mpdu.net_id` 为 0、`topo_event` 没带载荷、哨兵没显式写（§6.3） |
 | feed 收不到 | `subscribe_msdu_info` 未声明；拒帧与 present=false 本来不发 |
@@ -697,13 +728,16 @@ cp "$SDK/examples/echo_parser/plugin.json" build/echo-parser/
 
 示例均未声明 `subscribe_msdu_info`/`provides_windows`（能力位
 缺省关）；要试 feed/自带窗口，在示例清单上加对应字段并实现
-§6.4/§7.2 入口即可。示例清单声明当前值
+§6.4/§7.2 入口即可。`js_echo`/`lua_echo` 作为脚本解析器未声明
+`provides_windows`，加载时会告警（§7.2）。示例清单声明当前值
 （api 1 / wire 11 / app 2.4.3），新插件照此起步、按实际需要调。
 
 ## 15. 发布前自检清单
 
 - [ ] `plugin.json` 必填齐全，`name` 合法，`entry` 文件在包内
 - [ ] 能力位只声明实际用到的；最低版本不高于实际需要
+- [ ] 脚本解析器已声明 `provides_windows` 并自带界面/字段树/hex；
+      纯分析插件可不填 `protocol_id`
 - [ ] 拒帧走 `accept=false`；`seq`/`msdu_state` 回填往返
 - [ ] `raw_wire`/`payload_for_log` 回填；字段树填 `dissect_fields`
 - [ ] TOPO：`net_id` 非 0、事件带载荷、哨兵显式写、不填猜测值

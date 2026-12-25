@@ -781,37 +781,45 @@ bool LuaBackend::initialize_impl(const PluginManifest& m, QString* err) {
         return false;
     }
 
-    // get_info()
+    // get_info():解析器插件必填;纯分析/面板身份(protocol_id 为空,
+    // 2A)可不定义,以清单 name 为身份、只订阅 feed/面板入口。
+    // 带 protocol_id 的旧清单维持原要求,不静默放宽。
     raw_getglobal(m_lua, "get_info");
     if (!lua_isfunction(m_lua, -1)) {
-        *err = QStringLiteral("missing function get_info()");
         lua_pop(m_lua, 1);
-        return false;
-    }
-    if (guarded_pcall(m_lua, 0, 1) != LUA_OK) {
-        *err = QStringLiteral("get_info: %1").arg(pop_lua_error(m_lua));
-        return false;
-    }
-    if (!lua_istable(m_lua, -1)) {
-        *err = QStringLiteral("get_info() must return a table");
+        if (m.has_parser || !m.protocol_id.isEmpty()) {
+            *err = QStringLiteral("missing function get_info()");
+            return false;
+        }
+        m_protocol_id = m.protocol_id;
+        m_display_name = m.display_name;
+    } else {
+        if (guarded_pcall(m_lua, 0, 1) != LUA_OK) {
+            *err = QStringLiteral("get_info: %1").arg(pop_lua_error(m_lua));
+            return false;
+        }
+        if (!lua_istable(m_lua, -1)) {
+            *err = QStringLiteral("get_info() must return a table");
+            lua_pop(m_lua, 1);
+            return false;
+        }
+        m_protocol_id = table_str("protocolId");
+        m_display_name = table_str("displayName");
         lua_pop(m_lua, 1);
-        return false;
-    }
-    m_protocol_id = table_str("protocolId");
-    m_display_name = table_str("displayName");
-    lua_pop(m_lua, 1);
-    if (m_protocol_id.isEmpty()) {
-        *err = QStringLiteral("get_info() missing protocolId");
-        return false;
-    }
-    if (m_protocol_id != m.protocol_id) {
-        *err = QStringLiteral("protocolId mismatch: manifest=%1 script=%2")
-                   .arg(m.protocol_id, m_protocol_id);
-        return false;
+        if (m.has_parser && m_protocol_id.isEmpty()) {
+            *err = QStringLiteral("get_info() missing protocolId");
+            return false;
+        }
+        if (m_protocol_id != m.protocol_id) {
+            *err = QStringLiteral("protocolId mismatch: manifest=%1 script=%2")
+                       .arg(m.protocol_id, m_protocol_id);
+            return false;
+        }
     }
 
     raw_getglobal(m_lua, "parse");
-    if (!lua_isfunction(m_lua, -1)) {
+    if ((m.has_parser || !m.protocol_id.isEmpty()) &&
+        !lua_isfunction(m_lua, -1)) {
         *err = QStringLiteral("missing function parse(frame)");
         lua_pop(m_lua, 1);
         return false;
