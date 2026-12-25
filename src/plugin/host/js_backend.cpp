@@ -417,7 +417,7 @@ ParseResult JsBackend::parse(const BplcFrame& frame, MsduState& msdu,
                          QJSValue(static_cast<double>(frame.decoded_index)));
     js_frame.setProperty("epochMs",
                          QJSValue(static_cast<double>(frame.decoded_epoch_ms)));
-    if (frame.topo_event.kind != TopoEventKind::Other)
+    if (topo_event_for_plugin(frame.topo_event))  // kind=other 但带信道数据(南网单跳无线发现列表)也投递
         js_frame.setProperty("topoEvent",
                              build_topo_event_object(m_engine, frame.topo_event));
     else
@@ -588,6 +588,38 @@ static QJSValue build_topo_event_object(QJSEngine& eng, const TopoEvent& e) {
         js_cr.setProperty(i, c);
     }
     evt.setProperty(QStringLiteral("commRates"), js_cr);
+    // 信道/信号质量(无线发现列表):邻居信号强度 dBm 估计/接收率 %/信噪比 dB
+    QJSValue js_rssi = eng.newArray(e.rssi_entries.size());
+    for (int i = 0; i < e.rssi_entries.size(); ++i) {
+        QJSValue r = eng.newObject();
+        r.setProperty(QStringLiteral("tei"), QJSValue(e.rssi_entries[i].first));
+        r.setProperty(QStringLiteral("dbm"), QJSValue(e.rssi_entries[i].second));
+        js_rssi.setProperty(i, r);
+    }
+    evt.setProperty(QStringLiteral("rssiEntries"), js_rssi);
+    QJSValue js_nr = eng.newArray(e.neighbor_rates.size());
+    for (int i = 0; i < e.neighbor_rates.size(); ++i) {
+        QJSValue r = eng.newObject();
+        r.setProperty(QStringLiteral("tei"), QJSValue(e.neighbor_rates[i].first));
+        r.setProperty(QStringLiteral("rate"), QJSValue(e.neighbor_rates[i].second));
+        js_nr.setProperty(i, r);
+    }
+    evt.setProperty(QStringLiteral("neighborRates"), js_nr);
+    QJSValue js_snr = eng.newArray(e.neighbor_snrs.size());
+    for (int i = 0; i < e.neighbor_snrs.size(); ++i) {
+        QJSValue r = eng.newObject();
+        r.setProperty(QStringLiteral("tei"), QJSValue(e.neighbor_snrs[i].first));
+        r.setProperty(QStringLiteral("snr"), QJSValue(e.neighbor_snrs[i].second));
+        js_snr.setProperty(i, r);
+    }
+    evt.setProperty(QStringLiteral("neighborSnrs"), js_snr);
+    // 代理链路质量:-1=无此字段(proxyTei 为 65535 时无代理信息)
+    evt.setProperty(QStringLiteral("proxyTei"), QJSValue(e.proxy_tei));
+    evt.setProperty(QStringLiteral("proxyUpRate"), QJSValue(e.proxy_up_rate));
+    evt.setProperty(QStringLiteral("proxyDownRate"), QJSValue(e.proxy_down_rate));
+    evt.setProperty(QStringLiteral("minLinkRate"), QJSValue(e.min_link_rate));
+    evt.setProperty(QStringLiteral("rfHop"), QJSValue(e.rf_hop));
+    evt.setProperty(QStringLiteral("rfRole"), QJSValue(e.rf_role));
     evt.setProperty(QStringLiteral("isRf"), QJSValue(e.is_rf));
     evt.setProperty(QStringLiteral("restartCount"), QJSValue(e.restart_count));
     evt.setProperty(QStringLiteral("desc"), QJSValue(e.desc));

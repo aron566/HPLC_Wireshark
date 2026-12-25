@@ -10,7 +10,7 @@
 ///   frame = { data: [byte...], rawWire: [byte...], arrivalUs: number,
 ///             index: number,        // 主程序帧序号(1-based;0=独立测试无解码)
 ///             epochMs: number,      // 解析出的帧时刻(epoch ms)
-///             topoEvent: evt|null,  // 本帧的拓扑事件,无事件时为 null
+///             topoEvent: evt|null,  // 本帧的拓扑事件(kind=other 但带信道数据的南网单跳无线发现列表也投递),无时为 null
 ///             // 标量透传(主程序解析真值,插件无需重解析):
 ///             accepted: bool,       // 主程序是否接受该帧
 ///             rejectReason: string,  // 丢弃原因(accepted=false 时)
@@ -30,6 +30,13 @@
 ///     discoverSrcTei: number, neighborTeis: [tei...],
 ///     leaves: ["aa:bb:.."],                  // 离网节点 MAC
 ///     commRates: [{ tei, down, up }],        // 成功率 %
+///     rssiEntries: [{ tei, dbm }],           // 邻居信号强度 dBm 估计(无线发现列表)
+///     neighborRates: [{ tei, rate }],        // 邻居接收率 %
+///     neighborSnrs: [{ tei, snr }],          // 邻居信噪比 dB
+///     proxyTei: number,                      // 代理 TEI(65535=无)
+///     proxyUpRate: number, proxyDownRate: number,  // 代理上下行接收率 %(-1=无)
+///     minLinkRate: number,                   // 链路最小接收率 %(-1=无)
+///     rfHop: number, rfRole: number,         // RF 跳数/角色(随站点属性到达)
 ///     isRf: bool, restartCount: number,      // -1=未知
 ///     desc: string, epochMs: number, frameIndex: number
 ///   }
@@ -59,7 +66,8 @@
 ///       (srcTei/dstTei/sendType、srcMac/dstMac/staMac 与
 ///       topoEvent.ccoMac/senderMac、学习对 mac 为
 ///       "aa:bb:cc:dd:ee:ff"|null,topoEvent.kind 可读字符串、
-///       kind=OTHER 时 topoEvent=null,routes/upRoutes 元素另带
+///       kind=OTHER 且不带信道数据时 topoEvent=null(带信道数据的
+///       南网单跳无线发现列表照常投递),routes/upRoutes 元素另带
 ///       child/parent、sta/nextHop,leaves 字符串数组),旧脚本零
 ///       改动;同名冲突处旧表示胜出。无字段树、无原始 MSDU 体
 ///       (tree/msduBody 恒空数组)。差异表见 HOST_API.md §3。

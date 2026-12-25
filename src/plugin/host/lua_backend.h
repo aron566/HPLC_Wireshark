@@ -11,7 +11,7 @@
 ///   frame = { data = {byte,...}, rawWire = {byte,...}, arrivalUs = number,
 ///             index = number,     -- 主程序帧序号(1-based;0=独立测试无解码)
 ///             epochMs = number,    -- 解析出的帧时刻(epoch ms)
-///             topoEvent = evt/nil } -- 本帧的拓扑事件,无事件时为 nil
+///             topoEvent = evt/nil } -- 本帧的拓扑事件(kind=other 但带信道数据的南网单跳无线发现列表也投递),无时为 nil
 /// 拓扑事件(主解析器产出,挂在 frame.topoEvent,单入口,无独立侧信道):
 ///   evt = {
 ///     kind = "discoverList"|"assocReq"|"assocCnf"|"assocGatherInd"|"assocInd"|
@@ -24,6 +24,13 @@
 ///     discoverSrcTei = number, neighborTeis = { tei, ... },
 ///     leaves = { "aa:bb:..", ... },
 ///     commRates = { { tei, down, up }, ... },
+///     rssiEntries = { { tei, dbm }, ... },   -- 邻居信号强度 dBm 估计(无线发现列表)
+///     neighborRates = { { tei, rate }, ... },-- 邻居接收率 %
+///     neighborSnrs = { { tei, snr }, ... },  -- 邻居信噪比 dB
+///     proxyTei = number,                     -- 代理 TEI(65535=无)
+///     proxyUpRate = number, proxyDownRate = number, -- 代理上下行接收率 %(-1=无)
+///     minLinkRate = number,                  -- 链路最小接收率 %(-1=无)
+///     rfHop = number, rfRole = number,       -- RF 跳数/角色(随站点属性到达)
 ///     isRf = bool, restartCount = number,  -- -1=未知
 ///     desc = string, epochMs = number, frameIndex = number
 ///   }

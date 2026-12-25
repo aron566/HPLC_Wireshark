@@ -39,14 +39,11 @@ TopoFrameInput make_topo_frame_input(const PacketEntry& e) {
             frame.events.append(std::move(event));
     }
     const TopoEvent& channel = e.msdu.topo_event;
-    // proxy_tei=0 不是有效代理 TEI(TEI 0 未分配;外置解析器不填该
-    // 字段时 proto 缺省即 0),与 kTeiInvalid 同样不构成信道观测,
+    // 判据见 topo_event_has_channel_info:proxy_tei=0 不算有效代理 TEI
+    // (TEI 0 未分配;外置解析器不填该字段时 proto 缺省即 0),
     // 否则 simple_head 帧会凭空建 Online 占位、假复活离线节点。
-    const bool has_proxy_tei = channel.proxy_tei != kTeiInvalid
-        && channel.proxy_tei != 0;
     if (e.mpdu.net_id != 0 && e.msdu.simple_head && e.msdu.present
-        && (!channel.neighbor_rates.isEmpty() || !channel.neighbor_snrs.isEmpty()
-            || !channel.rssi_entries.isEmpty() || has_proxy_tei)) {
+        && topo_event_has_channel_info(channel)) {
         frame.has_channel_info = true;
         frame.reporter_tei = e.mpdu.src_tei;
         frame.channel_event = channel;

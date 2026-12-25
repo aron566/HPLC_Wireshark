@@ -37,8 +37,11 @@ function on_msdu_info(m) {
   feedSeen += [m.msduSrcTei, m.srcTei, m.srcMac, typeof m.msduSrcMac,
     m.staMac === null ? "null" : m.staMac, m.teiMacPairs[0].mac,
     m.topoEvent ? m.topoEvent.kind : "null",
-    m.topoEvent ? m.topoEvent.routes[0].child + "/" +
+    m.topoEvent && m.topoEvent.routes.length ? m.topoEvent.routes[0].child + "/" +
                   m.topoEvent.routes[0].tei + "/" + m.topoEvent.ccoMac : "-",
+    m.topoEvent && m.topoEvent.rssiEntries.length ?
+        m.topoEvent.rssiEntries[0].tei + ":" + m.topoEvent.rssiEntries[0].value + ":" +
+        m.topoEvent.proxyTei : "-",
     m.meta.sofKind, m.tree.length].join("|") + ";";
 }
 function get_info() { return {protocolId: "SCRIPTPROTO", displayName: "sp"}; }
@@ -78,14 +81,21 @@ feedSeen = ""
 function on_msdu_info(m)
   local topo = "null"
   local route = "-"
+  local sig = "-"
   if m.topoEvent then
     topo = m.topoEvent.kind
-    route = m.topoEvent.routes[1].child .. "/" ..
-            m.topoEvent.routes[1].tei .. "/" .. m.topoEvent.ccoMac
+    if #m.topoEvent.routes > 0 then
+      route = m.topoEvent.routes[1].child .. "/" ..
+              m.topoEvent.routes[1].tei .. "/" .. m.topoEvent.ccoMac
+    end
+    if #m.topoEvent.rssiEntries > 0 then
+      sig = m.topoEvent.rssiEntries[1].tei .. ":" ..
+            m.topoEvent.rssiEntries[1].value .. ":" .. m.topoEvent.proxyTei
+    end
   end
   feedSeen = feedSeen .. table.concat({
     m.msduSrcTei, m.srcTei, m.srcMac, type(m.msduSrcMac),
-    m.staMac or "null", m.teiMacPairs[1].mac, topo, route,
+    m.staMac or "null", m.teiMacPairs[1].mac, topo, route, sig,
     m.meta.sofKind, #m.tree}, "|") .. ";"
 end
 function get_info() return {protocolId = "SCRIPTPROTO", displayName = "sp"} end
@@ -188,7 +198,15 @@ void run_case(const QString& runtime, const QString& entry,
         plugin_ipc::MsduFeedMeta meta;
         meta.sof_kind = 6;
         backend->on_msdu_info(feed, meta);
-        feed.topo_event = TopoEvent{};  // kind=Other → topoEvent null/nil
+        feed.topo_event = TopoEvent{};  // kind=Other 无信道数据 → topoEvent null/nil
+        backend->on_msdu_info(feed, meta);
+        // 南网单跳无线发现列表形态:kind=Other 但带信道数据 → 照常投递
+        feed.topo_event.rssi_entries.append({7, -70});
+        feed.topo_event.proxy_tei = 3;
+        backend->on_msdu_info(feed, meta);
+        // 只有 proxy_tei=0 不算信道数据 → null/nil
+        feed.topo_event = TopoEvent{};
+        feed.topo_event.proxy_tei = 0;
         backend->on_msdu_info(feed, meta);
     }
 
@@ -198,10 +216,14 @@ void run_case(const QString& runtime, const QString& entry,
           runtime + " frame full fields in", r.msdu.summary);
     check(r.msdu.summary.contains(QStringLiteral(
               "feed:5|5|11:22:33:44:55:66|number|null|"
-              "11:22:33:44:55:66|assocCnf|5/5/aa:bb:cc:dd:ee:ff|6|0;"
+              "11:22:33:44:55:66|assocCnf|5/5/aa:bb:cc:dd:ee:ff|-|6|0;"
               "5|5|11:22:33:44:55:66|number|null|"
-              "11:22:33:44:55:66|null|-|6|0;")),
-          runtime + " on_msdu_info bridge shape + legacy aliases",
+              "11:22:33:44:55:66|null|-|-|6|0;"
+              "5|5|11:22:33:44:55:66|number|null|"
+              "11:22:33:44:55:66|other|-|7:-70:3|6|0;"
+              "5|5|11:22:33:44:55:66|number|null|"
+              "11:22:33:44:55:66|null|-|-|6|0;")),
+          runtime + " on_msdu_info bridge shape + legacy aliases + channel-only other",
           r.msdu.summary);
     check(state.received_count == 2 && state.buffer.size() == 2
               && quint8(state.buffer[1]) == 0xAB && state.complete

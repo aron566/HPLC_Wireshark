@@ -48,8 +48,9 @@ bool from_lua(lua_State* L, int idx, google::protobuf::Message* msg,
 ///          srcTei/dstTei/sendType 数字别名,srcMac/dstMac/staMac 与
 ///          topoEvent.ccoMac/senderMac、学习对 mac 为
 ///          "aa:bb:.." 字符串(0 → null),topoEvent.kind 为可读
-///          字符串、kind=OTHER 时 topoEvent=null,routes/upRoutes
-///          元素另带 child/parent、sta/nextHop,leaves 为字符串数组。
+///          字符串、kind=OTHER 且不带信道数据时 topoEvent=null
+///          (带信道数据的南网单跳无线发现列表照常投递),
+///          routes/upRoutes 元素另带 child/parent、sta/nextHop,leaves 为字符串数组。
 ///          同名冲突处(staMac/ccoMac/senderMac/kind/leaves/mac)
 ///          旧表示胜出;其余桥字段(msduSrcMac 数字等)照常可读。
 ///          新增 proto 字段自动进 feed 脚本面。

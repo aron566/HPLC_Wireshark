@@ -1,6 +1,8 @@
 /// @file script_proto_bridge.cpp
 #include "script_proto_bridge.h"
 
+#include "bplcframe.h"
+
 #include <QJSEngine>
 
 #include <google/protobuf/descriptor.h>
@@ -682,7 +684,21 @@ const char* topo_kind_name(int kind) {
                : "other";
 }
 
-constexpr int kTopoKindOther = 11;
+// 订阅投递门禁:proto 形态的 topo_event_for_plugin(bplcframe.h),判据须与之一致。
+// kind≠Other 投递;kind=Other 时带信道数据(邻居信号强度/接收率/信噪比非空,
+// 或有效代理 TEI,kTeiInvalid 与 0 均不算)也投递,否则 topoEvent 置空。
+bool topo_proto_for_plugin(const Message& topo) {
+    if (get_int(topo, "kind") != qint64(TopoEventKind::Other)) return true;
+    const Reflection* r = topo.GetReflection();
+    auto count = [&](const char* name) {
+        const FieldDescriptor* f = field_of(topo, name);
+        return f ? r->FieldSize(topo, f) : 0;
+    };
+    const qint64 proxy = get_int(topo, "proxy_tei");
+    return count("rssi_entries") > 0 || count("neighbor_rates") > 0
+        || count("neighbor_snrs") > 0
+        || (proxy != qint64(kTeiInvalid) && proxy != 0);
+}
 
 // --- JS 叠加 ---
 QJSValue mac_or_null(quint64 mac) {
@@ -875,7 +891,7 @@ QJSValue feed_to_js(QJSEngine& engine, const Message& msdu,
     if (topo_f) {
         const Message& topo =
             msdu.GetReflection()->GetMessage(msdu, topo_f);
-        if (get_int(topo, "kind") == kTopoKindOther) {
+        if (!topo_proto_for_plugin(topo)) {
             o.setProperty(QStringLiteral("topoEvent"),
                           QJSValue(QJSValue::NullValue));
         } else {
@@ -921,7 +937,7 @@ void push_feed_lua(lua_State* L, const Message& msdu, const Message& meta) {
     if (topo_f) {
         const Message& topo =
             msdu.GetReflection()->GetMessage(msdu, topo_f);
-        if (get_int(topo, "kind") == kTopoKindOther) {
+        if (!topo_proto_for_plugin(topo)) {
             lua_pushnil(L);
             lua_setfield(L, -2, "topoEvent");
         } else {

@@ -361,6 +361,49 @@ struct TopoEvent {
     qint64 frame_index = -1;                    ///< 来源帧序号(PacketEntry::index;路由表显示与双击追溯用)
 };
 
+/// @brief 事件是否携带信道/信号质量数据(邻居信号强度/接收率/信噪比或代理站点属性)
+/// @details 南网单跳无线发现列表只填这些字段、kind 保持 Other(不触发拓扑事件
+///          应用路径,主程序走单跳信道路径);插件投递门禁须认这组数据,
+///          否则整份信号数据被 kind 门挡掉。
+///          代理站点属性以有效代理 TEI 为准:proxy_tei 为 kTeiInvalid 或 0 均不算
+///          (TEI 0 未分配;外置解析器经 proto 不填时缺省即 0)。代理上下行接收率/
+///          链路最小接收率与代理 TEI 同属站点属性,随之到达,不单独作判据
+///          (proto 缺省 0 与「有值 0%」不可分);rf_hop/rf_role 同理。
+inline bool topo_event_has_channel_info(const TopoEvent& e) {
+    return !e.rssi_entries.isEmpty() || !e.neighbor_rates.isEmpty()
+        || !e.neighbor_snrs.isEmpty()
+        || (e.proxy_tei != kTeiInvalid && e.proxy_tei != 0);
+}
+
+/// @brief 事件是否应投递给插件(拓扑事件,或 kind=Other 但携带信道数据)
+inline bool topo_event_for_plugin(const TopoEvent& e) {
+    return e.kind != TopoEventKind::Other || topo_event_has_channel_info(e);
+}
+
+/// @brief 多站点/级联合并:把一段的事件并入帧级首事件 + 后续事件
+/// @details 首事件 kind 决定 topo_input 的 frame_kind(离线复活证据),
+///          故真拓扑事件(kind≠Other)优先占首位:首位若只是信道数据(kind=Other),
+///          让出并挪到后续事件;仅带信道数据的段只在首位为空时占首位,
+///          否则进后续事件;无事件也无信道数据的段不并入。
+///          限定:进后续事件的信道数据只经 MsduInfo.topo_extra_events 到达
+///          (订阅 feed、进程外插件 wire);旧入口 frame.topoEvent 只带首事件,
+///          topo_input 的单跳信道路径也只读首事件,故多站点帧里首事件之外的
+///          信道数据这两处仍收不到。
+inline void topo_merge_segment_event(TopoEvent& first, QVector<TopoEvent>& extras,
+                                     const TopoEvent& seg) {
+    if (seg.kind != TopoEventKind::Other) {
+        if (first.kind == TopoEventKind::Other) {
+            if (topo_event_has_channel_info(first)) extras.append(first);
+            first = seg;
+        } else {
+            extras.append(seg);
+        }
+    } else if (topo_event_has_channel_info(seg)) {
+        if (!topo_event_for_plugin(first)) first = seg;
+        else extras.append(seg);
+    }
+}
+
 /// @brief 送入解析器/插件的一帧
 /// @details SerialReader 只填充 meta/data/raw_wire 等原始字段;主程序
 ///          EntryBuilder(解析线程预构建 + GUI 补序号)完成协议解析后补 decoded_* 与 topo_event,
@@ -376,7 +419,7 @@ struct BplcFrame {
     // ---- 主程序解析后填充(插件可见) ----
     qint64    decoded_index = 0;    ///< 主程序帧序号(1-based;0=原始帧,未解码)
     qint64    decoded_epoch_ms = 0; ///< 解析出的帧时刻(epoch ms;0=未知)
-    TopoEvent topo_event;           ///< 本帧携带的拓扑事件(kind=Other 表示无)
+    TopoEvent topo_event;           ///< 本帧携带的拓扑事件(kind=Other 且无信道数据表示无;南网单跳无线发现列表 kind=Other 但带信号数据)
     // ---- 标量透传:主程序已解析好的单值,插件直接取用,无需重解析 ----
     bool     accepted = true;       ///< 主程序是否接受该帧(false=丢弃,原因见 error_reason)
     MpduInfo mpdu;                  ///< MPDU 解析结果(主程序真值;替代插件侧重复解析)

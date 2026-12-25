@@ -285,6 +285,50 @@ void push_topo_event_table(lua_State* L, const TopoEvent& e) {
         lua_seti(L, -2, i + 1);
     }
     lua_setfield(L, -2, "commRates");
+    // 信道/信号质量(无线发现列表):邻居信号强度 dBm 估计/接收率 %/信噪比 dB
+    lua_newtable(L);  // rssiEntries: {{tei, dbm}...}
+    for (int i = 0; i < e.rssi_entries.size(); ++i) {
+        lua_newtable(L);
+        lua_pushinteger(L, e.rssi_entries[i].first);
+        lua_setfield(L, -2, "tei");
+        lua_pushinteger(L, e.rssi_entries[i].second);
+        lua_setfield(L, -2, "dbm");
+        lua_seti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "rssiEntries");
+    lua_newtable(L);  // neighborRates: {{tei, rate}...}
+    for (int i = 0; i < e.neighbor_rates.size(); ++i) {
+        lua_newtable(L);
+        lua_pushinteger(L, e.neighbor_rates[i].first);
+        lua_setfield(L, -2, "tei");
+        lua_pushinteger(L, e.neighbor_rates[i].second);
+        lua_setfield(L, -2, "rate");
+        lua_seti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "neighborRates");
+    lua_newtable(L);  // neighborSnrs: {{tei, snr}...}
+    for (int i = 0; i < e.neighbor_snrs.size(); ++i) {
+        lua_newtable(L);
+        lua_pushinteger(L, e.neighbor_snrs[i].first);
+        lua_setfield(L, -2, "tei");
+        lua_pushinteger(L, e.neighbor_snrs[i].second);
+        lua_setfield(L, -2, "snr");
+        lua_seti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "neighborSnrs");
+    // 代理链路质量:-1=无此字段(proxyTei 为 65535 时无代理信息)
+    lua_pushinteger(L, e.proxy_tei);
+    lua_setfield(L, -2, "proxyTei");
+    lua_pushinteger(L, e.proxy_up_rate);
+    lua_setfield(L, -2, "proxyUpRate");
+    lua_pushinteger(L, e.proxy_down_rate);
+    lua_setfield(L, -2, "proxyDownRate");
+    lua_pushinteger(L, e.min_link_rate);
+    lua_setfield(L, -2, "minLinkRate");
+    lua_pushinteger(L, e.rf_hop);
+    lua_setfield(L, -2, "rfHop");
+    lua_pushinteger(L, e.rf_role);
+    lua_setfield(L, -2, "rfRole");
     lua_pushboolean(L, e.is_rf);
     lua_setfield(L, -2, "isRf");
     lua_pushinteger(L, e.restart_count);
@@ -1077,7 +1121,7 @@ ParseResult LuaBackend::parse_impl(const BplcFrame& frame, MsduState& msdu,
     lua_setfield(m_lua, -2, "index");
     lua_pushnumber(m_lua, static_cast<lua_Number>(frame.decoded_epoch_ms));
     lua_setfield(m_lua, -2, "epochMs");
-    if (frame.topo_event.kind != TopoEventKind::Other) {
+    if (topo_event_for_plugin(frame.topo_event)) {  // kind=other 但带信道数据(南网单跳无线发现列表)也投递
         push_topo_event_table(m_lua, frame.topo_event);
     } else {
         lua_pushnil(m_lua);
