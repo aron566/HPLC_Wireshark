@@ -59,6 +59,8 @@ public slots:
 
 signals:
     void storage_ready(const QString& database_path);
+    // 状态变化即时发全量快照:显式拓扑事件与普通数据帧身份
+    // 复活都发,不区分推测/显式(用户 2026-12-25 定版)。
     void live_state_changed(quint32 nid, const TopoState& state);
     void live_states_reset(const TopoStateMap& states);
     void history_ready(quint64 request_id, qint64 target_frame, qint64 target_ms,

@@ -232,7 +232,14 @@ message TopoEvent {
 // TOPO also samples (msdu_src_tei, msdu_src_mac, restart_count) on
 // every present frame: an ordinary data frame whose sender matches an
 // offline node revives it (recorded as an ordinary-data-frame
-// revival), and restart_count changes are tracked per sender MAC --
+// revival), and restart_count changes are tracked per sender MAC.
+// Identity revival is presented immediately: even a pure revival
+// frame emits the host-internal live_state_changed notification
+// carrying the NID's full snapshot, with no distinction between
+// inferred (identity match) and explicit topology events (assoc
+// req/cnf, leave, discover list, ...). Later ordinary frames from
+// an already-online node neither re-emit nor duplicate the revival
+// record --
 // fill the sender identity and counter truthfully, or leave
 // msdu_src_mac=0 / restart_count=0xFF when unknown.
 message MsduInfo {

@@ -13,7 +13,9 @@
 ///          - 不填 topo_event(+simple_head)不产生幻影、不假复活;
 ///          - 显式 kind=OTHER(裸填/契约填)+simple_head 不假复活;
 ///          - 真实信道观测(simple_head)正常复活,路径不回归;
-///          - 普通数据帧发送方身份复活(B2 口径)、断电离线/上电只记录;
+///          - 普通数据帧发送方身份复活(B2 口径:纯复活帧也发
+///            live_state_changed 全量快照,不区分推测/显式;已在线
+///            后续帧不重复发/不重复留痕)、断电离线/上电只记录;
 ///          - net_id=0 总闸、空 extra 元素无幻影重启事件;
 ///          - 导出往返变体:raw_wire/payload_for_log 回填与否决定
 ///            .bin/裸 hex 导出是否跳帧(契约钉死现状)。
@@ -418,12 +420,15 @@ int main(int argc, char** argv) {
     TopoReplayWorker worker;
     TopoState snapshot;
     bool have_snapshot = false;
+    int live_changed_count = 0;
     QObject::connect(&worker, &TopoReplayWorker::live_state_changed, &app,
                      [&](quint32 nid, const TopoState& st) {
-                         if (nid == kNid) { snapshot = st; have_snapshot = true; }
+                         if (nid == kNid) {
+                             snapshot = st; have_snapshot = true;
+                             ++live_changed_count;
+                         }
                      });
-    // 每帧后 publish 全量快照:普通数据帧复活不置 changed(不发
-    // live_state_changed),靠 publish 拿到 worker 当前真值再断言。
+    // 每帧后 publish 全量快照,拿到 worker 当前真值再断言。
     QObject::connect(&worker, &TopoReplayWorker::live_states_reset, &app,
                      [&](const TopoStateMap& states) {
                          const auto it = states.constFind(kNid);
@@ -510,16 +515,30 @@ int main(int argc, char** argv) {
           && snapshot.nodes.value(2).parent_tei == 1
           && counts_eq(snapshot, 2, 1, 0)
           && events_of_kind(snapshot, TopoEventKind::ChannelInfo) == 1);
-    // 8) A 再离线
+    // 8) A 再离线(显式事件照常发 live_state_changed)
+    const int changed_before_leave = live_changed_count;
     feed(OpLeaveA);
-    check("leave-ind again: A offline",
+    check("leave-ind again: A offline, explicit event emits live_state_changed",
           status_is(snapshot, 2, NodeStatus::Offline)
-          && counts_eq(snapshot, 1, 1, 1));
-    // 9) 普通数据帧发送方身份吻合 → 复活(B2 口径)
+          && counts_eq(snapshot, 1, 1, 1)
+          && live_changed_count > changed_before_leave);
+    // 9) 普通数据帧发送方身份吻合 → 复活(B2 口径:纯复活帧也发
+    //    live_state_changed 全量快照,不区分推测/显式)
+    const int changed_before_revival = live_changed_count;
+    const int events_before_revival = snapshot.events.size();
     feed(OpOrdinaryDataA);
     check("ordinary data frame revives sender node",
           status_is(snapshot, 2, NodeStatus::Online)
           && counts_eq(snapshot, 2, 1, 0));
+    check("pure identity revival emits live_state_changed once, one record",
+          live_changed_count == changed_before_revival + 1
+          && snapshot.events.size() == events_before_revival + 1);
+    // 9b) 已在线后续普通帧:不重复发、不重复留复活记录
+    feed(OpOrdinaryDataA);
+    check("already-online ordinary frame: no repeat signal or record",
+          status_is(snapshot, 2, NodeStatus::Online)
+          && live_changed_count == changed_before_revival + 1
+          && snapshot.events.size() == events_before_revival + 1);
     // 10) 断电事件(位图 TEI)→ B 离线
     feed(OpPowerOffB);
     check("power-off: B offline",
