@@ -15,8 +15,10 @@
 ///        每个仓库:https://raw.githubusercontent.com/<owner>/<repo>/<default_branch>/market.json
 ///        (最多 kTopicMaxRepos 个仓库,单文件 ≤ 1 MiB,并发 ≤ kTopicMaxConcurrent)
 ///     3. 磁盘缓存 market-cache/topic.json(不论新旧)→ 本会话上次结果 → 无。
-///   - 镜像:社区来源(仓库 raw market.json、社区插件包与 README)一律不走镜像,只走官方地址;
-///     镜像只用于官方 feed 与官方仓库的聚合目录(与 mirror_mode/mirror_list 一致)。
+///   - 镜像:社区实时发现与包下载(仓库 raw market.json、社区插件包与 README)一律直连,不走镜像;
+///     官方聚合目录与官方 feed 同走镜像回落(中国大陆无法直连时才走,auto 按出口地区判定,
+///     与 mirror_mode/mirror_list 一致),信任面与官方 feed 一致(冻结口径);镜像可整表改写
+///     目录的风险明示于 MARKET.md,此接受仅限官方仓库文件。
 ///   - 社区条目:只保留 sha256 合法且 url 为 https 的版本;author 一律为仓库 owner
 ///     (包自述的 author 不采信);source = 该 raw 地址;与官方同名时丢弃社区条目
 ///     (官方优先,日志记录)。

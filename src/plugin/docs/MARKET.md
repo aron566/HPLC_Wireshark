@@ -86,14 +86,24 @@ Override for dev/test: env var `BPLC_MARKET_FEED_URL` (supports `file://`).
 
 Market feed requests use the same `app/mirror_mode` and `app/mirror_list` strategy as application updates. In `auto` mode, China egress selects the first mirror that returns a valid feed (`plugins` JSON key); other regions use the origin URL, and failures fall back to the origin. The selected prefix also rewrites feed-provided README and package URLs for that feed. Non-HTTP(S) feeds (for example local `file://` test feeds) bypass mirror resolution.
 
-**Mirror rule — 社区来源不走镜像，只走官方地址；镜像只用于官方 feed/聚合文件.**
-Mirrors are used only for files of the official market repository: the
+**Mirror rule — 社区来源直连，官方文件走镜像回落.**
+Community discovery and downloads always go direct: a repository's raw
+`market.json`, and the README / package URLs inside it, are requested from
+their own (origin) address, never through a mirror, because a mirror could
+rewrite a feed and its `sha256` together. (Same approach as magpie:
+third-party repositories are never mirrored.)
+
+The only mirrored files are those of the official market repository: the
 official `market.json` and the aggregated community catalog
-(`dist/community.json`, see below). Community sources — a repository's raw
-`market.json`, and the README / package URLs inside it — are always
-requested from their own (origin) address, never through a mirror, because
-a mirror could rewrite a feed and its `sha256` together. (Same approach as
-magpie: third-party repositories are never mirrored.)
+(`dist/community.json`, see below). The mirror is a fallback for networks
+where the origin is unreachable (in `auto` mode, mainland-China egress;
+see the strategy above), not a default trust expansion: the catalog shares
+the official feed's trust surface (the frozen stance — feed and `sha256`
+travel the same source). The risk is explicit: a compromised mirror could
+rewrite the whole catalog (community package URLs, `sha256`, and
+repo/source/author fields) and client-side checks would still pass, exactly
+as it could rewrite the official feed. This is accepted for the official
+repository's files only; it does not extend to community sources.
 
 ## Community plugins (GitHub topic discovery)
 
