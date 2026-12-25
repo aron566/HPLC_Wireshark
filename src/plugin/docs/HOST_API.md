@@ -163,7 +163,7 @@ name, the legacy representation wins:
 | station MAC | — (legacy wins) | `staMac` (string or `null`/`nil`) |
 | learning pairs | `teiMacPairs`/`origSrcs`/`origDsts`: `{tei, mac}` | same keys, but `mac` is the string form (`null`/`nil` = 0) |
 | topo event | `topoEvent`/`topoExtraEvents[]`: full `TopoEvent` fields | `kind` is the readable string (`"assocCnf"`); `ccoMac`/`senderMac` string-or-null; `nodes[].mac` string-or-null; `routes[]` also carries `child`/`parent`, `upRoutes[]` also `sta`/`nextHop` (bridge `tei`/`value` kept); `leaves` is a string array |
-| no topo event | — (legacy wins) | `topoEvent` is `null`/`nil` when `kind` is OTHER — including `simple_head` channel-observation payloads riding in `topo_event`, which scripts therefore cannot see (process-out/native subscribers get them on the wire) |
+| no topo event | — (legacy wins) | `topoEvent` is `null`/`nil` when `kind` is OTHER and the event carries no channel data. An OTHER event that carries channel data (non-empty `rssiEntries`/`neighborRates`/`neighborSnrs`, or a valid `proxyTei`, i.e. neither 65535 nor 0) is delivered with `kind` `"other"`, e.g. the NW single-hop RF discover list. Same gate as `parse(frame).topoEvent` (§4) |
 
 ### Other callbacks — implemented
 
@@ -186,7 +186,7 @@ name, the legacy representation wins:
 | `arrivalUs` | number | capture timestamp (µs) |
 | `index` | number | 1-based decoded frame number (0 = raw, undecodable) |
 | `epochMs` | number | decoded frame time (epoch ms) |
-| `topoEvent` | object\|null | topology event carried by this frame (null = none); display subset in legacy shape (`kind` readable string, MACs as `"aa:bb:.."` strings, `routes` as `{child,parent}`) — not the full feed `topoEvent` of §3 |
+| `topoEvent` | object\|null | topology event carried by this frame (null = none; an OTHER event with channel data is delivered, same gate as the feed, §3); display subset in legacy shape (`kind` readable string, MACs as `"aa:bb:.."` strings, `routes` as `{child,parent}`) — not the full feed `topoEvent` of §3. Channel / signal fields: see the table below. Only the frame's first event; on multi-station frames, channel data of later stations is only in the feed's `topoExtraEvents` |
 | `accepted` | boolean | whether the host accepted the frame |
 | `rejectReason` | string | drop reason (`accepted=false`), empty otherwise |
 | `msduPresent` | boolean | frame carries a complete (reassembled) MSDU |
@@ -196,6 +196,23 @@ name, the legacy representation wins:
 | `msduState` | object | cross-frame reassembly state (`buffer` byte array, `receivedCount`, `expectedLen`, `complete`, `reasmProto`) |
 | `filter` | object | `ParseFilter` proto fields (`allowSof`, `nidMask`, `teiList`, ...) |
 | `displayContext` | object | `{rowIndex, nowMs}` host display-time context |
+
+Channel / signal-quality fields of `frame.topoEvent` (legacy shape):
+
+| field | type | meaning |
+|---|---|---|
+| `rssiEntries` | `[{tei, dbm}]` | neighbor signal strength, dBm estimate (RF discover list) |
+| `neighborRates` | `[{tei, rate}]` | neighbor receive rate % |
+| `neighborSnrs` | `[{tei, snr}]` | neighbor SNR dB |
+| `proxyTei` | number | proxy TEI from the station attribute (65535 = none) |
+| `proxyUpRate` | number | proxy uplink receive rate % (-1 = none) |
+| `proxyDownRate` | number | proxy downlink receive rate % (-1 = none) |
+| `minLinkRate` | number | minimum link receive rate % (-1 = none) |
+| `rfHop` | number | RF hop count (0 = unknown) |
+| `rfRole` | number | RF role: 0 unknown, 1 STA, 2 proxy STA, 4 CCO |
+
+The feed `topoEvent` (§3) carries the same data in bridge shape
+(`rssiEntries`/`neighborRates`/`neighborSnrs` as `{tei, value}`).
 
 Script object shapes are driven by the published `.proto` descriptor
 (snake_case field names become camelCase; `bytes` are number arrays;

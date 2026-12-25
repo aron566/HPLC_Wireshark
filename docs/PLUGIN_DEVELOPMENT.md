@@ -321,8 +321,9 @@ camelCase（新字段自动出现），另有 `index`/`epochMs`/`arrivalUs`/
 2. 入口：native `IMsduFeedPlugin::on_msdu_info(bytes)`
    （`MsduInfoFeed` protobuf 字节）；js/lua `on_msdu_info(msdu)`
    （proto 全字段 camelCase + `msdu.meta`，旧字段名别名保留，
-   差异表见 `HOST_API.md` §3；注意 `topoEvent` 为 null 时
-   simple_head 信道观测在脚本侧不可见）。
+   差异表见 `HOST_API.md` §3；`kind=OTHER` 且不带信道数据时
+   `topoEvent` 为 null，带信道数据的（如南网单跳无线发现列表）照常
+   投递，`kind` 为 `"other"`，信号字段见 `HOST_API.md` §4）。
 3. 发送口径：只发被接受且 `msdu.present=true` 的帧；内容为标量 +
    摘要 + TEI/MAC 学习对 + 拓扑事件，不含字段树与原始 MSDU 体
    （两槽恒空）。内置与外置解析器都发：Ext 生效时广播其

@@ -66,7 +66,8 @@
 ///       (srcTei/dstTei/sendType、srcMac/dstMac/staMac 与
 ///       topoEvent.ccoMac/senderMac、学习对 mac 为
 ///       "aa:bb:cc:dd:ee:ff"|null,topoEvent.kind 可读字符串、
-///       kind=OTHER 时 topoEvent=null,routes/upRoutes 元素另带
+///       kind=OTHER 且不带信道数据时 topoEvent=null(带信道数据的
+///       南网单跳无线发现列表照常投递),routes/upRoutes 元素另带
 ///       child/parent、sta/nextHop,leaves 字符串数组),旧脚本零
 ///       改动;同名冲突处旧表示胜出。无字段树、无原始 MSDU 体
 ///       (tree/msduBody 恒空数组)。差异表见 HOST_API.md §3。

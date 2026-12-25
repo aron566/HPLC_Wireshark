@@ -383,8 +383,12 @@ inline bool topo_event_for_plugin(const TopoEvent& e) {
 /// @brief 多站点/级联合并:把一段的事件并入帧级首事件 + 后续事件
 /// @details 首事件 kind 决定 topo_input 的 frame_kind(离线复活证据),
 ///          故真拓扑事件(kind≠Other)优先占首位:首位若只是信道数据(kind=Other),
-///          让出并挪到后续事件;仅带信道数据的段只在首位为空时占首位(插件只收首事件),
+///          让出并挪到后续事件;仅带信道数据的段只在首位为空时占首位,
 ///          否则进后续事件;无事件也无信道数据的段不并入。
+///          限定:进后续事件的信道数据只经 MsduInfo.topo_extra_events 到达
+///          (订阅 feed、进程外插件 wire);旧入口 frame.topoEvent 只带首事件,
+///          topo_input 的单跳信道路径也只读首事件,故多站点帧里首事件之外的
+///          信道数据这两处仍收不到。
 inline void topo_merge_segment_event(TopoEvent& first, QVector<TopoEvent>& extras,
                                      const TopoEvent& seg) {
     if (seg.kind != TopoEventKind::Other) {
