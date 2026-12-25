@@ -186,6 +186,7 @@ public:
     /// @details 供插件市场对话框在已安装列表显示“插件需要重启”徽标。
     ///          运行时存在时看 disabled 标志;运行时已退役则看清单是否登记过
     ///          (登记过 = 曾经启动成功,现已停用);从未启动过的返回 false。
+    ///          清单目录已不存在(已卸载)一律返回 false。
     bool plugin_needs_restart(const QString& protocol_id) const;
     /// @brief 插件是否处于未加载状态(崩溃/断连/心跳或解析超时/握手失败后)
     /// @details 供插件市场已安装列表显示“未加载”徽标(用户 2026-12-19
@@ -402,6 +403,10 @@ private:
     /// @brief 超时扫描(GUI 线程定时器):过期的异步请求丢弃 seq 并以失败回调
     void sweep_async_timeouts();
     PluginRuntime* find_runtime(const QString& protocol_id) const;
+    /// @brief 清理已卸载插件的登记(清单目录已不存在):摘 m_known_manifests
+    ///        与 m_not_loaded,使 plugin_needs_restart 不再报真、restart_all
+    ///        不再尝试重启它(卸载只删目录,不经管理器注销)
+    void prune_uninstalled();
     void check_heartbeats();
     /// @brief 扫描目录得到去重后的清单列表(canonical 目录去重 + 协议 id 去重)
     /// @details load_all / restart_all 共用:两者都必须以磁盘为准,

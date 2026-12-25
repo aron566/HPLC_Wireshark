@@ -812,6 +812,32 @@ bench:
         const int ok5c = parse_in_worker(gfx, 200, nullptr, &gok, &gtot);
         check("restart re-enabled plugin: parses answered after restart", ok5c == 200);
     }
+
+    // R6 卸载残留:模拟市场卸载 lua_gfx_nofont(stop_all 释放占用→删目录→
+    //   load_all 重载):已卸载插件不再报 needs_restart,restart_all 不尝试
+    //   它、不计失败(只重启其余两个)。
+    {
+        pm.stop_all();
+        check("uninstall residue: plugin dir removed",
+              QDir(plugins + QStringLiteral("/lua_gfx_nofont")).removeRecursively());
+        check("uninstall residue: uninstalled plugin not needs-restart",
+              !pm.plugin_needs_restart(gnf));
+        pm.load_all(plugins);
+        spin_until([&] { return pm.is_plugin_protocol(echo) &&
+                                pm.is_plugin_protocol(gfx); }, 15000);
+        check("uninstall residue: remaining plugins reload after uninstall",
+              pm.is_plugin_protocol(echo) && pm.is_plugin_protocol(gfx) &&
+                  !pm.is_plugin_protocol(gnf));
+        check("uninstall residue: still not needs-restart after reload",
+              !pm.plugin_needs_restart(gnf));
+        const PluginRestartAllResult r6 = pm.restart_all();
+        check("uninstall residue: restart_all excludes uninstalled, no failure",
+              r6.attempted == 2 && r6.ok == 2 && r6.skipped_disabled == 0);
+        spin_until([&] { return pm.is_plugin_protocol(echo) &&
+                                pm.is_plugin_protocol(gfx); }, 15000);
+        check("uninstall residue: remaining plugins handshaked again",
+              pm.is_plugin_protocol(echo) && pm.is_plugin_protocol(gfx));
+    }
 #endif
 
     // ④ stop_all 期间/之后的迟到请求立即失败返回(不挂起)

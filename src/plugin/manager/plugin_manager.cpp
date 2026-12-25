@@ -307,8 +307,26 @@ void PluginManager::load_all(const QString& plugins_dir) {
     load_all(QStringList() << plugins_dir);
 }
 
+void PluginManager::prune_uninstalled() {
+    QStringList gone;
+    {
+        QWriteLocker wl(&m_plugins_lock);
+        for (auto it = m_known_manifests.begin();
+             it != m_known_manifests.end();) {
+            if (!QDir(it.value().dir_path).exists()) {
+                gone.append(it.key());
+                it = m_known_manifests.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+    for (const QString& pid : gone) m_not_loaded.remove(pid);
+}
+
 void PluginManager::load_all(const QStringList& plugins_dirs) {
     m_plugins_dirs = plugins_dirs;  // 记下根目录:restart_all 要按它重扫
+    prune_uninstalled();  // 市场卸载后重载:先清已删目录的登记残留
     const QList<PluginManifest> manifests = scan_manifests_all(plugins_dirs);
     for (const PluginManifest& m : manifests) {
         if (!m.enabled) {
@@ -344,9 +362,14 @@ quint32 PluginManager::plugin_capabilities(const QString& protocol_id) const {
 
 bool PluginManager::plugin_needs_restart(const QString& protocol_id) const {
     const PluginRuntime* rt = find_runtime(protocol_id);
-    if (rt) return rt->disabled.load();
+    if (rt) {
+        // 目录已删(已卸载)不算需重启:重启也无从重建
+        return rt->disabled.load() && QDir(rt->manifest.dir_path).exists();
+    }
     QReadLocker rl(&m_plugins_lock);
-    return m_known_manifests.contains(protocol_id);
+    const auto it = m_known_manifests.find(protocol_id);
+    return it != m_known_manifests.end() &&
+           QDir(it.value().dir_path).exists();
 }
 
 bool PluginManager::plugin_not_loaded(const QString& protocol_id) const {
@@ -1395,6 +1418,7 @@ bool PluginManager::restart_plugin(const QString& protocol_id) {
 }
 
 PluginRestartAllResult PluginManager::restart_all() {
+    prune_uninstalled();  // 已卸载的不尝试重启、不计失败
     // 以磁盘为准重扫:只遍历 m_known_manifests 会漏掉"装好但从未启动过"或
     // "刚拷进目录还没 load_all" 的插件,一键重载对它们完全无效。
     QList<PluginManifest> manifests;
