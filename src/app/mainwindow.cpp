@@ -513,7 +513,8 @@ bool MainWindow::external_selection_unavailable() {
     if (sel.owner_plugin_id.isEmpty()) return false;
     auto available = [&] {
         return m_capture->external_unavailable_protocol_id().isEmpty() &&
-               PluginManager::instance().is_plugin_protocol(sel.protocol_id);
+               PluginManager::instance().is_plugin_protocol(
+                   sel.protocol_id, sel.owner_plugin_id);
     };
     if (available()) return false;
     // 分发器的 unavailable 标记可能已过期(插件此后 ready),也可能握着

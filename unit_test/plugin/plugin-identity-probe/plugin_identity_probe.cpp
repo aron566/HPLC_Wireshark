@@ -15,8 +15,13 @@
 ///          qWarning 告警,native 与已声明者不告警。
 ///          探针机制:自复制为 bplc-plugin-host 的 fake host,按清单
 ///          声明发 Hello;feed/parse 到达落盘供断言。
+///          归属失效:同 protocol_id 两插件中归属者停用后,旧代理
+///          (含导出重剖探针模式)、直调与精确 parse、激活通知一律
+///          失败,is_plugin_protocol 不被未注册的同协议插件骗过,
+///          parse 不落到它头上。
 ///          旧代码跑本探针:无 protocol_id 清单无效、纯分析不加载;
-///          同 protocol_id 两插件扫描去重只剩一个;脚本解析器无告警。
+///          同 protocol_id 两插件扫描去重只剩一个;脚本解析器无告警;
+///          归属失效后 parse 回退落到未注册的同协议插件。
 ///          预期输出 `RESULT: ALL PASS (0 failures)`,exit 0。
 ///          必须以 ASan+UBSan 构建运行(build.sh 已加)。
 
@@ -34,6 +39,7 @@
 #include <cstdio>
 
 #include "plugin_manager.h"
+#include "plugin_parser_proxy.h"
 #include "plugin_ipc.h"
 #include "../fake_host_proto.h"
 #include "protocolfactory.h"
@@ -424,6 +430,110 @@ int main(int argc, char** argv) {
               protocol_owner_plugin_id(QStringLiteral("SHARED_2024")) ==
                   owner &&
               pm.is_plugin_protocol(QStringLiteral("SHARED_2024")));
+
+    // --- 归属失效:旧代理/直调/精确 parse 不得落到未注册的同协议插件 ---
+    {
+        // 归属仍在时经注册表工厂建旧代理(与下拉框选择/导出重剖同路),
+        // 并确认它绑定归属、parse 落到归属者
+        ProtocolProviderPtr prov = find_protocol_for_owner(
+            QStringLiteral("SHARED_2024"), owner);
+        std::unique_ptr<IProtocolParser> old_proxy =
+            prov ? prov->create_parser() : nullptr;
+        auto* proxy = dynamic_cast<PluginParserProxy*>(old_proxy.get());
+        check("owner-loss setup: registry proxy bound to owner",
+              proxy && proxy->registration_id() == owner);
+        const int owner_parses_before =
+            read_file(owner_dir + QStringLiteral("/parse.txt"))
+                .count(QStringLiteral("parse"));
+        {
+            BplcFrame frame;
+            MsduState msdu;
+            const ParseResult r =
+                old_proxy ? old_proxy->parse(frame, msdu, ParseFilter{})
+                          : ParseResult{};
+            check("owner-loss setup: bound proxy parses via owner",
+                  r.accept && r.msdu.summary == owner);
+        }
+        // 导出重剖同款探针模式:归属失效后同样不得被顶替出结果
+        if (old_proxy) old_proxy->set_probe_mode(true);
+
+        // 停用归属者(meta.json 禁用 + 重扫),loser 保持 ready
+        check("owner-loss setup: owner disabled in meta.json",
+              write_file(owner_dir + QStringLiteral("/meta.json"),
+                         QByteArrayLiteral("{\"enabled\": false}\n")));
+        pm.load_all(plugins);
+        check("owner-loss: owner gone, registration drained, loser ready",
+              spin_until(
+                  [&] {
+                      return protocol_owner_plugin_id(
+                                 QStringLiteral("SHARED_2024"))
+                                 .isEmpty() &&
+                             !pm.plugin_names().contains(owner) &&
+                             pm.plugin_names().contains(loser);
+                  },
+                  20000));
+        check("owner-loss: is_plugin_protocol not fooled by loser",
+              !pm.is_plugin_protocol(QStringLiteral("SHARED_2024")) &&
+                  !pm.is_plugin_protocol(QStringLiteral("SHARED_2024"),
+                                         owner) &&
+                  !pm.is_plugin_protocol(QStringLiteral("SHARED_2024"),
+                                         loser));
+        {
+            BplcFrame frame;
+            MsduState msdu;
+            const ParseResult r =
+                old_proxy ? old_proxy->parse(frame, msdu, ParseFilter{})
+                          : ParseResult{};
+            check("owner-loss: old proxy parse fails, not via loser",
+                  !r.accept &&
+                      r.reject_reason ==
+                          QLatin1String(kPluginUnavailableReason) &&
+                      !QFile::exists(loser_dir +
+                                     QStringLiteral("/parse.txt")) &&
+                      read_file(owner_dir + QStringLiteral("/parse.txt"))
+                              .count(QStringLiteral("parse")) ==
+                          owner_parses_before + 1);
+        }
+        {
+            BplcFrame frame;
+            MsduState msdu;
+            ParseResult r;
+            check("owner-loss: direct parse fails without owner",
+                  !pm.parse_via_plugin(QStringLiteral("SHARED_2024"),
+                                       frame, msdu, ParseFilter{}, &r) &&
+                      !QFile::exists(loser_dir +
+                                     QStringLiteral("/parse.txt")));
+            check("owner-loss: exact parse for loser/owner/empty fails",
+                  !pm.parse_via_plugin(QStringLiteral("SHARED_2024"), loser,
+                                       frame, msdu, ParseFilter{}, &r) &&
+                      !pm.parse_via_plugin(QStringLiteral("SHARED_2024"),
+                                           owner, frame, msdu,
+                                           ParseFilter{}, &r) &&
+                      !pm.parse_via_plugin(QStringLiteral("SHARED_2024"),
+                                           QString(), frame, msdu,
+                                           ParseFilter{}, &r) &&
+                      !QFile::exists(loser_dir +
+                                     QStringLiteral("/parse.txt")));
+        }
+        check("owner-loss: no new proxy for shared protocol or loser",
+              make_plugin_parser(QStringLiteral("SHARED_2024")) == nullptr &&
+                  make_plugin_parser(QStringLiteral("SHARED_2024"), loser) ==
+                      nullptr &&
+                  make_plugin_parser(QStringLiteral("SHARED_2024"), owner) ==
+                      nullptr);
+        check("owner-loss: activation notify refused for all bindings",
+              !pm.notify_parser_activated(QStringLiteral("SHARED_2024"),
+                                          owner, true) &&
+                  !pm.notify_parser_activated(QStringLiteral("SHARED_2024"),
+                                              loser, true) &&
+                  !pm.notify_parser_activated(QStringLiteral("SHARED_2024"),
+                                              QString(), true));
+        check("owner-loss: loser itself still ready by name",
+              pm.plugin_names().contains(loser) &&
+                  (pm.plugin_capabilities(loser) &
+                   plugin_ipc::kCapabilityHasParser) &&
+                  status.value(loser).contains(QStringLiteral("ready")));
+    }
 
     pm.stop_all();
     check("stop_all: shared registration drained",

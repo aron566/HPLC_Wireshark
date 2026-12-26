@@ -184,9 +184,10 @@ void PluginManager::stop_all() {
         // 被他人持有会被误摘)。同归属重复注册使 ref_count>1 时逐次
         // 注销排空,保证 stop_all 后无残留、重载重新注册不撞旧条目;
         // 未注册(registration_id 为空)时注销为无操作。
+        const QString reg_id = registration_id_of(rt);
         while (!rt->manifest.protocol_id.isEmpty() &&
                unregister_parser_for_owner(rt->manifest.protocol_id,
-                                           rt->registration_id) &&
+                                           reg_id) &&
                override_ref_count(rt->manifest.protocol_id) > 0) {
         }
     }
@@ -239,12 +240,28 @@ PluginRuntime* PluginManager::find_runtime(const QString& plugin_name) const {
 PluginRuntime* PluginManager::find_runtime_for_protocol(
     const QString& protocol_id) const {
     if (protocol_id.isEmpty()) return nullptr;
+    // 只认注册归属者:同 protocol_id 多插件时 parse 必须落到归属者
+    // 头上;归属者失效后无归属即失败,不回退未注册的同协议插件顶替。
+    // registration_id 在读锁内读,与握手写侧的写锁配对。
+    QReadLocker rl(&m_plugins_lock);
+    for (PluginRuntime* rt : m_plugins) {
+        if (rt->manifest.protocol_id != protocol_id) continue;
+        if (!rt->registration_id.isEmpty() &&
+            rt->registration_id == rt->manifest.name)
+            return rt;
+    }
+    return nullptr;
+}
+
+PluginRuntime* PluginManager::find_runtime_for_protocol_any(
+    const QString& protocol_id) const {
+    if (protocol_id.isEmpty()) return nullptr;
+    // 旧式身份寻址专用:归属者优先,无归属取任一同 protocol_id
+    // 运行时。parse/激活路径禁用本函数(见头文件)。
     QReadLocker rl(&m_plugins_lock);
     PluginRuntime* fallback = nullptr;
     for (PluginRuntime* rt : m_plugins) {
         if (rt->manifest.protocol_id != protocol_id) continue;
-        // 注册归属者即生效解析器:同 protocol_id 多插件时 parse/能力
-        // 判定必须落到它头上,不能落到未注册的同协议插件
         if (!rt->registration_id.isEmpty() &&
             rt->registration_id == rt->manifest.name)
             return rt;
@@ -253,10 +270,15 @@ PluginRuntime* PluginManager::find_runtime_for_protocol(
     return fallback;
 }
 
+QString PluginManager::registration_id_of(const PluginRuntime* rt) const {
+    QReadLocker rl(&m_plugins_lock);
+    return rt->registration_id;
+}
+
 PluginRuntime* PluginManager::find_runtime_any(const QString& plugin_id) const {
     if (plugin_id.isEmpty()) return nullptr;
     if (PluginRuntime* rt = find_runtime(plugin_id)) return rt;
-    return find_runtime_for_protocol(plugin_id);
+    return find_runtime_for_protocol_any(plugin_id);
 }
 
 QString PluginManager::identity_for(const QString& plugin_id) const {
@@ -267,7 +289,7 @@ QString PluginManager::identity_for(const QString& plugin_id) const {
             m_known_manifests.contains(plugin_id))
             return plugin_id;  // 身份 name 精确命中
     }
-    if (const PluginRuntime* rt = find_runtime_for_protocol(plugin_id))
+    if (const PluginRuntime* rt = find_runtime_for_protocol_any(plugin_id))
         return rt->manifest.name;
     QReadLocker rl(&m_plugins_lock);
     for (const PluginManifest& m : m_known_manifests)
@@ -442,13 +464,40 @@ QStringList PluginManager::plugin_names() const {
 }
 
 bool PluginManager::is_plugin_protocol(const QString& protocol_id) const {
-    const PluginRuntime* rt = find_runtime_for_protocol(protocol_id);
-    return rt && rt->ready && !rt->disabled;
+    if (protocol_id.isEmpty()) return false;
+    // 旧式就绪判定(见头文件):归属者就绪,或未声明 has_parser 的
+    // 面板/旧版插件就绪;声明 has_parser 却未拿到归属者不算,免得
+    // 归属失效后被同 protocol_id 的未注册插件骗过。capabilities 与
+    // registration_id 在读锁内读,与握手写侧的写锁配对。
+    QReadLocker rl(&m_plugins_lock);
+    for (const PluginRuntime* rt : m_plugins) {
+        if (rt->manifest.protocol_id != protocol_id) continue;
+        if (!rt->ready.load() || rt->disabled.load() ||
+            rt->retired.load())
+            continue;
+        const bool owner = !rt->registration_id.isEmpty() &&
+                           rt->registration_id == rt->manifest.name;
+        if (owner ||
+            !(rt->capabilities & plugin_ipc::kCapabilityHasParser))
+            return true;
+    }
+    return false;
+}
+
+bool PluginManager::is_plugin_protocol(const QString& protocol_id,
+                                       const QString& registration_id) const {
+    if (protocol_id.isEmpty() || registration_id.isEmpty()) return false;
+    const PluginRuntime* rt = find_runtime(registration_id);
+    if (!rt || rt->manifest.protocol_id != protocol_id) return false;
+    if (registration_id_of(rt) != registration_id) return false;
+    return rt->ready.load() && !rt->disabled.load() && !rt->retired.load();
 }
 
 quint32 PluginManager::plugin_capabilities(const QString& plugin_id) const {
     const PluginRuntime* rt = find_runtime_any(plugin_id);
-    return rt ? rt->capabilities : 0;
+    if (!rt) return 0;
+    QReadLocker rl(&m_plugins_lock);
+    return rt->capabilities;
 }
 
 bool PluginManager::plugin_needs_restart(const QString& plugin_id) const {
@@ -901,7 +950,7 @@ void PluginManager::handle_message(const QString& plugin_id,
                        << plugin_id;
             pbmsg::HelloAck ack;
             ack.set_ok(true);
-            ack.set_registration_id(rt->registration_id.toStdString());
+            ack.set_registration_id(registration_id_of(rt).toStdString());
             ack.set_host_wire_version(uint32_t(plugin_ipc::kWireFormatVersion));
             ack.set_host_api_version(uint32_t(plugin_ipc::kApiVersion));
             post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::HelloAck),
@@ -926,10 +975,6 @@ void PluginManager::handle_message(const QString& plugin_id,
             rt->last_pong_ms = steady_ms();
             rt->first_unanswered_ping_ms = 0;
             touch_activity(rt);   // 刚握手算活动:新插件前 idle_ms 内仍按活动间隔 Ping
-            // 写序:capabilities/registration_id 先写,ready 最后置真
-            // (feed/解析路径以 ready 原子为门读这两项,见 broadcast
-            // 注释;旧序 ready 在前与注释相反)。
-            rt->capabilities = caps;
             // 注册到协议注册表(协议 id → 代理;显示名取自 plugin.json,供界面协议列表)
             // 门控:has_parser 能力位才注册;未声明能力的老插件/面板插件不再进
             // 下拉框(仍保持 ready,可作面板/二次分析)。归属 = 注册唯一 id(写
@@ -950,7 +995,11 @@ void PluginManager::handle_message(const QString& plugin_id,
                     if (!register_external_parser_provider(
                             pid, rt->manifest.display_name,
                             rt->manifest.display_name_en,
-                            [pid]() { return make_plugin_parser(pid); },
+                            // 工厂捕获归属:由此建出的代理绑定本插件,
+                            // 归属失效后拒帧,不落到同协议其他插件
+                            [pid, reg_id]() {
+                                return make_plugin_parser(pid, reg_id);
+                            },
                             200, reg_id)) {
                         qWarning() << "PluginManager: plugin" << plugin_id
                                    << "failed to register external protocol" << pid
@@ -959,8 +1008,18 @@ void PluginManager::handle_message(const QString& plugin_id,
                     }
                 }
             }
-            rt->registration_id = reg_id;
-            rt->has_graphics_actual = has_graphics_actual;
+            // 写序:capabilities/registration_id 持写锁先写,ready
+            // 最后置真。worker 线程在读锁内读这两项(find/is_plugin_
+            // protocol/plugin_capabilities),写锁与之互斥;以 ready
+            // 原子为门的读路径(feed/解析)则靠 ready 写/读的同步边
+            // 看到写后的值。写锁不跨注册表调用与信号发射,避免锁序
+            // 耦合(m_plugins_lock 不与注册表锁嵌套)。
+            {
+                QWriteLocker wl(&m_plugins_lock);
+                rt->capabilities = caps;
+                rt->registration_id = reg_id;
+                rt->has_graphics_actual = has_graphics_actual;
+            }
             rt->ready = true;
             m_not_loaded.remove(plugin_id);  // 已重新加载:插件列表徽标随之清除
             emit plugin_status_changed(plugin_id, QString::fromLatin1(plugin_ipc::kStatusReady));
@@ -1217,16 +1276,15 @@ bool PluginManager::notify_parser_activated(const QString& protocol_id,
                                             const QString& registration_id,
                                             bool active) {
     // registration_id 即身份 name:同 protocol_id 多插件时按归属精确
-    // 寻址;无归属入参回退协议寻址(旧调用)。
-    PluginRuntime* rt = registration_id.isEmpty()
-                            ? find_runtime_for_protocol(protocol_id)
-                            : find_runtime(registration_id);
+    // 寻址;空归属无从绑定,一律拒绝,不回退协议寻址顶替。
+    if (registration_id.isEmpty()) return false;
+    PluginRuntime* rt = find_runtime(registration_id);
     if (!rt || rt->manifest.protocol_id != protocol_id)
         return false;  // 无此运行时(内置协议/插件未加载/归属已易主)
     // 注册 id 须与握手时赋予的一致:同协议 id 被另一插件接管时,旧归属的
-    // 激活/关闭信号绝不能发到新插件头上。registration_id 只在握手时写
-    // 一次(GUI 线程),与 capabilities 同款读法。
-    if (rt->registration_id != registration_id) return false;
+    // 激活/关闭信号绝不能发到新插件头上。持读锁快照比对,与握手
+    // 写侧的写锁配对(本函数可从任意线程调用,不能靠 ready 门)。
+    if (registration_id_of(rt) != registration_id) return false;
     if (!rt->ready.load() || rt->disabled.load() || rt->retired.load() ||
         !rt->connected.load())
         return false;  // 未就绪:不发,ready 到达后由调用方状态翻转补发
@@ -1595,8 +1653,36 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
                                    const ParseFilter& filter,
                                    ParseResult* result,
                                    const DisplayContext& display, bool probe) {
+    // 直调语义:只落到调用时刻的注册归属者,无归属即失败,不回退
+    // 同 protocol_id 的未注册插件。绑定归属的调用方走精确重载。
     PluginRuntime* rt = find_runtime_for_protocol(protocol_id);
     if (!rt) return false;
+    return parse_via_runtime(rt, frame, msdu, filter, result, display,
+                             probe);
+}
+
+bool PluginManager::parse_via_plugin(const QString& protocol_id,
+                                   const QString& registration_id,
+                                   const BplcFrame& frame, MsduState& msdu,
+                                   const ParseFilter& filter,
+                                   ParseResult* result,
+                                   const DisplayContext& display, bool probe) {
+    // 精确语义:只落到 registration_id 指定的归属者;归属失效/易主
+    // 即失败,绝不以同 protocol_id 的其他插件顶替。
+    if (protocol_id.isEmpty() || registration_id.isEmpty()) return false;
+    PluginRuntime* rt = find_runtime(registration_id);
+    if (!rt || rt->manifest.protocol_id != protocol_id) return false;
+    if (registration_id_of(rt) != registration_id) return false;
+    return parse_via_runtime(rt, frame, msdu, filter, result, display,
+                             probe);
+}
+
+bool PluginManager::parse_via_runtime(PluginRuntime* rt,
+                                    const BplcFrame& frame, MsduState& msdu,
+                                    const ParseFilter& filter,
+                                    ParseResult* result,
+                                    const DisplayContext& display,
+                                    bool probe) {
     // 退役/禁用/未就绪:不再发请求(socket 只由 IPC 线程触碰,这里不读 rt->socket)
     if (!rt->ready || rt->disabled || rt->retired.load()) return false;
     touch_activity(rt);   // 解析请求 = 插件在干活,心跳按活动间隔走
@@ -1671,7 +1757,7 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
         // 归属 = 注册唯一 id(未注册时为空,注销为无操作)。
         if (!rt->manifest.protocol_id.isEmpty())
             unregister_parser_for_owner(rt->manifest.protocol_id,
-                                        rt->registration_id);
+                                        registration_id_of(rt));
         const QString reason = r.reject_reason;
         const QString plugin_name = rt->manifest.name;
         QMetaObject::invokeMethod(this, [this, rt, plugin_name, reason, corrupt]() {
@@ -1723,7 +1809,7 @@ void PluginManager::disable_plugin(const QString& plugin_id,
     // 归属 = 注册唯一 id(未注册时为空,注销为无操作)
     if (!rt->manifest.protocol_id.isEmpty())
         unregister_parser_for_owner(rt->manifest.protocol_id,
-                                    rt->registration_id);
+                                    registration_id_of(rt));
     if (is_not_loaded_reason(reason))
         m_not_loaded.insert(name);
     emit plugin_status_changed(name, QString::fromLatin1(plugin_ipc::kStatusDisabledPrefix) + reason);

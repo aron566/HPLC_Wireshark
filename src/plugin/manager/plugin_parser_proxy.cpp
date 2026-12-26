@@ -1,9 +1,11 @@
 /// @file plugin_parser_proxy.cpp
 #include "plugin_parser_proxy.h"
 #include "plugin_manager.h"
+#include "protocolfactory.h"
 
-PluginParserProxy::PluginParserProxy(const QString& protocol_id)
-    : m_protocol_id(protocol_id) {}
+PluginParserProxy::PluginParserProxy(const QString& protocol_id,
+                                     const QString& registration_id)
+    : m_protocol_id(protocol_id), m_registration_id(registration_id) {}
 
 ProtocolVariant PluginParserProxy::variant() const {
     // 插件协议无对应枚举值:返回 GW_2022 占位。
@@ -22,8 +24,12 @@ ParseResult PluginParserProxy::parse(const BplcFrame& in, MsduState& msdu,
     // 内置/插件来回切换共用同一重组状态的问题。插件正常拒帧
     // (accept=false)走 parse_via_plugin 正常返回,不在此列。
     ParseResult r;
-    if (!PluginManager::instance().parse_via_plugin(m_protocol_id, in, msdu, f, &r,
-                                                    m_display, m_probe)) {
+    // 精确寻址:只落到绑定归属者。归属失效/易主或未绑定(归属为空)
+    // 时 parse 失败拒帧,不落到同 protocol_id 的其他插件;导出重剖
+    // 的探针模式同样走本路径,不会被非归属者顶替出字段树。
+    if (!PluginManager::instance().parse_via_plugin(
+            m_protocol_id, m_registration_id, in, msdu, f, &r, m_display,
+            m_probe)) {
         r.accept = false;
         if (r.reject_reason.isEmpty())
             r.reject_reason = QString::fromLatin1(kPluginUnavailableReason);
@@ -31,8 +37,18 @@ ParseResult PluginParserProxy::parse(const BplcFrame& in, MsduState& msdu,
     return r;
 }
 
-std::unique_ptr<IProtocolParser> make_plugin_parser(const QString& protocol_id) {
-    if (!PluginManager::instance().is_plugin_protocol(protocol_id))
+std::unique_ptr<IProtocolParser> make_plugin_parser(
+    const QString& protocol_id, const QString& registration_id) {
+    if (!PluginManager::instance().is_plugin_protocol(protocol_id,
+                                                      registration_id))
         return nullptr;
-    return std::make_unique<PluginParserProxy>(protocol_id);
+    return std::make_unique<PluginParserProxy>(protocol_id, registration_id);
+}
+
+std::unique_ptr<IProtocolParser> make_plugin_parser(const QString& protocol_id) {
+    // 直调语义:绑定注册表当前归属者;无归属者不建代理(面板/未注册
+    // 插件的就绪状态不冒充外置解析器)。
+    const QString owner = protocol_owner_plugin_id(protocol_id);
+    if (owner.isEmpty()) return nullptr;
+    return make_plugin_parser(protocol_id, owner);
 }

@@ -110,11 +110,18 @@ struct PluginRuntime {
     std::atomic<bool> ready{false};     ///< 握手完成
     std::atomic<bool> disabled{false};  ///< 崩溃/错误后禁用
     /// @brief 握手时 host 声明的能力位(plugin_ipc::kCapability*;0 = 未声明/旧版 host)
+    /// @details 只在握手时写一次:GUI 线程持 m_plugins_lock 写锁写入,
+    ///          写后才置 ready(原子)。跨线程读须持读锁,或先观察到
+    ///          ready 为真再读(ready 的原子写/读构成同步边)。
     quint32 capabilities = 0;
     /// @brief manager 在握手时赋予的注册唯一 id(插件的注册名 = manifest.name);
     ///        空 = 未注册外置解析器。注册表归属与下拉框选择键都用它,不再用
     ///        裸 protocol_id:同一插件重启后 id 不变(已保存的选择仍有效),
     ///        两个插件提供同一协议 id 时归属不同,不再相撞
+    /// @details 同 capabilities:握手时 GUI 线程持 m_plugins_lock 写锁
+    ///          写一次、写后才置 ready;跨线程读须持读锁(见
+    ///          registration_id_of),或先观察到 ready 为真再读。
+    ///          重复 Hello 不重写本字段。
     QString registration_id;
     std::atomic<bool> connected{false}; ///< host 已连上且未断开(IPC 线程写,任意线程读)
     std::atomic<bool> retired{false}; ///< stop_all 已退役:对象本体延迟到
@@ -209,8 +216,20 @@ public:
     QStringList plugin_protocol_ids() const;
     /// @brief 运行中插件身份列表(manifest.name;纯分析插件也在内)
     QStringList plugin_names() const;
-    /// @brief 协议 id 是否来自插件
+    /// @brief 协议 id 下是否有就绪插件(旧式就绪判定)
+    /// @details 注册归属者就绪时为真;未声明 has_parser 的面板/旧版
+    ///          插件就绪时亦为真(只表示插件就绪,不表示外置解析器
+    ///          可用)。声明 has_parser 却未拿到注册归属者不算:归属者
+    ///          失效后同 protocol_id 的未注册插件不得顶替生效解析器。
+    ///          已绑定归属的选择请用带 registration_id 的重载精确判定。
     bool is_plugin_protocol(const QString& protocol_id) const;
+    /// @brief 指定归属的外置解析器是否就绪(精确判定)
+    /// @details registration_id 为空、归属运行时不存在、其
+    ///          protocol_id/registration_id 与入参不符,或未就绪/已
+    ///          禁用/已退役时一律为假,不以同 protocol_id 的其他
+    ///          插件顶替。
+    bool is_plugin_protocol(const QString& protocol_id,
+                            const QString& registration_id) const;
     /// @brief 插件握手时声明的能力位(0 = 未声明/旧版 host);供探针与诊断用
     /// @param plugin_id 身份 name(或旧式 protocol_id 回退解析)
     quint32 plugin_capabilities(const QString& plugin_id) const;
@@ -231,13 +250,28 @@ public:
     /// @details 供 MainWindow 状态栏点名失效的外置解析器插件。
     QString plugin_display_name(const QString& plugin_id) const;
 
-    /// @brief 经插件解析一帧(阻塞,worker 线程调用)
+    /// @brief 经插件解析一帧(阻塞,worker 线程调用;直调语义)
+    /// @details 直调语义:调用时刻解析当前注册归属者并落到它头上,
+    ///          无归属者即失败,不回退同 protocol_id 的未注册插件。
+    ///          已绑定归属的代理/选择不得用本重载(归属易主后会落到
+    ///          新归属者),须用带 registration_id 的精确重载。
     /// @param probe 探针模式(导出字段树重剖等只读重剖):超时/响应损坏
     ///              只让本次调用失败,不禁用插件、不注销注册表、不发
     ///              plugin_status_changed——导出不应误触发停采集,插件
     ///              是否真失效由采集路径自己的解析判定
     /// @return ok=false 时 result.accept=false 且 reject_reason 置错误信息
     bool parse_via_plugin(const QString& protocol_id,
+                        const BplcFrame& frame, MsduState& msdu,
+                        const ParseFilter& filter, ParseResult* result,
+                        const DisplayContext& display = DisplayContext(),
+                        bool probe = false);
+    /// @brief 经指定归属的插件解析一帧(阻塞,worker 线程调用;精确语义)
+    /// @details 只落到 registration_id 指定的注册归属者:入参为空、
+    ///          归属运行时不存在或其 protocol_id/registration_id 与
+    ///          入参不符即失败,绝不以同 protocol_id 的其他插件
+    ///          顶替。代理与导出重剖走本重载。
+    bool parse_via_plugin(const QString& protocol_id,
+                        const QString& registration_id,
                         const BplcFrame& frame, MsduState& msdu,
                         const ParseFilter& filter, ParseResult* result,
                         const DisplayContext& display = DisplayContext(),
@@ -261,8 +295,9 @@ public:
     ///          内置/注销/能力消失时发 false,插件收到后自己关窗(宿主不杀
     ///          插件进程)。写出经 post_message 排队到 IPC 线程,与 A-1
     ///          feed 同款,不阻塞调用方;best-effort,无 ack。
-    /// @return true = 已排队发出;false = 未发(无此运行时 / registration_id
-    ///         不匹配 / 未 ready / 已禁用/退役/断开)。未 ready 时不发,
+    /// @return true = 已排队发出;false = 未发(registration_id 为空 /
+    ///         无此运行时 / registration_id 不匹配 / 未 ready / 已
+    ///         禁用/退役/断开)。未 ready 时不发,
     ///         ready 到达后由 MainWindow 的状态翻转补发。
     bool notify_parser_activated(const QString& protocol_id,
                                  const QString& registration_id,
@@ -510,10 +545,26 @@ private:
     ///        (旧调用方/探针传 protocol_id;同 protocol_id 多运行时取
     ///        解析器注册归属者,无归属取 name 序首个)。空串恒不命中
     ///        (纯分析插件 protocol_id 为空,不能被空串寻址)。
+    /// @details 仅供身份类旧式寻址(显示名/能力位/图形/文本等以
+    ///          protocol_id 代 name 的调用);parse 与激活通知不得用
+    ///          它选运行时,否则未注册的同协议插件会顶替归属者。
     PluginRuntime* find_runtime_any(const QString& plugin_id) const;
-    /// @brief 协议寻址:protocol_id → 生效解析器运行时(注册归属优先,
-    ///        无归属回退任一同协议运行时,保旧 parse 直调语义)
+    /// @brief 协议寻址:protocol_id → 注册归属者运行时
+    /// @details 只认 registration_id 非空且等于自身 name 的归属者;
+    ///          无归属者返回空,不回退任一同 protocol_id 运行时。
     PluginRuntime* find_runtime_for_protocol(const QString& protocol_id) const;
+    /// @brief 旧式协议寻址:归属者优先,无归属取任一同 protocol_id
+    ///        运行时(name 序首个);仅供 find_runtime_any/identity_for
+    ///        的身份类回退,parse 路径禁用(理由见 find_runtime_any)。
+    PluginRuntime* find_runtime_for_protocol_any(
+        const QString& protocol_id) const;
+    /// @brief 持读锁快照 registration_id(与握手写侧的写锁配对)
+    QString registration_id_of(const PluginRuntime* rt) const;
+    /// @brief parse 本体:运行时已由调用方按直调/精确语义选定
+    bool parse_via_runtime(PluginRuntime* rt, const BplcFrame& frame,
+                           MsduState& msdu, const ParseFilter& filter,
+                           ParseResult* result,
+                           const DisplayContext& display, bool probe);
     /// @brief 把入参(name 或旧式 protocol_id)解析为身份 name;未知回空
     QString identity_for(const QString& plugin_id) const;
     /// @brief 清理已卸载插件的登记(清单目录已不存在):摘 m_known_manifests

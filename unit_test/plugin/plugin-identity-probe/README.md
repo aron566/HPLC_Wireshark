@@ -11,7 +11,9 @@
     以 name 加载收 feed、不注册解析器、不进下拉框、HelloAck 注册 id 空；
   - `id-shared-a` / `id-shared-b`：同 `protocol_id=SHARED_2024` 不同
     name → 两者共存 ready，注册归属唯一（先到先得），parse 按
-    protocol_id 落到归属者；按 name 重启 loser 不影响归属；
+    protocol_id 落到归属者；按 name 重启 loser 不影响归属；归属者
+    停用后旧代理（含探针模式）、直调与精确 parse、激活通知一律
+    失败，`is_plugin_protocol` 不被未注册的 loser 骗过；
   - `id-script-nowin`：js 解析器未声明 `provides_windows` → 加载时
     qWarning 明确告警（1B）；
   - `id-script-win`（已声明）与 `id-native-nowin`（native 走宿主渲染）
