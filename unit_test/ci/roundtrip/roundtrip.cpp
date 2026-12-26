@@ -567,7 +567,7 @@ void serial_regressions() {
 
 void malformed_frame_regressions() {
     const QByteArray valid = wire(1000);
-    // 用户 2026-11 裁决,方案 A:非法/悬空 0x3D 当普通数据,不再 DROP
+    // ,方案 A:非法/悬空 0x3D 当普通数据,不再 DROP
     // (原因与"禁止改回严格"见 docs/unescape_lenient_rationale.md)
     QByteArray invalid_escape = valid;
     invalid_escape[1] = char(0x3D);  // 0x3D 后接 0x00,不是合法补码

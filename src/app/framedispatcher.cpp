@@ -76,7 +76,7 @@ void DispatcherWorker::on_frame(const BplcFrame& frame, quint64 credit_gen) {
     // A-1 MsduInfo feed:解析结果广播给订阅的二次分析插件。挂点须在
     // prepare_entry 之前(prepare_entry 会移走 r.msdu);只发接受帧的完整
     // MSDU(r.accept && r.msdu.present)。外置解析器生效时同样照发:广播
-    // 的是外置 ParseResult 里带的 MsduInfo(用户 2026-12-22 定版),
+    // 的是外置 ParseResult 里带的 MsduInfo,
     // 否则选外置解析器看帧时其他订阅者一条都收不到;来源由
     // FrameMeta.protocol 的插件位(0x80)标明。广播给全部订阅者,
     // 解析器插件自己订阅了也会收到自己帧的广播,不特判来源。
@@ -110,7 +110,7 @@ FrameDispatcher::FrameDispatcher(QObject* parent)
         // 一律不顶替——不拿同 id 内置、更不拿国网 2026 冒充所选协议
         // (旧行为选 NW_2026 (Ext) 失效时会静默落到 GW_2026)。标记
         // unavailable 并拒绝起 worker,MainWindow 拒绝开始采集、状态栏
-        // 提示,由用户重新选择(用户 2026-12-19 定)。插件 ready 到达
+        // 提示,由用户重新选择。插件 ready 到达
         // 后空闲重建,本路径自然取到代理。
         ProtocolProviderPtr p =
             find_protocol_for_owner(sel.protocol_id, sel.owner_plugin_id);

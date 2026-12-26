@@ -506,7 +506,7 @@ void MainWindow::wire_signals() {
 /// @details 覆盖两条路径:分发器构建时已标记 unavailable(条目注销/
 ///          未就绪),以及分发器仍握着崩溃前代理(插件已死但未重建)。
 ///          不顶替同 id 内置或其他协议,状态栏点名提示,等用户在
-///          下拉框重新选择(用户 2026-12-19 定)。
+///          下拉框重新选择。
 bool MainWindow::external_selection_unavailable() {
     const ProtocolSelection sel =
         decode_protocol_selection(appcfg::protocol());
@@ -525,7 +525,7 @@ bool MainWindow::external_selection_unavailable() {
     m_status_left->setText(
         trl::L("所选外置解析器插件 %1 不可用,未开始采集,请重新选择协议")
             .arg(PluginManager::instance().plugin_display_name(
-                sel.owner_plugin_id)));  // 身份键=name(2A)
+                sel.owner_plugin_id)));  // 身份键=name
     return true;
 }
 
@@ -693,7 +693,7 @@ void MainWindow::apply_external_parser_ui() {
 void MainWindow::on_plugin_status_changed(const QString& plugin_id, const QString& status) {
     const ProtocolSelection sel =
         decode_protocol_selection(appcfg::protocol());
-    // plugin_id 为身份 name(2A):与选择串的归属比,不与 protocol_id 比
+    // plugin_id 为身份 name:与选择串的归属比,不与 protocol_id 比
     const bool selected = !sel.owner_plugin_id.isEmpty() &&
                           sel.owner_plugin_id == plugin_id;
     if (status == QLatin1String(plugin_ipc::kStatusReady)) {
@@ -1223,7 +1223,7 @@ const I18nRegMainWindow g_i18n_reg_mainwindow;
 // =====================================================================
 void MainWindow::setup_plugin_ui() {
     register_plugin_panel_i18n();  // 先注册翻译,再 trl::L("插件"...)
-    // 3A 单实例:面板/解析/总线同走 PluginManager 的 host 进程,
+    // 单实例:面板/解析/总线同走 PluginManager 的 host 进程,
     // 主进程不再载入第二份插件(native .so 只进 host)。
     // 当前主题/语言先存入 manager:插件 ready 时 HelloAck 后自动下发
     {
@@ -1331,7 +1331,7 @@ void MainWindow::load_plugin_dirs(const QStringList& dirs) {
 void MainWindow::on_open_plugin_market() {
     PluginMarketDialog dlg(this);
     // 更新/卸载删除旧目录前停掉全部 host 子进程释放 DLL 文件锁
-    // (3A 单实例:native 只载入 host,主进程无第二份占用)
+    // (单实例:native 只载入 host,主进程无第二份占用)
     dlg.set_unload_cb([]() { PluginManager::instance().stop_all(); });
     // 卸载后安装/删除失败:立即恢复加载(不必等关闭对话框)
     auto reload_all = [this]() {

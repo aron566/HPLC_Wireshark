@@ -4,7 +4,7 @@ NW_2026 UL-OFDMA 类型 1 逐站 CRC 进 `mpdu.pb_crc_oks` 回归用例。
 
 ## 测什么
 
-载波 SOF version=2、多站合成帧（用户 2026-10-30 定：逐站 CRC 进
+载波 SOF version=2、多站合成帧（逐站 CRC 进
 `mpdu.pb_crc_oks`，且该字段只针对 PB 块 CRC）：
 
 - 无 trigger 时 UL 帧：无站点、`pb_crc_oks` 为空（不凭空造项）；

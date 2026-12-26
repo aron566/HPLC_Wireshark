@@ -42,7 +42,7 @@ Envelope 由 `plugin_ipc::encode_frame` / `decode_frame` 统一编码和校验�
 | 53 | `EventAck` | host→app | `{seq, needs_redraw}` |
 | 54 | `RequestRedraw` | host→app | 插件主动请求重绘，best-effort |
 | 60 | `PluginMessage` | 双向 | 插件总线：`{from, to, topic, payload}`，主程序中转、按插件名寻址，payload 上限 512 KiB、每发送方 100 条/秒，超限丢弃计数 |
-| 61 | `PanelFrame` | app→host | 3A 面板喂帧，best-effort，只发会 parse 的插件；生效外置解析器同帧已走 ParseRequest 时 host 去重不重剖 |
+| 61 | `PanelFrame` | app→host | 面板喂帧，best-effort，只发会 parse 的插件；生效外置解析器同帧已走 ParseRequest 时 host 去重不重剖 |
 | 62/63 | `TextRequest`/`TextResponse` | 双向 | 面板文本函数（回放/报表）异步请求/应答 |
 | 64 | `FrameSelected` | app→host | 主界面帧选中（单击/双击）通知 |
 | 65 | `UiEnvironment` | app→host | 主题/语言（`host.getEnv`），HelloAck 后一份 + 切换时下发 |
@@ -52,7 +52,7 @@ Envelope 由 `plugin_ipc::encode_frame` / `decode_frame` 统一编码和校验�
 | 69 | `DiagAlarms` | host→app | 诊断面板告警批量 |
 | 70 | `PanelReset` | app→host | 面板重置：host 内后端完整重初始化 |
 
-3A 单实例收敛后主进程不再载入第二份插件：面板、解析、总线同走
+单实例收敛后主进程不再载入第二份插件：面板、解析、总线同走
 host 进程，native `.so` 只进 host，总线按名只投递一次（含自寻址）。
 61–70 为 append-only 新增，wire 最小支持不变；旧 host 忽略未知类型，
 其面板降级为只有渲染/图形事件（文本/统计/告警/帧选中/主题/host
@@ -69,7 +69,7 @@ host 不计入面板统计/告警。
 节点 10000 预算在转换层执行，超限按损坏响应停用插件。旧 Qt
 `QDataStream` 编解码（`plugin_serialization`）已删除。
 
-兼容只设最小支持版本（用户 2026-12-21 定版）：
+兼容只设最小支持版本：
 
 - 清单 `api_version` 与 Hello 的 `api_version`/`min_host_wire` 都是
   插件要求的**最低**宿主版本；宿主 api/wire ≥ 声明值即加载、无上限，
@@ -162,7 +162,7 @@ manager 只信线上的值；未声明按 0 对待。已知位：
 - 只发被接受且 `msdu.present == true` 的帧；拒帧与 present=false
   不发。内容为标量 + 摘要 + TEI/MAC 学习对 + 拓扑事件，不含字段树
   （`tree`）与原始 MSDU 体（`msdu_body`），两槽在 feed 里恒空。
-- 内置与外置解析器都发（用户 2026-12-22 定版）：外置（Ext）解析器
+- 内置与外置解析器都发：外置（Ext）解析器
   生效时，广播的是其 `ParseResult` 里带的 `MsduInfo`，选外置解析器
   看帧不影响其他订阅者拿数据。来源看 `FrameMeta.protocol` 的插件位
   `0x80`（置位 = 外置解析）；`FrameMeta.sof_kind` 为源帧 SOF 分类。

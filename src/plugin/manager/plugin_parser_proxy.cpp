@@ -16,7 +16,7 @@ ProtocolVariant PluginParserProxy::variant() const {
 ParseResult PluginParserProxy::parse(const BplcFrame& in, MsduState& msdu,
                                      const ParseFilter& f) {
     // 生效外置解析器失效(崩溃/超时/注销)时不再逐帧懒回退内置续跑:
-    // 用户 2026-12-19 定——停止采集、状态栏亮异常,由用户重新选择协议
+    // ——停止采集、状态栏亮异常,由用户重新选择协议
     // 后再启动(停采集由 MainWindow 收 plugin_status_changed 后执行)。
     // 本层只负责不如实冒充:插件不可用即拒收并点明原因,绝不拿同 id
     // 内置或其他协议的结果顶替;状态信号到达前的竞态窗口里至多拒掉

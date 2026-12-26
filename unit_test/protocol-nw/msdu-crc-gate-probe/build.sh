@@ -1,5 +1,5 @@
 #!/bin/bash
-# MSDU CRC32 三态门控探针(用户 2026-11 裁决)—— 跨平台构建/运行
+# MSDU CRC32 三态门控探针—— 跨平台构建/运行
 # 用法:
 #   QT_ROOT=C:/Qt/6.11.2/mingw_64 bash build.sh    # Windows
 #   QT_ROOT=/usr/lib/qt6 bash build.sh              # Linux / CI

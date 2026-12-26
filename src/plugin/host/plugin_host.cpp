@@ -302,7 +302,7 @@ void PluginHost::apply_backend_hooks() {
             self->send_message(plugin_ipc::MsgType::PluginMessage,
                                plugin_ipc::serialize_message(msg));
         });
-    // 主界面控制(3A:原进程内引擎回调改走 IPC):host.jumpToFrame /
+    // 主界面控制(原进程内引擎回调改走 IPC):host.jumpToFrame /
     // host.showTable → 主进程 MainWindow 跳帧/弹表。回调可能在插件
     // 自己的线程触发,send_message 已做跨线程排队。
     m_backend->set_host_jump_callback([self](qint64 frame_index) {
@@ -676,7 +676,7 @@ void PluginHost::handle_parse_request(const QByteArray& payload) {
             QString err;
             m_backend->set_display_context(display);
             r = m_backend->parse(frame, msdu, filter, &err);
-            // 面板记账(3A 单实例):生效解析器的这次 parse 即面板那次,
+            // 面板记账(单实例):生效解析器的这次 parse 即面板那次,
             // PanelFrame 同帧去重不再剖。probe 重剖不计、不作去重锚。
             if (!req.probe()) {
                 account_parse(r, err.isEmpty(), display.row_index);

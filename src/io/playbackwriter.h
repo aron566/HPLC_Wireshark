@@ -57,7 +57,7 @@ inline QByteArray escape_frame_data(const QByteArray& data) {
     return esc;
 }
 
-/// @brief 宽松反转义(用户 2026-11 裁决,方案 A)。
+/// @brief 宽松反转义（方案 A）。
 ///   0x3D 后接 C1/C2/C3 ⇒ 正常还原为 3C/3D/3E;
 ///   0x3D 后接其它字节 ⇒ 把 0x3D 当普通数据字节输出,记入 lenient_fixes,后继字节按普通字节继续处理;
 ///   0x3D 悬空在流末尾 ⇒ 输出 0x3D 本身,记入 lenient_fixes。

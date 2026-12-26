@@ -1,7 +1,7 @@
 /// @file plugin_unregister_fallback_probe.cpp
 /// @brief 外置解析器注销后不顶替:分发器标记 unavailable、不解析;
 ///        注册到达采集中不切换、空闲时切换,重新注册后恢复。
-/// @details 用户 2026-12-19 定:生效外置解析器崩溃/超时 → 停止采集、
+/// @details 生效外置解析器崩溃/超时 → 停止采集、
 /// 状态栏亮异常、用户重新选择,不自动回退内置。本探针在
 /// FrameDispatcher 层验证构建期语义(MainWindow 停采集接线为代码审查
 /// 覆盖,槽逻辑见 on_plugin_status_changed):

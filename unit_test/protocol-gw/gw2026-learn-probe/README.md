@@ -40,7 +40,7 @@ FRAME 12/13 按 MPDU 源 TEI 回填学到 `9:…09`，见 `src/protocol/common/r
 | FRAME 15 G12-2022-icv-fail | HDC 1.0 单跳简头无线发现，篡改 ICV 1 bit | Fail：`sum=[] pairs=[-]`（摘要清空不学） |
 
 说明：
-- 单跳简头 ICV 三态（用户 2026-11 裁决：简头也要验证 ICV）：正确 ⇒ Ok（学）、
+- 单跳简头 ICV 三态（简头也要验证 ICV）：正确 ⇒ Ok（学）、
   篡改 ⇒ Fail（摘要清空、只留 CRC 证据、不学）、截断 ⇒ N/A（不标红、PB span 回退）。
   整链路（SOF→PB→MSDU）只测 Ok/Fail；N/A（ICV 字节截断）在 PB 块 132B 零填充下
   会被掩盖成 4B 伪 ICV 判 FAIL，故改由 `gw-icv-probe` 直测 MSDU body。

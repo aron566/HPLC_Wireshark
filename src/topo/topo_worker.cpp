@@ -270,7 +270,7 @@ bool TopoReplayWorker::apply_frame(const TopoFrameInput& f, TopoStateMap& states
                                       f.restart_count, f.epoch_ms, f.frame_index,
                                       f.is_rf, true, f.frame_kind, &did_revive)) mark();
         // 身份复活即时呈现:纯复活帧也发 live_state_changed 全量
-        // 快照,不区分推测/显式(用户 2026-12-25 定版)。
+        // 快照,不区分推测/显式。
         if (did_revive) mark();
         if (f.msdu_src_mac) {
             auto pit = ts.pending.find(f.msdu_src_mac);

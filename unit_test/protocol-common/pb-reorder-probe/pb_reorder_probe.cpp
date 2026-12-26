@@ -394,7 +394,7 @@ static void test_single_bad_crc_span_gate() {
         check(QString("%1: bad CRC still marks frame").arg(label).toUtf8().constData(),
               !info.pb_crc_ok && info.pb_crc_oks.size() == 2
               && !info.pb_crc_oks[bad_block]);
-        // 交付口径(用户 2026-11-13 定):重组完整即交付体流,span 是否干净只经
+        // 交付口径:重组完整即交付体流,span 是否干净只经
         // 出参透传(MSDU CRC 不可用时才作 PB 回退),不再是交付门。
         check(QString("%1: delivery no longer gated by span").arg(label).toUtf8().constData(),
               complete.size() == 2 * body_len);
@@ -442,7 +442,7 @@ static void test_out_of_order_bad_crc_span() {
               info.pb_crc_oks.size() == 2
               && !info.pb_crc_oks[bad_arrival]
               && info.pb_crc_oks[1 - bad_arrival]);
-        // 交付口径(用户 2026-11-13 定):重组完整即交付体流;span_clean 仍按
+        // 交付口径:重组完整即交付体流;span_clean 仍按
         // seq 序(非到达序)判定——坏块在 seq 前段/后段不再决定交付与否,只决定回退。
         check(QString("%1: delivery no longer gated by span").arg(label).toUtf8().constData(),
               complete.size() == 2 * body_len);
@@ -500,7 +500,7 @@ static void test_multiple_msdu_bad_crc_boundary() {
         check(QString("%1: bad block remains marked").arg(label).toUtf8().constData(),
               info.pb_crc_oks.size() == n && !info.pb_crc_oks[bad_arrival]
               && !info.pb_crc_ok);
-        // 交付口径(用户 2026-11-13 定):首 MSDU 跨坏块也不再整条拒交,体流一律
+        // 交付口径:首 MSDU 跨坏块也不再整条拒交,体流一律
         // 交付(重组完整);span_clean 只反映首 span 是否干净,供 N/A 回退。
         check(QString("%1: first-span policy").arg(label).toUtf8().constData(),
               complete.size() == n * body_len

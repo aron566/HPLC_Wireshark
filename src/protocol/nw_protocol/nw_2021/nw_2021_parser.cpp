@@ -262,7 +262,7 @@ NW_2021_Parser::Result NW_2021_Parser::parse_inner(const BplcFrame& in, MsduStat
                 // samples/gen_nw_bplc_frames.py build_singlehop_rfdl(载波外壳+is_rf=0)。
                 if (!r.meta.is_rf && (((quint8)msdu_body[0] >> 1) & 0x03) == 2)
                     qWarning("NW_2021: single-hop MAC version=2 on PLC channel (isRF=0)");
-                // 用户 2026-11 裁决(原话):「DROP 只有在 fc crc 就失败时标记,否则应先解析,
+                // (原话):「DROP 只有在 fc crc 就失败时标记,否则应先解析,
                 // 存在 CRC 失败即标记红色」「MSDU CRC 正确即解析」「MSDU CRC32 FAIL 也标红」。
                 // ⇒ PB 块 CRC 不再作为 MSDU 解析的前置门控:
                 //   先按候选解析,再由 MSDU CRC32 三态决定是否采用(实现见 common/msdu_crc_state.h,

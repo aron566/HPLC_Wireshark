@@ -165,7 +165,7 @@ static QString packet_id_name(quint16 id) {
         case GW_2026_AppBid::PRECISE_TIME_SYNC: return trl::L("精准校时");
         case GW_2026_AppBid::DISTRIBUTION_INFO_REPORT: return trl::L("配电信息上报");
         // 以下为 Python 已实现但"表 2"未单列的应用报文(扩展补充)，其中六个 ID 为非标 ID
-        // （不在 HDC2.0 与 HDC1.0 中，用户 2026-12-05 06:57 确认），显示名加注"（非标）"
+        //，显示名加注"（非标）"
         case GW_2026_AppBid::STORAGE_COLLECT_EXT_CONFIG: return trl::L("存储采集扩展配置（非标）");
         case GW_2026_AppBid::STORAGE_DATA_BROADCAST_SCHEDULE: return trl::L("存储数据广播时规（非标）");
         case GW_2026_AppBid::STORAGE_DATA_SYNC_CONFIG: return trl::L("存储数据同步配置（非标）");
@@ -1396,7 +1396,7 @@ static QString bcd_timestamp(const QByteArray& six) {
 // ================= 按规约解析的应用层报文(HDC2.0-4.3 §5.2-§5.12) =================
 // 覆盖 0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3;
 // 0x00E6 下行(表60)同口径(app_spec_temp_threshold,由下方 switch 在上行表16 分派之后调用)。
-// 规则(用户 2026-12-11 18:11 细化,替换上一轮「任一校验失败整体回退」):
+// 规则（11 细化,替换上一轮「任一校验失败整体回退」）:
 //   ① 实际载荷 ≥ 该报文报文头长度(各表取值;未写明数值的按该表字段布局字节数)⇒ 正常解析报文头各字段;
 //      实际载荷 < 报文头长度、安全机制非明文 ⇒ 整体回退「(回退为原文)」+ 原文 hex(@0+全长);
 //   ② 长度字段/数据项个数声明的数据 > 实际剩余 ⇒ 数据体按实际剩余显示 hex(不再字段级解析),
@@ -1583,7 +1583,7 @@ static QString app_spec_no_dir() { return trl::L("无法判定上下行(源/目�
 // ================= 转发数据:DL/T 645 / DL/T 698.45 帧校验 =================
 // 识别/校验与字段树在公共模块 common/meter_frame.h + common/meter_frame_tree.h(GW_2022 / GW_2026 共用,
 // Lua 侧 wireshark_support_plugins/hplc_meter_frame.lua);本文件只负责「规约类型」取值 → 期望规约的映射,
-// 以及把本解析器的节点助手适配给公共模板。规则见 meter_frame.h(用户 2026-12-11 裁定)。
+// 以及把本解析器的节点助手适配给公共模板。规则见 meter_frame.h。
 //   · 规约类型为透明传输/保留:自动识别(645/698 → DLMS HDLC → DLMS wrapper → Modbus),识别不出只显示 hex、不标红;
 //   · 并发抄表(§5.2.1.2)可连续多帧,逐帧解析为「第N帧」。
 struct Gw2026MeterFrameOps {
@@ -1607,7 +1607,7 @@ static void app_fwd_decode(QVector<MsduFieldNode>& kids, QVector<MsduFieldNode>&
                            const AppSpecCtx& c, int proto, int off, int end) {
     const meter_frame::MeterFrameKind want = (proto == 3) ? meter_frame::MeterFrameKind::Dlt698
         : (proto == 2) ? meter_frame::MeterFrameKind::Dlt645 : meter_frame::MeterFrameKind::None;
-    // 透明传输/保留(及 0x0041 报文内容,proto = -1):want = None ⇒ 自动识别(用户 2026-12-13 20:02 裁定),
+    // 透明传输/保留(及 0x0041 报文内容,proto = -1):want = None ⇒ 自动识别（02 裁定）,
     // 识别出挂「识别为 X」+ 完整字段;识别不出不加节点、不标红(只保留原 hex)
     // 645 控制码功能码名称:规约类型 2 = DL/T 645—2007;其余(透明/保留/自动识别)版本未知 = 0
     meter_frame::tree_decode<Gw2026MeterFrameOps>(kids, out, ip, c, want, off, end, proto == 2 ? 2007 : 0);
@@ -2118,7 +2118,7 @@ static bool app_spec_ctrl_cco(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
     return true;
 }
 // ---- 0x0041 抄控器数据透传串口转发(HDC2.0-4.3 表40;上下行同格式;报文头 12B)----
-// 协议类型仅定义 0 = 透明传输;报文内容按公共模块自动识别 645/698/DLMS/Modbus(用户 2026-12-13 20:02 裁定),
+// 协议类型仅定义 0 = 透明传输;报文内容按公共模块自动识别 645/698/DLMS/Modbus（02 裁定）,
 // 识别不出只出 hex、不标红。
 static bool app_spec_ctrl_serial(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
     if (c.n < 12) return app_spec_short(c, 12);
@@ -3263,7 +3263,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                            kNetworkConflictSpecN, head_size + 4);
                 int cnt = (int)get_bits(b, 6, 0, 8);
                 // HDC2.0-4.2 表74:网络号字节宽度默认为 2;nid_sz=0 时跳过、不解析条目
-                // (用户 2026-12-05 已裁定按当前处理方法)
+                //
                 int nid_sz = (int)get_bits(b, 7, 0, 8);
                 int off = 8;
                 if (nid_sz > 0 && cnt > 0 && off + nid_sz <= b.size()) {
@@ -3541,7 +3541,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 const int lb = (int)get_bits(b, 4, 0, 8);
                 const int lc = (int)get_bits(b, 5, 0, 8);
                 const int total = (int)get_bits(b, 2, 0, 8);
-                // 用户 2026-12-05 00:15 裁定:总数量为三相差值数量之和(la+lb+lc = total),与基准 NTB 无关;
+                // 总数量为三相差值数量之和(la+lb+lc = total),与基准 NTB 无关;
                 // 不符标异常,不丢值。
                 const bool cnt_anomaly = (total > 0 && (la + lb + lc) != total);
                 QByteArray tab = b.mid(10);
@@ -3592,7 +3592,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 diff_group(root.children, "LineB", lb, /*start_even=*/(la % 2) == 0);
                 diff_group(root.children, "LineC", lc, /*start_even=*/((la + lb) % 2) == 0);
                 if (cnt_anomaly) {
-                    // 口径(用户 2026-12-05 00:15 裁定):总数量只算差分,各相线差值数之和应为 total;不符则标异常(不丢值)
+                    // 口径（15 裁定）:总数量只算差分,各相线差值数之和应为 total;不符则标异常(不丢值)
                     MsduFieldNode an;
                     an.name = trl::L_en("(差值数量异常)");
                     an.value = trl::L("相线1/2/3=%1/%2/%3, 总数量=%4(规约应为各相之和)")
@@ -3674,7 +3674,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
         const int app_base = head_size + 4;
         bool parsed = true;   // 未实现的 ID 回落为 Payload hex 原文
         // HDC2.0-4.3 §5.2-§5.12 报文(app_spec_port 非 0):按规约解析,非法字段标红并按规则局部 hex;
-        // 仅「实际 < 报文头长度」与「安全机制非明文」整体回退原文 hex + 回退原因(用户 2026-12-11 裁定);
+        // 仅「实际 < 报文头长度」与「安全机制非明文」整体回退原文 hex + 回退原因;
         // 不进入下方 switch。
         const bool spec_id = app_spec_port(business_id) != 0;
         if (spec_id) {
@@ -3694,7 +3694,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
             app_spec_mark_port(root.children, ctx.port_err);
         }
         // HDC2.0-4.3 表2 报文 ID 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8(下方 switch 内联标注 /
-        // 表60 分支):与 §5.2-§5.12 本组同口径(用户 2026-12-14 裁定)——端口号须为 HDC2.0-4.3 表2 规定的 0x11,
+        // 表60 分支):与 §5.2-§5.12 本组同口径——端口号须为 HDC2.0-4.3 表2 规定的 0x11,
         // 不符 ⇒ APP 头 PortNum 标红写明原因;安全机制非明文 ⇒ 整体回退原文(密文不按明文结构/方向位解析),
         // 不进入 switch。端口号先于安全机制判定,整体回退时端口号不符照样标红。
         bool sec_fallback = false;
@@ -4383,7 +4383,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         // 未压缩:按HDC2.0-4.3 表52 只解析首个电表的首个任务与首个数据项;
                         // 表52 未给任务内数据项个数,帧内无法唯一确定任务内数据项结束位置,
                         // 也不足以确定后续电表边界,故不猜测边界:其余字节一律以任务[*]/
-                        // 数据项[*]占位展示(用户 2026-12-05 裁定,按简单彻底的方案)。
+                        // 数据项[*]占位展示（按简单彻底的方案）。
                         int off = 14;
                         if (off + 8 <= b.size()) {
                             auto& mg = group(root.children, trl::L_en("电表[%1]响应").arg(1));
@@ -4776,7 +4776,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
         // MSDU 帧总长 = 头 + 数据区 + CRC 4B(不含 PB 填充);供整体高亮
         out.total_len = crc_off + 4;
         // msdu_len<=0:CRC32 遍历 len-4 会 0 次迭代 ⇒ 恒得 0,与全零存储字段"相等"而误报 OK。
-        // 无有效载荷时不产生 CRC 节点(三态 N-A),不得判 OK(用户 2026-11 裁决)。
+        // 无有效载荷时不产生 CRC 节点(三态 N-A),不得判 OK。
         if (msdu_len > 0 && crc_off + 4 <= body.size()) {
             quint32 stored = (quint8)body[crc_off]
                 | ((quint32)(quint8)body[crc_off + 1] << 8)
@@ -4805,7 +4805,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
     // 合并时随 TopoEvent 对象整体拷贝,不混、不丢。
     if (out.topo_event.kind != TopoEventKind::Other && out.msdu_src_mac)
         out.topo_event.sender_mac = out.msdu_src_mac;
-    // 用户 2026-11 裁决:「MSDU CRC 正确就显示原摘要,否则为空」「MSDU CRC32 FAIL 也标红(与 PB 同等待遇)」
+    // 「MSDU CRC 正确就显示原摘要,否则为空」「MSDU CRC32 FAIL 也标红(与 PB 同等待遇)」
     // ⇒ 仅当 MSDU 帧尾 4B CRC32(HDC2.0 表7 数据帧可变区域之后)校验失败时降级:摘要清空、
     //   字段树只留 `MSDU CRC32 … FAIL` 证据节点;红行判据由 packetlistmodel 用同一份
     //   common/msdu_crc_state.h 派生。CRC 缺失(不足 4B/无该字段)不算失败,维持现状。

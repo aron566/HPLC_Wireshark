@@ -45,7 +45,7 @@ Request the main window to jump to a decoded frame.
   ignored, no error is thrown to the script.
 - Implemented via `IPluginBackend::HostJumpCallback` → PluginHost IPC
   (`HostJumpToFrame`, MsgType 66) → `MainWindow::jump_packet_to_frame`.
-  Single-instance (3A): the panel, parser and bus all run in the one
+  Single-instance : the panel, parser and bus all run in the one
   host process; there is no second in-process copy.
 
 ```js
@@ -263,7 +263,7 @@ is reserved (see §5).
   unconditionally).
 - `host.backToLive(): void` → planned; today TOPO's "Back to Live"
   button only resets plugin-side state.
-- Out-of-process host control is implemented (3A): `jumpToFrame` /
+- Out-of-process host control is implemented : `jumpToFrame` /
   `showTable` travel host → app over IPC (MsgType 66/67); panel frame
   feed, text requests, frame selection, theme/language and panel reset
   travel app → host (MsgType 61–65, 70).

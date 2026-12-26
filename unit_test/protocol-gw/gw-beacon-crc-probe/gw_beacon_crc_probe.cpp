@@ -4,7 +4,7 @@
 // PB 136B,STA Cap 条目 TEI 5/MAC aa:bb:cc:dd:ee:05,CCO MAC aa:bb:cc:dd:ee:01);
 // NW2026/NW2021 直测 parse_beacon(南网完整 MPDU 另需 FCH 规约,信标解析器
 // 入口等价;NW 不设 mpdu.beacon_cco_mac,故只断言条目对)。
-// 口径(用户 2026-11 裁决:信标也要验证载荷 CRC):正确 ⇒ Ok(学)、篡改 ⇒ Fail
+// 口径（信标也要验证载荷 CRC）:正确 ⇒ Ok(学)、篡改 ⇒ Fail
 // (标红、不学,摘要仍保留"信标载荷 CRC32:失败"以明示原因)、PB CRC 坏 ⇒
 // 只标红、仍可学(与 MSDU CRC 覆盖 PB CRC 同口径)。有 FAIL 即 exit 1。
 #include <cstdio>

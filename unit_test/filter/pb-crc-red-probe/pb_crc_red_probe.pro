@@ -1,4 +1,4 @@
-# pb-crc-red-probe:PB 块 CRC 失败时 NW/GW 解析 + 标红口径回归(用户 2026-11 裁决)
+# pb-crc-red-probe:PB 块 CRC 失败时 NW/GW 解析 + 标红口径回归
 QT += core gui widgets concurrent
 CONFIG += c++17 console
 CONFIG -= app_bundle

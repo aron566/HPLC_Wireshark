@@ -68,7 +68,7 @@ inline void msdu_crc_prune(const QVector<MsduFieldNode>& in, QVector<MsduFieldNo
 }
 
 /// @brief 只保留 MSDU CRC32 证据节点(及其祖先分组)的降级结果(MSDU CRC32 FAIL 时采用)
-/// @details 用户 2026-11 裁决:MSDU CRC32 FAIL ⇒ 摘要为空、字段树只保留
+/// @details MSDU CRC32 FAIL ⇒ 摘要为空、字段树只保留
 ///          `MSDU CRC32 … FAIL` 证据节点(递归裁剪,保留其祖先分组)、整行标红
 ///          (与 PB 块 CRC 同等待遇)。载荷本身就不可信,故一并清掉由载荷派生的
 ///          展示/拓扑信息(主体 MAC、拓扑事件、TEI↔MAC 学习对、业务/管理类型),
@@ -186,7 +186,7 @@ inline bool beacon_pb_crc_failed(const QVector<MsduFieldNode>& nodes) {
 }
 
 /// @brief 整行"CRC 失败标红"判据(UI 与探针共用,避免判据漂移)
-/// @details 用户 2026-11 裁决:「DROP 只有在 fc crc 就失败时标记,否则应先解析,存在 CRC
+/// @details 「DROP 只有在 fc crc 就失败时标记,否则应先解析,存在 CRC
 ///          失败即标记红色」「MSDU CRC32 FAIL 也标红(与 PB 同等待遇)」。
 ///          任一成立即红:
 ///           1. FCH(FC) CRC24 校验过且失败;

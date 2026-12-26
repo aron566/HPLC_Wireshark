@@ -77,7 +77,7 @@ static QByteArray build_nw_assoc(int dst_tei, quint64 dst_mac, int src_tei,
     memcpy(p + 50, mme.constData(), mme.size());
     // MSDU 帧尾 4B CRC32:与 append_msdu_crc 同语义(crc32_le 遍历 len-4 字节,
     // 存储在 payload_start(32, 长头) + payload_len(msdu_len) 起的 4B,小端)。
-    // 合成帧必须是"好载荷",否则新口径(MSDU CRC 正确才采信,用户 2026-11 裁决)
+    // 合成帧必须是"好载荷",否则新口径
     // 会正确地判成坏载荷并清空 orig_srcs/orig_dsts/topo_*。
     const quint32 crc = crc32_le(p + 32, msdu_len + 4);
     p[32 + msdu_len + 0] = quint8(crc & 0xFF);

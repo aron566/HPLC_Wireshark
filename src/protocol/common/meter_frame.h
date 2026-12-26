@@ -5,7 +5,7 @@
 ///          帧检测只看字节结构,不出字段树;字段树见 meter_frame_tree.h(模板,按解析器节点助手实例化)。
 ///          Lua 侧同口径实现:wireshark_support_plugins/hplc_meter_frame.lua。
 ///
-///          识别规则(用户 2026-12-11 裁定,原 gw_2022/gw_2026 两份 app_fwd_* 合并于此,行为不变):
+///          识别规则（原 gw_2022/gw_2026 两份 app_fwd_* 合并于此,行为不变）:
 ///            · 先跳过任意个前导 0xFE;
 ///            · 645 = 68 + 6B 地址 + 68(第 1、8 字节均为 0x68);
 ///            · 698 = 68 + L(2B,bit0-13 长度,bit14 单位 0 字节/1 千字节),68 后第 L+1 字节为 0x16,
@@ -23,8 +23,8 @@
 ///            · 645 控制码 C:D7 传送方向、D6 从站应答标志、D5 后续帧标志、D4-D0 功能码(645—2007 / —1997 名称);
 ///            · 通过 ⇒ 帧字段 + 「校验结果 = 校验正确」;失败字段标红写明原因(如「CS 计算值 0x5A，帧中 0x5B」)。
 ///          声明 645/698 而首帧都不像时,再依次试 DLMS HDLC(起止 0x7E + HCS/FCS 至少一个正确)→
-///          DLMS wrapper(版本 1 + 长度恰好)→ Modbus RTU(CRC-16/MODBUS 必须正确)(用户 2026-12-13 裁定)。
-///          用户 2026-12-14 追加:HDLC 还须帧格式类型 = 0xA;Modbus 还须功能码在公共功能码白名单(含异常响应
+///          DLMS wrapper(版本 1 + 长度恰好)→ Modbus RTU(CRC-16/MODBUS 必须正确)。
+///          HDLC 还须帧格式类型 = 0xA;Modbus 还须功能码在公共功能码白名单(含异常响应
 ///          0x80|fc)且按功能码结构推得的帧长与实际自洽(见 modbus_len)。不满足则不识别(出 hex,不标红)。
 /// @note 头文件常驻 inline,无 .cpp(与 pb_assembler.h 同款,免去给每个探针/工程追加源文件)。
 #ifndef BPLC_METER_FRAME_H
@@ -137,7 +137,7 @@ inline bool modbus_fc_known(int fc) {
     }
 }
 /// 公共功能码白名单(Modbus Application Protocol Specification V1.1b3 §5.1「Public Function Code Definition」):
-/// 01/02/03/04/05/06/07/08/0B/0C/0F/10/11/14/15/16/17/18/2B(用户 2026-12-14 裁定:自动识别只认白名单及其异常响应)
+/// 01/02/03/04/05/06/07/08/0B/0C/0F/10/11/14/15/16/17/18/2B（自动识别只认白名单及其异常响应）
 inline bool modbus_fc_public(int fc) {
     switch (fc) {
     case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07: case 0x08: case 0x0B: case 0x0C:
@@ -158,7 +158,7 @@ inline int modbus_mei0e_rsp_len(const quint8* d, int n, int q, int end) {
     }
     return p + 2 - q;
 }
-/// Modbus RTU 识别(用户 2026-12-14 裁定,三项同时满足才认,否则不识别 ⇒ 出 hex、不标红):
+/// Modbus RTU 识别（三项同时满足才认,否则不识别 ⇒ 出 hex、不标红）:
 ///   ① 功能码在公共功能码白名单内,或为其异常响应 0x80|fc;
 ///   ② 长度自洽:按功能码结构(V1.1b3 §6 各功能码请求/响应 PDU)推得的帧长 = 实际帧长(CRC 所在位置),
 ///      请求/响应二义时任一自洽即可:
@@ -252,7 +252,7 @@ inline bool hdlc_layout(const quint8* d, int n, int q, int close, HdlcLayout& h)
 /// 结束标志候选:帧长度字段给出的位置,其次 [q, end) 末字节。返回结束标志位置,否则 -1
 inline int hdlc_close(const quint8* d, int n, int q, int end) {
     if (q + 9 > end || u8(d, n, q) != 0x7E) return -1;
-    // 帧格式域高 4 位 = 帧格式类型,IEC 62056-46 只定义类型 3(0xA);不符不识别为 HDLC(用户 2026-12-14 裁定)
+    // 帧格式域高 4 位 = 帧格式类型,IEC 62056-46 只定义类型 3(0xA);不符不识别为 HDLC
     if ((u8(d, n, q + 1) >> 4) != 0xA) return -1;
     const int L = be16(d, n, q + 1) & 0x7FF;
     const int c1 = q + 1 + L;

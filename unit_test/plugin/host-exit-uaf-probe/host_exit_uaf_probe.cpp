@@ -183,7 +183,7 @@ int main(int argc, char** argv) {
     QHash<QString, QStringList> status;
     QObject::connect(&pm, &PluginManager::plugin_status_changed,
                      [&](const QString& id, const QString& st) { status[id] << st; });
-    // 状态信号以身份 name 为键(2A):status 按 uaf-<tag> 查
+    // 状态信号以身份 name 为键:status 按 uaf-<tag> 查
     auto sname = [](const char* tag) { return QStringLiteral("uaf-") + QString::fromLatin1(tag); };
     auto st = [&](const char* tag) { return status.value(sname(tag)).join(QStringLiteral(" | ")); };
     // 停用原因可能是 "host process error"/"host process exited unexpectedly"(QProcess 信号先到,

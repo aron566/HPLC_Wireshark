@@ -24,7 +24,7 @@
 ///            两个解析器都是内置,feed 挂点对两者一视同仁。
 ///          对照夹具必须收到 0 条。旧代码跑本探针:无 feed 挂点,订阅者
 ///          收到 0 条,条数断言 FAIL。
-///          - Ext 场景(用户 2026-12-22 定版):第三夹具 ext-parser
+///          - Ext 场景:第三夹具 ext-parser
 ///            (has_parser + subscribe_msdu_info)作生效外置解析器,回
 ///            带学习对/拓扑事件/sof_kind 的 ParseResult;断言订阅者
 ///            照常收到广播且字段与外置结果一致、meta.protocol 带插件

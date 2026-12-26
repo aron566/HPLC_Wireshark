@@ -3,7 +3,7 @@
 ///
 /// @details 插件按名互发消息,主进程中转:manager 收到 host 的
 ///          PluginMessage 后 route_plugin_message(信号广播 + 按名直投
-///          且只投一次,含自寻址——3A 单实例后不再有第二份补投)。
+///          且只投一次,含自寻址——单实例后不再有第二份补投)。
 ///          from 不信线上自报,manager 按运行时清单名覆写(防冒充)。
 ///          探针机制:可执行文件自复制为 bplc-plugin-host,--socket
 ///          进入 fake-host 模式。fake host 收到 PluginMessage 后把
@@ -605,7 +605,7 @@ int main(int argc, char** argv) {
               spin_until(
                   [&] {
                       return statuses_seen.contains(
-                          QStringLiteral("bus-c|protocol-error-disabled"));  // 身份键=name(2A)
+                          QStringLiteral("bus-c|protocol-error-disabled"));  // 身份键=name
                   },
                   5000));
     }

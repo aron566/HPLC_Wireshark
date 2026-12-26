@@ -471,7 +471,7 @@ static void test_nw_parse_gate() {
             std::snprintf(buf, sizeof(buf), "nw-gate/%s: MSDU parsed (no 'not parsed' summary)", c.tag);
             check(buf, !r.msdu.summary.contains(QStringLiteral("未解析")));
         } else {
-            // 用户 2026-11 裁决:MSDU CRC 正确才显示原摘要,否则为空并只留 CRC 证据节点。
+            // MSDU CRC 正确才显示原摘要,否则为空并只留 CRC 证据节点。
             // 序号异常(缺块/重复冲突/越界)时候选体仍产出 `MSDU CRC32 … FAIL` ⇒
             // msdu_crc_gate() 清空摘要、树只留证据节点、present=true(内容不可采信)。
             std::snprintf(buf, sizeof(buf), "nw-gate/%s: MSDU summary cleared (CRC FAIL)", c.tag);
@@ -636,7 +636,7 @@ static void test_gw_span_caliber() {
         b[11] = char(flag28 ? 0x08 : 0x00);
         return b;
     };
-    // 交付口径(用户 2026-11-13 定):assemble 只要求序列号重组完整就交付体流,
+    // 交付口径:assemble 只要求序列号重组完整就交付体流,
     // 首个 MSDU span 是否避开坏块不再是交付门——span 是否干净经出参透传调用方,
     // 仅在 MSDU CRC32 不可用时作 PB 回退(见 msdu_crc_allows_learning)。
     // 故本节断言两层:体流一律交付(重组完整),span_clean 按 span/坏块位置分档。

@@ -395,10 +395,10 @@ whose real path leaves it.
 
 ## Enable / disable
 
-`meta.json` `enabled=false` plugins are silently skipped by
-`PluginWorker::start_load` (no error panel). Toggling in the dialog takes
-effect after plugins are reloaded (dialog close triggers a reload of all
-plugin dirs).
+`meta.json` `enabled=false` plugins are skipped at load by
+`PluginManager::load_all` (listed as not loaded, no error panel).
+Toggling in the dialog takes effect after plugins are reloaded (dialog
+close triggers a reload of all plugin dirs).
 
 ## Native (C++) plugin ABI (display only)
 

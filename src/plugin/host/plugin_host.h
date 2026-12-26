@@ -45,7 +45,7 @@ private:
     /// @brief 分发一帧。payload 为 plugin_wire.proto 对应 message 字节。
     void handle_message(plugin_ipc::MsgType t, const QByteArray& payload);
     void handle_parse_request(const QByteArray& payload);
-    /// @brief 3A 面板喂帧:后端 parse 一次(生效解析器同帧去重)+ 统计/告警
+    /// @brief 面板喂帧:后端 parse 一次(生效解析器同帧去重)+ 统计/告警
     void handle_panel_frame(const QByteArray& payload);
     void handle_text_request(const QByteArray& payload);
     /// @brief 面板重置:后端完整重初始化 + 统计/告警/MSDU 状态清零
@@ -70,7 +70,7 @@ private:
     QByteArray         m_rx_buf;
     qint64             m_rx_discard_remaining = 0;  ///< 超帧上限帧待丢弃字节
     bool               m_hello_done = false;
-    // ---- 3A 面板状态(原进程内引擎 PluginWorker 的对应物,现居 host) ----
+    // ---- 面板状态(原进程内引擎 PluginWorker 的对应物,现居 host) ----
     MsduState          m_panel_msdu;      ///< 面板 parse 的 MSDU 重组状态
     qint64             m_accept = 0;
     qint64             m_reject = 0;

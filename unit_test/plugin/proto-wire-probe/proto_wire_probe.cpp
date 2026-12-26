@@ -344,7 +344,7 @@ int main(int argc, char** argv) {
     auto reject_case = [&](const char* label, const QString& dir, const QString& pid,
                            const QString& plugin_ver, const QString& host_ver) {
         const QString ack = read_file(dir + QStringLiteral("/ack.txt"));
-        // 状态信号以身份 name 为键(2A):WIRE_OLD -> wire-old 等
+        // 状态信号以身份 name 为键:WIRE_OLD -> wire-old 等
         const QString st = status.value(
             QStringLiteral("wire-") +
             pid.mid(5).toLower().replace(QLatin1Char('_'), QLatin1Char('-')))

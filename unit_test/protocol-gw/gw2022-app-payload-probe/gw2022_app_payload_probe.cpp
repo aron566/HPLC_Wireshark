@@ -9,13 +9,13 @@
 //      输出(标红节点 severity=3 行尾加 [ERR];APP 头 PortNum 标红时首行输出「(APP PortNum) [ERR]」),
 //      与 golden.txt 逐行比对(Lua 探针比对同一份 golden ⇒ 两边节点名/值/高亮范围/标红一致);
 //   ② 全部向量:每个节点的高亮范围在载荷实际长度之内,且不越出最近一个带范围的祖先节点;
-//      ok: 无回退、无标红;bad: 无整体回退、至少一个标红节点(用户 2026-12-11 规则:局部 hex + 标红);
+//      ok: 无回退、无标红;bad: 无整体回退、至少一个标红节点（局部 hex + 标红）;
 //      short:/sec: 整体回退(实际 < 报文头长度 / 安全机制非明文)只有「(回退为原文)」+ Payload 两个节点,
 //      两者 rel_start=载荷起点、rel_len=载荷长度;hex: 只有 Payload 一个节点(原文 hex,高亮 = 整个载荷);
 //      crc: MSDU CRC32 FAIL ⇒ 字段树只留 CRC 证据节点;
 //   ③ 英文界面(trl::set_enabled(true))再跑一遍,与 golden_en.txt 比对(Lua 以 HPLC_RF_LANG=en 比对同一份);
 //   ④ v2ok:/v2bad:(HDC1.0-4.3 表2 无、仅 HDC2.0-4.3 表2 有的 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8,
-//      用户 2026-12-12 规则「按 2.0 解析,报文 ID 字段树标记 2.0」):golden 首行「(APP PacketID) = 名称 (HDC2.0 定义)」;
+//      「按 2.0 解析,报文 ID 字段树标记 2.0」):golden 首行「(APP PacketID) = 名称 (HDC2.0 定义)」;
 //      v2ok: 无回退、无标红、无「异常」内联、无截断节点、不补 Payload;v2bad: 至少一处异常(标红 / 「异常」内联 /
 //      截断 / 回退 / CRC16 FAIL / 未按格式解析补 Payload);其余向量的 PacketID 不得带该标记;
 //      每个此类 ID 至少一条 v2ok 与一条 v2bad。
@@ -77,7 +77,7 @@ static QByteArray build_msdu(const Vec& v) {
     return hdr + payload + tail;
 }
 
-// 整段载荷原文节点:「Payload」「EventPacket Payload」,有高亮时带「[NB]」(用户 2026-12-16)
+// 整段载荷原文节点:「Payload」「EventPacket Payload」,有高亮时带「[NB]」
 static bool is_payload_name(const QString& n) {
     return n == QStringLiteral("Payload") || n.startsWith(QStringLiteral("Payload ["))
         || n == QStringLiteral("EventPacket Payload") || n.startsWith(QStringLiteral("EventPacket Payload ["));

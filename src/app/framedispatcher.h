@@ -60,7 +60,7 @@ public:
     QString external_owner_id() const { return m_external_owner_id; }
     /// @brief 选中外置协议但其解析器不可用时的协议 id;可用/选内置时为空
     /// @details 选中 Ext 而条目已注销/插件未就绪时不顶替同 id 内置或
-    ///          其他协议(用户 2026-12-19 定:停采集、亮异常、用户重选),
+    ///          其他协议（停采集、亮异常、用户重选）,
     ///          本分发器不起 worker、不解析;MainWindow 据此拒绝开始采集
     ///          并在状态栏提示。插件 ready 到达后空闲重建即恢复。
     QString external_unavailable_protocol_id() const {

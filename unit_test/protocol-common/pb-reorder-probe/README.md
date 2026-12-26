@@ -49,7 +49,7 @@ QT=C:/Qt/6.11.2/mingw_64 ./build.sh          # Windows
 
 ## 说明
 
-- GW2022/GW2026 顶层对每个重组体流只调用一次 MSDU 解析器；解析器按首个 MSDU 头声明长度切片，不会继续遍历后续 MSDU。交付口径（用户 2026-11-13 定）：体流交付只要求序列号重组完整，首 MSDU span 是否避开坏块不再是交付门——`span_clean` 经出参透传调用方，仅在 MSDU CRC32 不可用时作 PB 回退；学习取舍由解析器按 MSDU CRC 三态决定（见 `msdu_crc_allows_learning` / `msdu_crc_strip_learning`）。
+- GW2022/GW2026 顶层对每个重组体流只调用一次 MSDU 解析器；解析器按首个 MSDU 头声明长度切片，不会继续遍历后续 MSDU。交付口径：体流交付只要求序列号重组完整，首 MSDU span 是否避开坏块不再是交付门——`span_clean` 经出参透传调用方，仅在 MSDU CRC32 不可用时作 PB 回退；学习取舍由解析器按 MSDU CRC 三态决定（见 `msdu_crc_allows_learning` / `msdu_crc_strip_learning`）。
 
 - 单帧多块重组的帧内状态**不再挂在会话级 `MsduState`** 上；`MsduState` 参数仅为签名兼容，
   函数内 `Q_UNUSED`。旧实现下「无 END 帧 → 后续正常帧整帧被废」的跨帧污染已消除。

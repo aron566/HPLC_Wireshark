@@ -36,7 +36,7 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
                  bool is_rf = false, bool* msdu_span_clean = nullptr,
                  QByteArray* partial_msdu_body = nullptr);
 
-/// @brief 本站 MSDU span 是否避开全部 CRC 失败块(用户 2026-10-29 定,NW 同款
+/// @brief 本站 MSDU span 是否避开全部 CRC 失败块(,NW 同款
 /// 多块补定在 GW 的落点:多站点 OFDMA/TDA 逐站判定;单站点已由 assemble 的
 /// seq 链等价覆盖,此处不另设门)。
 /// @details span 口径与 GW MSDU 解析器一致(gw_2026_msdu_parser.cpp):

@@ -1,4 +1,4 @@
-# 3A 单实例面板 IPC 回归探针(见 panel_ipc_probe.cpp 头注释)。
+# 单实例面板 IPC 回归探针(见 panel_ipc_probe.cpp 头注释)。
 # 建议以 ASan 构建运行: qmake CONFIG+=sanitizer CONFIG+=sanitize_address
 QT += core gui widgets network
 CONFIG += console c++17

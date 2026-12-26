@@ -1,6 +1,6 @@
 # topo-online-count-probe
 
-TOPO 在网节点数 `TopoState::online_counts()` 的探针（用户 2026-11-06 定稿口径）。
+TOPO 在网节点数 `TopoState::online_counts()` 的探针。
 
 ```bash
 ./build.sh

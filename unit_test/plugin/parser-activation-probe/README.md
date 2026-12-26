@@ -1,7 +1,7 @@
 # parser-activation-probe (A-2)
 
 外置解析器激活通知 `ParserActivated` 的发送门控。窗口显示在选择协议并
-应用时确定,不等首帧(用户 2026-12-14 定,方案 a①):生效解析器成为声明
+应用时确定,不等首帧（方案 a①）:生效解析器成为声明
 了 `provides_windows` 的外置代理时,MainWindow 隐藏宿主五视图并经
 `PluginManager::notify_parser_activated` 发 `true` 让插件开自己的窗口;
 切回内置/注销时发 `false`,插件自己关窗。本探针只验 manager 侧门控

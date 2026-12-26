@@ -1,6 +1,5 @@
 /// pb-crc-red-probe —— PB 块 CRC 失败时的解析/标红口径回归(南网 + 国网,四个内置解析器)
-/// 用户 2026-11 裁决:
-///   FC(FCH) CRC OK + PB 块 CRC FAIL                 ⇒ 帧照常解析(accept,FC 字段不变),行红
+/// ///   FC(FCH) CRC OK + PB 块 CRC FAIL                 ⇒ 帧照常解析(accept,FC 字段不变),行红
 ///   FC OK + PB FAIL + MSDU CRC32 OK                  ⇒ MSDU 也解析(摘要/学习对与好帧一致),行红
 ///   FC OK + PB FAIL + MSDU CRC32 FAIL                ⇒ MSDU 不采信(摘要空、只留 CRC 证据、
 ///                                                      无 TEI↔MAC 学习对/拓扑事件),行红

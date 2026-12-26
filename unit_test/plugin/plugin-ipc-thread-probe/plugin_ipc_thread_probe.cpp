@@ -651,7 +651,7 @@ bench:
         QStringList st_after_kill;
         auto c = QObject::connect(&pm, &PluginManager::plugin_status_changed,
                                   [&](const QString& id, const QString& st) {
-                                      if (id == QStringLiteral("lua-echo")) st_after_kill << st;  // 身份键=name(2A)
+                                      if (id == QStringLiteral("lua-echo")) st_after_kill << st;  // 身份键=name
                                   });
         std::atomic<qint64> max_call_ms{0};
         std::atomic<bool> stop{false};

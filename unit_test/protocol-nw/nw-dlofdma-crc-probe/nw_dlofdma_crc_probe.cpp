@@ -190,7 +190,7 @@ int main(int argc, char** argv) {
         // 站点 0 的对走帧级字段 (通用路径直接赋值 r.msdu,不进 tei_mac_pairs)。
         check(flip ? "flipped: sta0 pair kept" : "control: sta0 pair",
               r.msdu.msdu_src_tei == 27 && r.msdu.msdu_src_mac == sta27);
-        // 用户 2026-11 裁决 + 018fdc5:MSDU CRC32 压过 PB 块 CRC ——
+        // + 018fdc5:MSDU CRC32 压过 PB 块 CRC ——
         // MSDU CRC 有效即可学习,即使某个 PB 块 CRC24 失败;MSDU CRC 失败才禁止。
         // 故翻转站点 1 的 PB 块 CRC 后,站点 1 的对**仍应学到**(与旧断言相反)。
         // ("坏载荷禁止学习"由 msdu-crc-gate-probe C9 / orig-src 覆盖)

@@ -1,5 +1,5 @@
 // GW OFDMA/TDA 多站逐站 CRC 进 mpdu.pb_crc_oks 回归用例。
-// 对应用户 2026-10-30 定:逐站 CRC 进 mpdu.pb_crc_oks,且该字段只针对 PB 块 CRC。
+// 对应逐站 CRC 进 mpdu.pb_crc_oks,且该字段只针对 PB 块 CRC。
 // 直接调用 gw_2026_sof::assemble():载波 SOF(表7 帧子类型 2=OFDMA / 3=TDA),
 // 2 站,每站 1 块 136B(分集拷贝模式 2,HDC2.0 4-1 物理层 表18),GW 布局头 1B + 体 + CRC24 3B。
 // 站点 0 TEI = FCH 目的 TEI(表10 (5,4,12));站点 1 TEI 在 eFC(表11/13)。

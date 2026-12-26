@@ -37,7 +37,7 @@ struct MsduFeedMeta {
 
 using Envelope = ::bplc::plugin::ipc::Envelope;
 
-/// @brief 宿主插件 API 版本。兼容口径(用户 2026-12-21 定):只设最小
+/// @brief 宿主插件 API 版本。兼容口径:只设最小
 ///        支持版本——插件清单/Hello 的 api_version 是其要求的最低宿主
 ///        api,宿主 api >= 声明值即加载、无上限,往后版本自动兼容旧插件;
 ///        声明高于宿主才拒绝(文案写明双方版本)。
@@ -120,7 +120,7 @@ enum class MsgType : quint8 {
     ///        关联键为 (epoch_ms, ntb_timestamp, arrival_us)。
     MsduInfoFeed = 12,
     /// @brief A-2 外置解析器激活:app→host,ParserActivated{active}。
-    ///        窗口显示在选择协议并应用时确定,不等首帧(用户 2026-12-14 定):
+    ///        窗口显示在选择协议并应用时确定,不等首帧:
     ///        该插件的外置解析器成为生效解析器且声明了 provides_windows
     ///        时发 true,插件开自己的窗口;切回内置/注销/能力消失时发
     ///        false,插件收到后自己关窗。宿主不杀插件进程(插件可能还担
@@ -150,7 +150,7 @@ enum class MsgType : quint8 {
     ///        为文本);主进程中转,目标不存在静默丢弃。host→app 的
     ///        from 由 manager 按运行时清单名覆写,不信线上自报(防冒充)。
     PluginMessage = 60,
-    // 3A 单实例收敛:面板也走 host 进程(append-only,旧 host 忽略未知
+    // 单实例收敛:面板也走 host 进程(append-only,旧 host 忽略未知
     // 类型,面板降级为只有渲染/图形事件;wire 最小支持不变)
     PanelFrame = 61,     ///< app→host: PanelFrame{frame} 面板喂帧(best-effort,无 ack;生效外置解析器同帧去重不重剖)
     TextRequest = 62,    ///< app→host: TextRequest{seq,function} 面板文本函数(异步)
@@ -435,7 +435,7 @@ enum class PluginMessageVerdict {
 ///          线程:host 来源在 manager IPC 线程收包点限流(入 GUI 队列
 ///          之前),进程内来源经 send_plugin_message(任意线程契约),
 ///          故内部加锁,不依赖调用方线程。
-///          PluginManager 独持一个实例(3A 单实例:总线只剩 manager
+///          PluginManager 独持一个实例(单实例:总线只剩 manager
 ///          一路,host 来源在收包点限流,公开 send 入口同样设防)。
 class PluginMessageRateLimiter {
 public:

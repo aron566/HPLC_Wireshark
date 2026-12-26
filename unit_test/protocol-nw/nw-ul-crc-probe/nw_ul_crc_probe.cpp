@@ -1,5 +1,5 @@
 // NW UL-OFDMA 类型1 逐站 CRC 进 mpdu.pb_crc_oks 回归用例。
-// 对应用户 2026-10-30 定:逐站 CRC 进 mpdu.pb_crc_oks,且该字段只针对 PB 块 CRC。
+// 对应逐站 CRC 进 mpdu.pb_crc_oks,且该字段只针对 PB 块 CRC。
 // 构帧:载波 SOF version=2、多站。
 //   trigger(类型2)32B:FCH + eFC(SPLC 第4部分 表28),2 站(TEI 27/42,各 1 块 264B,TMI 9);
 //   UL 数据(类型1)544B:FCH + 站点 0 块 264B + 站点 1 块 264B(无 eFC,载荷自 byte16 起);

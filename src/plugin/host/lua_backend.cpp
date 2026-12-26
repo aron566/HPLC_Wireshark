@@ -782,7 +782,7 @@ bool LuaBackend::initialize_impl(const PluginManifest& m, QString* err) {
     }
 
     // get_info():解析器插件必填;纯分析/面板身份(protocol_id 为空,
-    // 2A)可不定义,以清单 name 为身份、只订阅 feed/面板入口。
+    // 可不定义,以清单 name 为身份、只订阅 feed/面板入口。
     // 带 protocol_id 的旧清单维持原要求,不静默放宽。
     raw_getglobal(m_lua, "get_info");
     if (!lua_isfunction(m_lua, -1)) {

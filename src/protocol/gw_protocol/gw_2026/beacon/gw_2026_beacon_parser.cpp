@@ -601,7 +601,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
         }
     }
 
-    // 管理区 = gb[mgmt_off : -4]:首字节 ItemNum,随后 head(1B)+len(1B)+内容。
+    // 管理区 = gb[mgmt_off : -4]:首字节 ItemNum,随后 head+len+内容。
     // 依 HDC2.0-4.2 表22 信标管理信息格式,集中展示为一个分组
     const int item_num_off = lite ? 12 : 16;
     if (gb.size() <= item_num_off + 1) return out;

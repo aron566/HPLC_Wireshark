@@ -131,7 +131,7 @@ bool status_for(TopoEventKind k, NodeStatus& status) {
 ///        1) 关联确认/关联指示/关联汇总指示 的 LinkType 字段权威,赋值即锁定
 ///        2) 无权威帧时取首个带 link_type 的事件(不锁);link_type==-1 回退物理媒介 e.is_rf
 ///        3) 都没有保持 0xFF(未定)
-///        双模认定(用户 2026-10-28 定):入网链路为无线即双模节点,权威/弱路径全算,只认结果
+///        双模认定:入网链路为无线即双模节点,权威/弱路径全算,只认结果
 static void assign_link_type(TopoNode& n, const TopoEvent& e) {
     if (n.link_type_known) return;
     // 权威帧:入网三帧 + 成功的代理变更确认(解析器层仅成功才填 link_type,
@@ -684,7 +684,7 @@ void TopoState::apply(const TopoEvent& e) {
         // 方案②:仅首次已知介质写入并锁定(RF STA 事件不得翻转 CCO 介质;
         // 事件侧 is_rf_known 守卫仍保留,未知介质事件不覆盖)
         if (e.is_rf_known && !cco.is_rf_known) { cco.is_rf = e.is_rf; cco.is_rf_known = true; }
-        // 双模认定(用户 2026-10-28 定):CCO 自己发过 RF 帧即双模;逐帧路径
+        // 双模认定:CCO 自己发过 RF 帧即双模;逐帧路径
         // (mainwindow note_rf_capable,src_tei==kTeiCco)已覆盖 CCO 发 RF 数据/信标,
         // 这里补事件帧路径(发送方 MAC==CCO MAC 的 RF 事件帧)
         if (e.is_rf_known && e.is_rf && e.sender_mac && e.sender_mac == e.cco_mac)

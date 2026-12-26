@@ -3,7 +3,7 @@
 /// @details plugin_ipc.h 的 kApiVersion/kWireFormatVersion/
 ///          kMinSupportedWireVersion 别名到本头;市场层(plugin_market)
 ///          与清单校验只需版本号、不应拖入 protobuf,故常量放 common。
-///          兼容口径(用户 2026-12-21 定):只设最小支持版本——插件
+///          兼容口径:只设最小支持版本——插件
 ///          声明其要求的最低宿主版本,宿主 >= 声明值即加载/安装、
 ///          无上限,往后版本自动兼容旧插件;声明高于宿主才拒绝,
 ///          文案写明双方版本,不静默。

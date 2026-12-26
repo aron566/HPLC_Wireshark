@@ -523,7 +523,7 @@ void ReaderWorker::try_extract_frame() {
         wire.reserve(frame.size() + 2);
         wire.append(char(0x3C)).append(frame).append(char(0x3E));
 
-        // 反转义 0x3D(方案 A,用户 2026-11 裁决):非法/悬空 0x3D 当普通数据,不再 DROP;
+        // 反转义 0x3D:非法/悬空 0x3D 当普通数据,不再 DROP;
         // 仅 warn 一条诊断(现场模块帧尾附带 ASCII 调试日志时不对 '=' 转义)。
         QByteArray unesc;
         int lenient_fixes = 0;

@@ -3,8 +3,7 @@
 /// @details 载荷必须是 protobuf(见 plugin_wire.proto 注释):QDataStream
 ///          MsduInfo 编解码会悄悄丢 6 个字段(cascade、cascade_break_len、
 ///          orig_srcs、orig_dsts、topo_extra_events、trans_direction_flag),
-///          不可用于 feed。proto 字段集见 plugin_wire.proto(用户 2026-12-07
-///          定:标量+摘要+学习对+拓扑事件,不含字段树、不含原始 MSDU 体)。
+///          不可用于 feed。proto 字段集见 plugin_wire.proto(///          定:标量+摘要+学习对+拓扑事件,不含字段树、不含原始 MSDU 体)。
 #ifndef BPLC_PLUGIN_FEED_H
 #define BPLC_PLUGIN_FEED_H
 

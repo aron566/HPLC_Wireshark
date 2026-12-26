@@ -1,6 +1,6 @@
 # msdu-crc-gate-probe — MSDU CRC32 三态门控
 
-用户 2026-11 裁决的验收探针：
+的验收探针：
 
 > 「DROP 只有在 fc crc 就失败时标记，否则应先解析，存在 CRC 失败即标记红色」
 > 「MSDU CRC 正确即解析，PB 块校验失败信息显示在 Info 列」

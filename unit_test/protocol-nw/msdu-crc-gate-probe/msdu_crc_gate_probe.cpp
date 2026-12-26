@@ -1,4 +1,4 @@
-/// 探针:MSDU CRC32 三态门控(用户 2026-11 裁决)
+/// 探针:MSDU CRC32 三态门控
 /// 口径(逐层三态,DROP 只在 FC 阶段):
 ///   FCH CRC FAIL                      ⇒ DROP(唯一 DROP 条件)
 ///   FCH OK + PB FAIL + MSDU OK        ⇒ 必须解析(原摘要),Info 列仍显 CRC FAIL,行红
@@ -318,7 +318,7 @@ int main(int argc, char** argv) {
               "H8 行红来自 PB 块 CRC(MSDU CRC 本体 OK)");
     }
 
-    // ===== W:反转义宽松(方案 A,用户 2026-11)reader 路径 =====
+    // ===== W:反转义宽松reader 路径 =====
     {
         // W1:线上 wire 帧(766B,含 8 处非法 0x3D)⇒ 返回 true、还原 755B、n==8
         QFile wf(QStringLiteral(WIRE_FIXTURE));

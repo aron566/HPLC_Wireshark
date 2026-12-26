@@ -176,7 +176,7 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
             info.pb_num   = 0;
             info.pb_size  = 0;
             info.pb_num_field = sn_code;
-            // 逐站 CRC 进帧级 pb_crc_oks(用户 2026-10-30 定,仅 PB 块 CRC):
+            // 逐站 CRC 进帧级 pb_crc_oks（仅 PB 块 CRC）:
             // 各站 st.pb_crc_oks 为**站内到达序**逐块 CRC24 结果(与 st.pb_heads 同序,
             // 供 UI 逐块显示与「乱序已重排」判定);st.msdu 是**序列号重排后的 seq 序**
             // 体流 —— 两者序不同,做 span/坏块判定前必须按 seq 归位

@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
 
     // ── ① 表83 无线信道冲突上报(0x0080):每邻居 2B(ch + Option) ──
-    // MMe 体: CCO MAC(6B) + 邻居数(1B) + 每邻居 2B。
+    // MMe 体: CCO MAC(6B) + 邻居数 + 每邻居 2B。
     // 邻居0 ch=5/opt=1,邻居1 ch=9/opt=2。旧代码每邻居 1B → 邻居1 ch 会错读成 opt0。
     {
         QByteArray body(11, 0);

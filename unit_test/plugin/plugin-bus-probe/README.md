@@ -2,12 +2,12 @@
 
 插件间通讯最小总线（arch `c52ed850` 移植）的 manager 侧路由：
 插件按名（`plugin.json` 的 `name`）互发 `PluginMessage`，主进程
-中转——`route_plugin_message` 信号广播 + host→host 直投（自寻址
-不直投），MainWindow 经信号补投进程内引擎实例，同名多实例全部
-收到。`from` 不信线上自报，manager 按运行时清单名覆写（防冒充）。
+中转——manager 按名直投目标插件唯一的 host 实例（自寻址也只投
+一次，不再有进程内第二份补投），`route_plugin_message` 信号供
+主界面观测。`from` 不信线上自报，manager 按运行时清单名覆写（防冒充）。
 脚本侧 `host.sendPluginMessage(toName, topic, text)` +
 `on_plugin_message(from, topic, text)`；native 经
-`IPluginBusAware`。本探针不建 MainWindow（同 A-1/A-2 取舍），
+`IPluginBusAware`。本探针不建 MainWindow，
 只验 manager 路由与门控。
 
 ## 机制
@@ -31,7 +31,7 @@
 2. 发往未知名字返回 false；
 3. `bus-a` 发给 `bus-b` 且 `from` 冒充 `evil-name`：`bus-b`
    收到的 `from` 被覆写为 `bus-a`，信号 `from` 同为 `bus-a`；
-4. `bus-a` 自寻址：信号照常发出，但 host→host 不直投；
+4. `bus-a` 自寻址：信号照常发出，host 实例恰收到一次；
 5. 防灌限额（512 KiB/条、100 条/秒/发送方）：超大 payload 经
    `send_plugin_message` 返回 false 且不投递；`bus-c` 手写超大
    原始帧（总线 payload 上限 512 KiB，真实 host

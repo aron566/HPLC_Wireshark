@@ -160,7 +160,7 @@ README.md       # 可选；市场详情优先展示包内 README
   `IDissectResetPlugin::dissect_reset()`，脚本 `on_dissect_reset()`。
 - 帧选择通知（脚本）：`on_frame_selected(index, forceHistory)`，
   形状见 `HOST_API.md` §3。
-- 单实例（3A）：每个插件只在 host 进程里有一份，面板/解析/总线
+- 单实例：每个插件只在 host 进程里有一份，面板/解析/总线
   同走 IPC（面板喂帧 `PanelFrame` 61、文本 62/63、帧选中 64、
   主题/语言 65、host 回调 66/67、统计/告警 68/69、面板重置 70）；
   主进程不载入第二份，native `.so` 只进 host。新采集等重置时先

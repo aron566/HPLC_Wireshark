@@ -522,7 +522,7 @@ int main(int argc, char** argv) {
     auto& pm = PluginManager::instance();
     pm.load_all(plugins);
     auto pid_of = [](const char* tag) { return QStringLiteral("ATK_") + QString::fromLatin1(tag).toUpper(); };
-    // 状态信号以身份 name 为键(2A)
+    // 状态信号以身份 name 为键
     auto name_of = [](const char* tag) { return QStringLiteral("atk-") + QString::fromLatin1(tag); };
     spin_until([&] {
         for (const Case& c : cases) if (!pm.is_plugin_protocol(pid_of(c.tag))) return false;

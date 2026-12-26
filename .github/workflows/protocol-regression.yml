@@ -288,7 +288,7 @@ jobs:
             fail=1
           fi
           # MSDU CRC 覆盖 PB CRC:坏 PB CRC 但 MSDU CRC 有效 ⇒ 仍学(FRAME 7);
-          # 单跳简头 ICV 三态(用户 2026-11 裁决:简头也要验证 ICV):
+          # 单跳简头 ICV 三态:
           # FRAME 8/9 = 正确 ICV ⇒ Ok 仍学;FRAME 14/15 = 篡改 ICV ⇒ Fail(摘要清空、不学)。
           if grep -F "FRAME 7 " build/learn_report.txt | grep -qF "pairs=[5:aa:bb:cc:dd:ee:05]" \
              && grep -F "FRAME 7 " build/learn_report.txt | grep -qF "topo=AssocCnf"; then
@@ -416,7 +416,7 @@ jobs:
 
           # 已编译的探针全部执行(成本≈0,不做"编了却不跑"):
           # A 同一 MAC 多 TEI / B 同一 TEI 多 MAC / C 重启次数往返振荡 / D 两链路计数不同
-          # diversity_probe:期望矩阵按 gw_2026_pb_num_table(用户 2026-11 核对确认,权威)逐格抄写
+          # diversity_probe:期望矩阵按 gw_2026_pb_num_table逐格抄写
           cd unit_test/topo/topo-restart-probe/build
           for p in cpc37_probe cpc_auth_probe dual_probe m2_probe m2m7_probe \
                    m6beacon_probe main_probe module_probe pb0_gate_probe model_probe \
@@ -501,12 +501,12 @@ jobs:
           "$BIN" | tee "$RUNNER_TEMP/nw-app-meter-red.out"
           grep -qF "RESULT: ALL PASS (888 pass, 0 fail)" "$RUNNER_TEMP/nw-app-meter-red.out"
 
-          # MSDU CRC32 三态门控 + 反转义宽松(方案 A,用户 2026-11)W1-W6:
+          # MSDU CRC32 三态门控 + 反转义宽松W1-W6:
           # 防止把 0x3D 反转义改回严格后无人察觉(门禁兜底)
           (cd unit_test/protocol-nw/msdu-crc-gate-probe && bash build.sh)
           ./unit_test/protocol-nw/msdu-crc-gate-probe/build/msdu_crc_gate_probe
 
-          # PB 块 CRC 失败口径(用户 2026-11):NW/GW 四个解析器 FC OK ⇒ 解析 + 红;
+          # PB 块 CRC 失败口径:NW/GW 四个解析器 FC OK ⇒ 解析 + 红;
           # MSDU CRC32 OK ⇒ MSDU 照常解析;MSDU CRC32 FAIL ⇒ 不解析/不学习
           (cd unit_test/filter/pb-crc-red-probe && bash build.sh)
           ./unit_test/filter/pb-crc-red-probe/build/pb_crc_red_probe
@@ -669,7 +669,7 @@ jobs:
       # + 8(R17 国网 2022 无线精简中央信标实抓: 类型/NetSN/CCO MAC/BPC/BPCS 通过/PB CRC24/条目头/条目长度) = 513;
       # + 10(R18 国网 2022 选择确认帧分介质: 无线 6, 载波 4) = 523;
       # 0x00E6 下行改走 app_spec(表60 同 C++): A13 下行 4b 保留 1 项改为 RSV0/门限值/无标红 3 项(+2),
-      # A20 0x00E6 由旧短载荷 11 项改为 1B 回退 2 + 2B/3B 各 5 + 4B 2 = 14 项(+3) = 528。
+      # A20 0x00E6 由旧短载荷 11 项改为 回退 2 + 2B/3B 各 5 + 4B 2 = 14 项(+3) = 528。
       # 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8 改为与 C++ 逐节点同口径的 app_spec_item 后,A12-A20 中这些 ID
       # 的断言逐条改按 app_spec_item 文案(报文头长度/保留位/方向位/压缩标志/CRC16/截断/Payload)核对,项数不变 = 528。
       # + 76(A23 这 6 个 ID 的 850fd50 原专用过滤字段恢复为隐藏字段 set_hidden:可见树无专用字段、隐藏
@@ -678,7 +678,7 @@ jobs:
       # + 4(R9 单跳保留消息类型 2:bytes 字段只带 range、范围 = MSDU 7B、说明文字走 append_text;
       # 桩另对每帧检查 ProtoField.bytes 显式值须为等长原始串,违例即判失败,防越界读堆内存) = 608
       # + 1(A17 msdu_len=2:APP_BASE 不足 4B 不越过 MSDU 读报文 ID,截断文案改 APP_BASE 不足;PR #35 复核意见四) = 609
-      # + 4(A17 0x0020 可见截断节点「(消息截断) [NB]」3 + 应用层载荷「[NB]」1;用户 2026-12-16 字段大小标注) = 613
+      # + 4(A17 0x0020 可见截断节点「(消息截断) [NB]」3 + 应用层载荷「[NB]」1;字段大小标注) = 613
       # + 14(R19 HDC1.0 版本号帧 HDC2.0 条目/MMe 回退解析 + PI_WARN) = 627
       # + 17(R19 首选项 gw_2026.hdc1_fallback 门控 1+3 / BPCS FAIL 2 / ICV FAIL 1 / 回退子树范围 1 /
       #   短 0xC1 3;R20 原生短 0xC1 6;API_VERSION 断言改 2 不计) = 644。
@@ -699,7 +699,7 @@ jobs:
       # 每条 iaok:/iabad: 另断言隐藏字段只用原字段名、范围在载荷内、app.payload 恰 1 条、CRC16 与可见节点一致(+41)。
       # 另把全部向量按多物理块(2-4 块 × 72B)送入:块体逻辑视图下零长节点不再中止整帧(Range is out of bounds),
       # 应用层节点与单 PB 逐条一致(复核意见一 1)。这 6 个 ID 另有 sec:(非明文整体回退)/bad:(端口≠0x11 PortNum
-      # 标红)向量(用户 2026-12-14,与 0x00E6 同口径),保留字段为 RSVn;Modbus 公共功能码白名单 + 长度自洽、
+      # 标红)向量,保留字段为 RSVn;Modbus 公共功能码白名单 + 长度自洽、
       # HDLC 帧格式类型 0xA 正反向量(复核第 7 项);0x00A1 告知总数量按采集相位校验正反向量(复核第 8 项);
       # 0x0036 元素 0x01 版本信息两字节按传输顺序合成单个 hex「0x1234 - 硬件 & 软件版本号」、长度≠2 标红(2026-12-15)。每遍 1406 项。
       - name: Wireshark Lua gw2026 app payload regression (gw2026-app-payload-probe)
@@ -910,6 +910,28 @@ jobs:
   runtime-probes-linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: plugin-a
+            probes: >-
+              io/reader-garbage-probe io/zip-stream-probe ui/paging-race-probe
+              plugin/plugin-ipc-thread-probe plugin/ipc-decode-probe
+              plugin/host-exit-uaf-probe plugin/plugin-parse-timeout-unregister-probe
+              plugin/plugin-proxy-fallback-probe plugin/hello-capabilities-probe
+              plugin/plugin-identity-probe plugin/msdu-feed-probe plugin/ext-topo-probe
+              plugin/script-proto-probe
+          - group: plugin-b
+            probes: >-
+              plugin/compat-probe plugin/manifest-version-probe
+              plugin/market-discovery-probe plugin/proto-convert-probe
+              plugin/proto-wire-probe plugin/native-byte-probe
+              plugin/protocol-registry-probe plugin/parser-activation-probe
+              plugin/dissect-reset-probe plugin/host-error-probe
+              plugin/plugin-bus-probe plugin/panel-ipc-probe
+              common/i18n-concurrency-probe app/updater-filename-probe
+              app/frame-dispatcher-lifetime-probe app/downloader-rename-probe
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -1002,7 +1024,7 @@ jobs:
       #   主线程不泵事件循环,断言 GUI 泵之前条目已空
       # plugin-proxy-fallback:外置失效不回退,代理拒收 plugin unavailable,不拿内置顶替
       # hello-capabilities(A-5):Hello 能力位 + 注册唯一 id + 下拉框标识;未声明能力的插件 ready 但不注册,旧版 4 字段 Hello 兼容
-      # plugin-identity(1B+2A):脚本解析器未声明 provides_windows 加载告警;protocol_id 可选,纯分析以 name 收 feed 不注册,同 protocol_id 两 name 共存归属唯一
+      # plugin-identity:脚本解析器未声明 provides_windows 加载告警;protocol_id 可选,纯分析以 name 收 feed 不注册,同 protocol_id 两 name 共存归属唯一
       # parser-activation(A-2):外置解析器激活通知(ParserActivated)发送门控;激活/切回、未 ready、注册 id 不符、无运行时四路
       # dissect-reset(A-9):解剖重置广播(ResetDissector,arch 移植)发送门控;ready 收、未 ready 不收
       # host-error(A-10):host 异常隔离,native 插件 parse 抛异常以 accept=false 回复、host 存活(真实 host + thrower)
@@ -1010,7 +1032,7 @@ jobs:
       # native-byte:统一 protobuf 阶段2,native 字节接口往返/abi 指纹不符不拒绝/旧库无工厂符号拒绝/示例可加载
       # protocol-registry:分层注册表(no-shadow/Ext),此前只在 probe_suite 登记未进 CI 清单,本轮补上
       # plugin-bus:插件间通讯总线(PluginMessage,arch 移植)manager 路由;按名投递、未知拒绝、from 覆写防冒充、自寻址只投一次
-      # panel-ipc(3A 单实例):面板喂帧/文本/选中/主题/reset 经 IPC,bus 只投一次,native 不入主进程
+      # panel-ipc(单实例):面板喂帧/文本/选中/主题/reset 经 IPC,bus 只投一次,native 不入主进程
       # ext-topo:字段契约 P2,Ext 解析器→TOPO 端到端(在线/离线/在网数、不填 topo 与 kind=OTHER 不假复活、simple_head 信道观测、导出回填变体)
       # script-proto:js/lua 统一,脚本 proto 桥(frame 全量/msduState 回传/topoEvent 回 TOPO/深度上限/severity/旧脚本不变/on_msdu_info 桥形状+旧别名)
       # market-discovery:插件市场 GitHub topic 社区发现(未审核标记/官方同名优先/限流保留结果)+ 三级回落(远端→缓存→内置副本),假网络不联网
@@ -1023,43 +1045,13 @@ jobs:
       - name: Runtime / thread / UI / TSan probes (probe_suite.sh)
         env:
           QT_QPA_PLATFORM: offscreen
-        run: >-
-          bash unit_test/ci/probe_suite.sh
-          io/reader-garbage-probe
-          io/zip-stream-probe
-          ui/paging-race-probe
-          plugin/plugin-ipc-thread-probe
-          plugin/ipc-decode-probe
-          plugin/host-exit-uaf-probe
-          plugin/plugin-parse-timeout-unregister-probe
-          plugin/plugin-proxy-fallback-probe
-          plugin/hello-capabilities-probe
-          plugin/plugin-identity-probe
-          plugin/msdu-feed-probe
-          plugin/ext-topo-probe
-          plugin/script-proto-probe
-          plugin/compat-probe
-          plugin/manifest-version-probe
-          plugin/market-discovery-probe
-          plugin/proto-convert-probe
-          plugin/proto-wire-probe
-          plugin/native-byte-probe
-          plugin/protocol-registry-probe
-          plugin/parser-activation-probe
-          plugin/dissect-reset-probe
-          plugin/host-error-probe
-          plugin/plugin-bus-probe
-          plugin/panel-ipc-probe
-          common/i18n-concurrency-probe
-          app/updater-filename-probe
-          app/frame-dispatcher-lifetime-probe
-          app/downloader-rename-probe
+        run: bash unit_test/ci/probe_suite.sh ${{ matrix.probes }}
 
       - name: Upload probe logs (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: runtime-probes-logs
+          name: runtime-probes-logs-${{ matrix.group }}
           path: ${{ runner.temp }}/probe-suite/logs
           if-no-files-found: ignore
 

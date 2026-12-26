@@ -260,7 +260,7 @@ struct I18nRegTopoWindow {
         trl::register_en("在线", "Online");
         trl::register_en("入网中", "Joining");
         trl::register_en("离线", "Offline");
-        // 在网节点数汇总(用户 2026-11-06 定稿口径:主数仅 Online 的 STA,不含 CCO)
+        // 在网节点数汇总（主数仅 Online 的 STA,不含 CCO）
         trl::register_en("在网节点：%1（入网中 %2 / 离线 %3）", "Online Nodes: %1 (Joining %2 / Offline %3)");
         trl::register_en("在网节点：—", "Online Nodes: —");
         // 事件类型名(发现列表/关联请求等)与 parser 共用中文键,而 parser 侧
@@ -804,7 +804,7 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_mode_label = new QLabel(trl::L("实时"), this);
     m_mode_label->setStyleSheet(QStringLiteral("QLabel { color: palette(highlight); font-weight: bold; }"));
     top_lay->addWidget(m_mode_label);
-    // 在网节点数汇总:顶部工具栏 NID 下拉框旁、模式标签附近(用户 2026-11-06 定稿:
+    // 在网节点数汇总:顶部工具栏 NID 下拉框旁、模式标签附近(稿:
     // 低调样式——普通工具栏文字,背景透明、无底色/无边框/无阴影/无颜色区分,
     // 唯一强调是加粗);口径见 TopoState::online_counts():仅 Online 的 STA,
     // 不含 CCO/入网中/离线。

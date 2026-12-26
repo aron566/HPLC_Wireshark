@@ -101,7 +101,7 @@ inline size_t qHash(const NidMacKey &k, size_t seed = 0) {
     return h;
 }
 
-/// @brief 在网节点数汇总(用户 2026-11-06 定稿口径)
+/// @brief 在网节点数汇总
 /// @details 主数 online 仅统计 status == Online 的 STA,不含 CCO、不含入网中、
 ///          不含离线;入网中 online_going 含 pending(TEI 未分配的关联请求节点)。
 struct TopoOnlineCounts {
@@ -141,7 +141,7 @@ public:
             || has_event_history || !events.isEmpty() || !anomalies.isEmpty();
     }
 
-    /// @brief 在网节点数汇总(用户 2026-11-06 定稿口径)
+    /// @brief 在网节点数汇总
     /// @details 主数 online 仅统计 status == Online 的 STA:不含 CCO(TEI 固定为 1,
     ///          kTeiCco)、不含入网中(OnlineGoing / pending)、不含离线;入网中和离线
     ///          另行给出,供 TOPO 窗口显示"在网节点:N(入网中 X / 离线 Y)"。
@@ -263,7 +263,7 @@ private:
     /// @brief 重启次数基线(键 = nid_mac_key(NID, MAC),无 MAC 的 CCO 使用 MAC=0)
     /// @details 两个哈希都不能省 NID:
     ///          - CCO 旧实现是**单一全局值**(m_last_restart_count,已删除),多 NID 同时抓包时互相踩;
-    ///          - STA 旧实现只有 MAC,不同 NID 下同 MAC 会串(用户 2026-11 口径:先分 NID,再分 MAC)。
+    ///          - STA 旧实现只有 MAC,不同 NID 下同 MAC 会串（先分 NID,再分 MAC）。
     ///          身份记忆 m_cco_macs 同样按 (NID, MAC) 分键(键 = nid_mac_key),同 MAC 在
     ///          不同 NID 下的 CCO 身份互不串。
     QHash<NidMacKey, int> m_cco_restart_count;  ///< CCO 每 MAC 独立基线;(NID,0) 只用于无 MAC 样本

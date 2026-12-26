@@ -295,7 +295,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             // 其后 MMe = [版本 1B][类型 2B LE]。越界/判别失败保持原委托(不因预读崩溃)。
             // 纯本解析器内部分派,不涉 nw_2021→nw_2026 委托。
             // 版本回退(用户需求 2026-12-21:BPLC 版本帧中 BPLC 保留、SPLC 定义的 MMe 按 SPLC 解析;
-            // 用户 2026-12-22 确认 SPLC 向下兼容 BPLC,南网不加警告):无线同样适用——去掉原 !is_rf
+            // SPLC 向下兼容 BPLC,南网不加警告):无线同样适用——去掉原 !is_rf
             // 门控(PB 头 4B 与聚合判别同坐标,媒介无关;本地无线 SOF 字段坐标 SPLC-4 表45 / BPLC-2 表131
             // 除 byte12 外一致,byte12 按版本区分见下方 SNID 合并与 nw_2026_tree.cpp,与已在本地解析的
             // 无线聚合 BPLC 帧同一路径)。
@@ -596,7 +596,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                 // 高亮:单块级联 = 首块块体起点(整段连续);多块级联跨块不连续 → -1(逐块换算)
                 r.msdu_raw_base = (r.mpdu.pb_num == 1 && !res.blocks.isEmpty())
                                       ? res.blocks.first().body_raw_offset : -1;
-                // 用户 2026-11 裁决:聚合帧里任一级联帧 MSDU CRC32 FAIL 也要降级
+                // 聚合帧里任一级联帧 MSDU CRC32 FAIL 也要降级
                 // (摘要清空 + 只留 CRC 证据节点/其祖先 Cascade 分组),与单帧同口径。
                 // 必须在树建完、cascade/total_len/摘要赋值之后再 gate(否则 fail_evidence
                 // 复制的快照缺 cascade 标志);frame_crc_red 已用递归 msdu_crc_state 标红。
@@ -608,7 +608,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                 // 表6:单跳帧协议(版本=2)仅无线信道支持;载波信道收到属异常(排查信道/串口错配)
                 if (!r.meta.is_rf && (((quint8)res.msdu_body[0] >> 1) & 0x03) == 2)
                     qWarning("NW_2026: single-hop MAC version=2 on PLC channel (isRF=0)");
-                // 用户 2026-11 裁决(原话):「DROP 只有在 fc crc 就失败时标记,否则应先解析,
+                // (原话):「DROP 只有在 fc crc 就失败时标记,否则应先解析,
                 // 存在 CRC 失败即标记红色」「MSDU CRC 正确即解析」「MSDU CRC32 FAIL 也标红」。
                 // ⇒ PB 块 CRC 不再作为 MSDU 解析的前置门控:先按候选解析,再由 MSDU CRC32 三态
                 //   决定是否采用(common/msdu_crc_state.h,与 packetlistmodel 标红判据共用);
@@ -837,7 +837,7 @@ void NW_2026_Parser::parse_ofdma_type1(Result& r, const quint8* p, int raw_sz) {
         st.pb_crc_oks.append(true);                   // 判别时已验 CRC 通过
         st.msdu       = QByteArray(reinterpret_cast<const char*>(p + 20), 8);  // 体 8B(MsgID/SrcTEI/RxStatus)
         r.mpdu.sof_stations.append(st);
-        // 逐站 CRC 进帧级 pb_crc_oks(用户 2026-10-30 定,仅 PB 块 CRC):
+        // 逐站 CRC 进帧级 pb_crc_oks（仅 PB 块 CRC）:
         // DL-SACK 单 16B PB 的 CRC24 已在判别时验证通过,属 PB 块 CRC。
         for (bool ok : st.pb_crc_oks) r.mpdu.pb_crc_oks.append(ok);
         r.mpdu.pb_num  = 0;    // 不参与均一 pb_num/pb_size 组装,树侧按 sof_stations 渲染
@@ -896,7 +896,7 @@ void NW_2026_Parser::parse_ofdma_type1(Result& r, const quint8* p, int raw_sz) {
                     }
                 }
                 r.mpdu.sof_stations.append(st);
-                // 逐站 CRC 进帧级 pb_crc_oks(用户 2026-10-30 定,仅 PB 块 CRC):
+                // 逐站 CRC 进帧级 pb_crc_oks（仅 PB 块 CRC）:
                 // 各站 st.pb_crc_oks 皆为组装器逐块 CRC24 结果,站序即块序;
                 // 类型1 通用路因 pb_num=0 跳过,无 double-append。
                 for (bool ok : st.pb_crc_oks) r.mpdu.pb_crc_oks.append(ok);

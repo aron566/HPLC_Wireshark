@@ -559,7 +559,7 @@ int main(int argc, char** argv) {
                       idata && idata->value == QStringLiteral("01 02 03 04"));
             }
         }
-        // 表52 简单彻底方案(用户 2026-12-05 裁定):只解析首个电表的首个任务与首个数据项,
+        // 表52 简单彻底方案:只解析首个电表的首个任务与首个数据项,
         // 其余字节一律任务[*]/数据项[*]占位,后续电表不再解析为电表组。
         QVector<const MsduFieldNode*> mtrs1;
         collect(m.tree, QStringLiteral("Meter [2] Response"), mtrs1);
@@ -1222,7 +1222,7 @@ int main(int argc, char** argv) {
         collect(m.tree, QStringLiteral("Meter [2] Response"), m1s);
         check("r5: 多电表 电表0 无数据项2", m0s.size() == 1
               && find_first(m0s[0]->children, QStringLiteral("Data Item 2 Length")) == nullptr);
-        // 表52 简单彻底方案(用户 2026-12-05 裁定):后续电表不再解析为电表组,
+        // 表52 简单彻底方案:后续电表不再解析为电表组,
         // 其余字节一律任务[*]/数据项[*]占位。
         check("r5: 多电表 电表1 不再解析为电表组", m1s.size() == 0);
         const MsduFieldNode* ph5 = find_first(m.tree, QStringLiteral("Task [*] Response"));
@@ -1439,7 +1439,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    // r10: 表52 简单彻底方案(用户 2026-12-05 裁定,不猜测边界):只解析首个任务
+    // r10: 表52 简单彻底方案（不猜测边界）:只解析首个任务
     // 与首个数据项,其余字节一律任务[*]/数据项[*]占位;不再试探下一任务头。
     {
         auto mk = [&](const QByteArray& tasks, int tcnt) {
@@ -1640,7 +1640,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    // r12: N-R5-9 0x00B3 显示名拆分 (用户 2026-12-05 06:57 裁定 0x00B3 属非标 ID):
+    // r12: N-R5-9 0x00B3 显示名拆分 （57 裁定 0x00B3 属非标 ID）:
     // 0x00B3 PacketID 注释含"终端主动并发抄表（非标）";0x0003 不受影响,注释不含"（非标）"
     {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00B3, QByteArray()));

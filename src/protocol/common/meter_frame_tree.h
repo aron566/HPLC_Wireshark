@@ -4,7 +4,7 @@
 ///          解析器提供 Ops(静态函数适配器)与 Ctx(须有 const QByteArray& b、int n、int u8(int)):
 ///            int     Ops::add(QVector<MsduFieldNode>&, const Ctx&, name, value, off, len, lim)
 ///            int     Ops::addv(...同 add)  变长字节串(数据域/APDU/信息域/校验结果等),名标「[NB]」
-///          Ops::add/addv/tail 按 app_field_size.h 给节点名加比特位/字节数标注(用户 2026-12-16)。
+///          Ops::add/addv/tail 按 app_field_size.h 给节点名加比特位/字节数标注。
 ///            void    Ops::err(QVector<MsduFieldNode>&, int idx, const QString& why)
 ///            int     Ops::tail(QVector<MsduFieldNode>&, const Ctx&, name, off, lim)
 ///            QString Ops::hex(const Ctx&, off, len) / Ops::rhex(const Ctx&, off, len)

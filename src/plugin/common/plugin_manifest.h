@@ -23,10 +23,10 @@
 ///   }
 /// @note 未声明能力的老插件不再进下拉框:只有 has_parser=true 的插件才会在
 ///       握手时注册外置解析器;其余插件仍可 ready(面板/二次分析)。
-/// @note protocol_id 可选(2A):纯分析/面板插件可不填,以 name 为独立身份
+/// @note protocol_id 可选:纯分析/面板插件可不填,以 name 为独立身份
 ///       加载、只订阅 feed,不注册解析器、不进下拉框;旧清单填了照常接受。
 ///       声明 has_parser 却不填 protocol_id 无从注册,按无效清单拒绝。
-/// @note 脚本解析器必须自带窗口(1B):js/lua 声明 has_parser 时须同时声明
+/// @note 脚本解析器必须自带窗口:js/lua 声明 has_parser 时须同时声明
 ///       provides_windows,自带界面/字段树/hex——宿主字段树不渲染脚本
 ///       parse 返回的 fields(只进 msdu.tree);未声明加载时明确告警。
 #ifndef BPLC_PLUGIN_MANIFEST_H
@@ -138,7 +138,7 @@ inline QString plugin_host_platform() {
 /// @brief 主程序 native 插件 ABI 展示标识(Qt 大版本 + 编译器 + 架构)
 /// @details 统一 protobuf 后 native 接口只传字节、结构体布局指纹退役:
 ///   abi 字段保留 qt/编译器/架构段作展示与市场分平台选包参考,
-///   不再作加载门槛(abi 不符/缺失均不拒绝加载;用户 2026-12-21 定)。
+///   不再作加载门槛。
 inline QString plugin_host_abi() {
     const char* comp =
 #if defined(Q_CC_MSVC)
@@ -325,7 +325,7 @@ inline QString plugin_manifest_min_rejection(const PluginManifest& m,
     return QString();
 }
 
-/// @brief 脚本解析器未声明自带窗口(1B 告警判定)
+/// @brief 脚本解析器未声明自带窗口(告警判定)
 /// @details js/lua 解析器须声明 provides_windows 自带界面/字段树/hex:
 ///          脚本 parse 返回的 fields 只进 msdu.tree,宿主字段树不渲染它,
 ///          未声明 provides_windows 时选中该协议宿主五视图照常显示但

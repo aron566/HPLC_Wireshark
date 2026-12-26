@@ -408,7 +408,7 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
         // > APP 层(BID 冷色系) > 帧类型(DROP灰/ACK校验失败红不变)
         // 判据唯一实现 = common/msdu_crc_state.h 的 frame_crc_red():
         //   FCH CRC24 FAIL ∥ 任一 PB CRC24 FAIL ∥ 帧级组装未通过 ∥ MSDU CRC32 FAIL
-        // (最后一条属用户 2026-11 裁决:「MSDU CRC32 FAIL 也标红(与 PB 同等待遇)」;
+        // (最后一条属「MSDU CRC32 FAIL 也标红(与 PB 同等待遇)」;
         //  三态从已序列化的字段树派生,不加 MsduInfo 字段、块格式不变)
         if (frame_crc_red(e))
             return QColor(224, 64, 64);

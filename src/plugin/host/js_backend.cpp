@@ -259,7 +259,7 @@ bool JsBackend::initialize(const PluginManifest& m, QString* err) {
         m_engine->newQObject(m_host_helper));
 
     // get_info():解析器插件必填;纯分析/面板身份(protocol_id 为空,
-    // 2A)可不定义,以清单 name 为身份、只订阅 feed/面板入口。
+    // 可不定义,以清单 name 为身份、只订阅 feed/面板入口。
     // 带 protocol_id 的旧清单维持原要求,不静默放宽。
     QJSValue get_info = m_engine->globalObject().property("get_info");
     if (!get_info.isCallable()) {

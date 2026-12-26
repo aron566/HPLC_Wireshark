@@ -641,7 +641,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
         if (!bpcs_ok) crc.severity = 3;   // 校验失败字段标红(与应用层单轨口径一致:按 severity 判)
         root.children.append(crc);
     }
-    // 保留字节(1B)
+    // 保留字节
     {
         MsduFieldNode rsv;
         rsv.name      = QStringLiteral("RSV [8b]");

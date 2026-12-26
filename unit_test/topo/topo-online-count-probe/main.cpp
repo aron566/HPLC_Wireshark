@@ -1,4 +1,4 @@
-/// 探针:TOPO 在网节点数 TopoState::online_counts()(用户 2026-11-06 定稿口径)
+/// 探针:TOPO 在网节点数 TopoState::online_counts()
 /// 口径:
 ///   主数 online 仅统计 status == Online 的 STA,不含 CCO(TEI 固定为 1,kTeiCco)、
 ///   不含入网中(OnlineGoing / pending)、不含离线;入网中和离线另行给出。

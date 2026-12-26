@@ -432,8 +432,7 @@ static void append_msdu_crc(MsduInfo& out, const QByteArray& body, int payload_s
     crc.rel_start = available > 0 ? crc_off : -1;
     crc.rel_len   = available;
     // payload_len<=0:CRC32 遍历 len-4 会 0 次迭代 ⇒ 恒得 0,与全零存储字段"相等"而误报 OK。
-    // 无有效载荷时按"校验数据缺失"处理(三态 N-A),不得判 OK(用户 2026-11 裁决:
-    // MSDU CRC 正确才解析,空载荷不存在"正确 CRC")。body_parseable 时此 N-A 不裁剪,
+    // 无有效载荷时按"校验数据缺失"处理(三态 N-A),不得判 OK(    // MSDU CRC 正确才解析,空载荷不存在"正确 CRC")。body_parseable 时此 N-A 不裁剪,
     // 摘要按不可识别处理;body_parseable==false 时落到「PB 序号异常未解析」兜底。
     if (payload_len <= 0) {
         crc.value = trl::L("校验数据缺失（载荷长度 0）");
@@ -701,7 +700,7 @@ static const int kMMeNetDiagnoseSpecN = int(sizeof(kMMeNetDiagnoseSpec)/sizeof(k
 // 网络冲突上报 0x005F(第2部分无线表204,固定体 9B)
 static const FieldSpec kMMeNetworkConflictReportSpec[] = {
     { "ConflictCCOMACAddr", 0, 0, 48, Fmt::MAC },   // 冲突网络 CCO MAC 地址(6B)
-    { "NeighborNetNum",     6, 0, 8,  Fmt::DEC },   // 邻居网络个数(1B)
+    { "NeighborNetNum",     6, 0, 8,  Fmt::DEC },   // 邻居网络个数
     { "NeighborSNIDBitmap", 7, 0, 16, Fmt::HEX4 },  // 邻居网络 SNID 位图(2B)
 };
 static const int kMMeNetworkConflictReportSpecN = int(sizeof(kMMeNetworkConflictReportSpec)/sizeof(kMMeNetworkConflictReportSpec[0]));
@@ -737,7 +736,7 @@ static const char* kIoTLeaveReasonZh[] = { "未接入网络,需要重新接入�
 // 无线信道冲突上报 0x0070(第2部分无线表212,固定头 7B + 变长条目)
 static const FieldSpec kMMeRFChannelConflictReportSpec[] = {
     { "ConflictCCOMACAddr", 0, 0, 48, Fmt::MAC },   // 冲突网络 CCO MAC 地址(6B)
-    { "NeighborNetNum",     6, 0, 8,  Fmt::DEC },   // 邻居网络个数(1B)
+    { "NeighborNetNum",     6, 0, 8,  Fmt::DEC },   // 邻居网络个数
 };
 static const int kMMeRFChannelConflictReportSpecN = int(sizeof(kMMeRFChannelConflictReportSpec)/sizeof(kMMeRFChannelConflictReportSpec[0]));
 

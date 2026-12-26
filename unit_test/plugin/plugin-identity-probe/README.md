@@ -1,4 +1,4 @@
-# plugin-identity-probe (1B+2A)
+# plugin-identity-probe 
 
 脚本解析器自带窗口告警 + `protocol_id` 可选 / 身份键 = `name`。
 
@@ -15,7 +15,7 @@
     停用后旧代理（含探针模式）、直调与精确 parse、激活通知一律
     失败，`is_plugin_protocol` 不被未注册的 loser 骗过；
   - `id-script-nowin`：js 解析器未声明 `provides_windows` → 加载时
-    qWarning 明确告警（1B）；
+    qWarning 明确告警；
   - `id-script-win`（已声明）与 `id-native-nowin`（native 走宿主渲染）
     不告警。
 - 清单层：无 `protocol_id` 接受；`has_parser` 无 `protocol_id` 拒绝；

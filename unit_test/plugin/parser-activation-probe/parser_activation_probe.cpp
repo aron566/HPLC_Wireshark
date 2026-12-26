@@ -1,7 +1,7 @@
 /// @file parser_activation_probe.cpp
 /// @brief A-2 回归:外置解析器激活通知(ParserActivated)
 ///
-/// @details 窗口显示在选择协议并应用时确定,不等首帧(用户 2026-12-14 定,
+/// @details 窗口显示在选择协议并应用时确定,不等首帧(,
 ///          方案 a①):MainWindow 在生效解析器成为声明了 provides_windows
 ///          的外置代理时隐藏宿主五视图,并经
 ///          PluginManager::notify_parser_activated 发 ParserActivated(true)
