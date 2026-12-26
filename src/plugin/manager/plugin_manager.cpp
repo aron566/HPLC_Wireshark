@@ -162,6 +162,13 @@ void PluginManager::run_on_ipc_blocking(const std::function<void()>& fn) {
 }
 
 void PluginManager::stop_all() {
+    // 全停即重置目录并集与生效解析器:其后 load_all 只扫新传目录,
+    // 不复活停机前的开发目录(市场重载路径会重新登记搜索目录)。
+    m_plugins_dirs.clear();
+    {
+        QMutexLocker lock(&m_active_parser_mutex);
+        m_active_parser_name.clear();
+    }
     QList<PluginRuntime*> runtimes;
     {
         QWriteLocker wl(&m_plugins_lock);
@@ -417,11 +424,17 @@ void PluginManager::prune_uninstalled() {
 }
 
 void PluginManager::load_all(const QStringList& plugins_dirs) {
-    m_plugins_dirs = plugins_dirs;  // 记下根目录:restart_all 要按它重扫
+    // 根目录取并集:市场重载只传默认目录时不丢先前登记的开发目录,
+    // restart_all 按并集重扫。顺序:本次目录在前、既有目录在后,
+    // scan_manifests_all 同 name 以后者为准,故开发目录版本压过默认目录。
+    QStringList dirs = plugins_dirs;
+    for (const QString& d : m_plugins_dirs)
+        if (!dirs.contains(d)) dirs.append(d);
+    m_plugins_dirs = dirs;
     prune_uninstalled();  // 市场卸载后重载:先清已删目录的登记残留
     QList<PluginLoadedInfo> failures;
     const QList<PluginManifest> manifests =
-        scan_manifests_all(plugins_dirs, &failures);
+        scan_manifests_all(dirs, &failures);
     // 无效清单失败报出(同名已有有效清单时不报,以后者为准)
     for (const PluginLoadedInfo& f : failures) {
         bool shadowed = false;
@@ -1288,6 +1301,13 @@ bool PluginManager::notify_parser_activated(const QString& protocol_id,
     if (!rt->ready.load() || rt->disabled.load() || rt->retired.load() ||
         !rt->connected.load())
         return false;  // 未就绪:不发,ready 到达后由调用方状态翻转补发
+    {
+        QMutexLocker lock(&m_active_parser_mutex);
+        if (active)
+            m_active_parser_name = registration_id;
+        else if (m_active_parser_name == registration_id)
+            m_active_parser_name.clear();
+    }
     pbmsg::ParserActivated msg;
     msg.set_active(active);
     // 排队到 IPC 线程写出,不阻塞调用方(与 A-1 feed 同款);激活不算
@@ -1408,6 +1428,14 @@ bool PluginManager::is_idle() const {
 }
 
 void PluginManager::feed_frame(const BplcFrame& frame) {
+    // reader 判 DROP 的帧不喂:单实例下会推进生效解析器唯一状态,
+    // 垃圾帧不得污染解析/面板统计。
+    if (!frame.accepted) return;
+    QString active_parser;
+    {
+        QMutexLocker lock(&m_active_parser_mutex);
+        active_parser = m_active_parser_name;
+    }
     QList<PluginRuntime*> runtimes;
     {
         QReadLocker rl(&m_plugins_lock);
@@ -1417,8 +1445,11 @@ void PluginManager::feed_frame(const BplcFrame& frame) {
     // 只喂会 parse 的插件(与原进程内引擎 on_frame 同口径):纯分析/
     // 面板身份(无 protocol_id 且非解析器)只订阅 feed/面板入口,
     // 不逐帧 parse(脚本可无 parse 函数)。
-    auto eligible = [](const PluginRuntime* rt) {
-        return rt->ready.load() && !rt->disabled.load() &&
+    auto eligible = [&active_parser](const PluginRuntime* rt) {
+        // 生效解析器同帧已走 ParseRequest 并记账,不再发 PanelFrame:
+        // 去重不再依赖插件回显 arrival/meta/raw_wire 的键对齐。
+        return rt->manifest.name != active_parser &&
+               rt->ready.load() && !rt->disabled.load() &&
                !rt->retired.load() && rt->connected.load() &&
                (rt->manifest.has_parser ||
                 !rt->manifest.protocol_id.isEmpty());
@@ -1472,7 +1503,11 @@ void PluginManager::request_text(const QString& plugin_id,
         },
         static_cast<quint8>(plugin_ipc::MsgType::TextRequest),
         /*require_graphics=*/false);
-    if (seq == 0) fail(QStringLiteral("plugin not ready"));
+    // seq==0 且插件就绪 = 已有文本请求在途(有界丢弃),静默跳过等
+    // 下个周期,不刷 ERROR;未就绪才报错。
+    if (seq == 0 && !(rt->ready.load() && rt->connected.load() &&
+                      !rt->disabled.load()))
+        fail(QStringLiteral("plugin not ready"));
 }
 
 void PluginManager::notify_frame_selected(qint64 frame_index,
@@ -2095,6 +2130,17 @@ quint64 PluginManager::start_async(PluginRuntime* rt, PluginAsyncRequest::Kind k
         // 在锁内复查:断线/停用方先置标志再取锁 fail_async,二者必有其一看到对方,
         // 登记项不会成为孤儿(兜底还有超时扫描)
         if (!rt->connected.load() || rt->disabled.load() || rt->retired.load())
+            return 0;
+        // 面板请求有界:host 单线程,文本/渲染每类至多 1 条在途、总量
+        // 至多 8 条,超限直接丢弃(调用方下个周期重试),慢面板请求
+        // 不得排队拖过主解析 5s 超时。
+        int same_kind = 0;
+        for (const auto& pending : rt->async_reqs)
+            if (pending.kind == kind) ++same_kind;
+        const bool panel_kind = kind == PluginAsyncRequest::Text ||
+                                kind == PluginAsyncRequest::Render;
+        if ((panel_kind && same_kind >= 1) ||
+            rt->async_reqs.size() >= 8)
             return 0;
         rt->async_reqs.insert(seq, std::move(req));
     }

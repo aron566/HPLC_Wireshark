@@ -1010,6 +1010,29 @@ int main(int argc, char** argv) {
             check(!market_discovery::parse_anchor_manifest(
                       R"({"version":2,"feed":{},"community":{}})", &m, &err),
                   "anchor: manifest version != 1 rejected");
+            // prev_sha256 可选:解析保留,畸形整体拒绝
+            const QByteArray with_prev = QJsonDocument(QJsonObject{
+                {"version", 1},
+                {"feed", QJsonObject{{"url", kOfficialUrl},
+                                     {"sha256", sha},
+                                     {"prev_sha256", QString(64, QLatin1Char('a'))}}},
+                {"community", QJsonObject{{"url", market_discovery::default_catalog_url()},
+                                          {"sha256", QJsonValue::Null}}}})
+                                             .toJson();
+            check(market_discovery::parse_anchor_manifest(with_prev, &m, &err) &&
+                      m.feed_prev_sha256 == QString(64, QLatin1Char('a')) &&
+                      m.community_prev_sha256.isEmpty(),
+                  "anchor: prev_sha256 parsed, absent prev stays empty");
+            const QByteArray bad_prev = QJsonDocument(QJsonObject{
+                {"version", 1},
+                {"feed", QJsonObject{{"url", kOfficialUrl},
+                                     {"sha256", sha},
+                                     {"prev_sha256", QStringLiteral("xyz")}}},
+                {"community", QJsonObject{{"url", market_discovery::default_catalog_url()},
+                                          {"sha256", QJsonValue::Null}}}})
+                                            .toJson();
+            check(!market_discovery::parse_anchor_manifest(bad_prev, &m, &err),
+                  "anchor: malformed prev_sha256 rejected");
         }
 
         const QByteArray cat_body = catalog_bytes(QJsonArray{cat_item(
@@ -1041,6 +1064,30 @@ int main(int argc, char** argv) {
                   "anchor ok: manifest fetched first, direct, never mirrored");
             check(find(r.plugins, "comm-a") != nullptr && find(r.plugins, "lua-diag") != nullptr,
                   "anchor ok: official and community entries listed");
+        }
+
+        // 场景一b:双哈希——清单 current 已更新、CDN 仍发上一版字节,
+        // 对上 prev 即 Verified,不误判篡改
+        {
+            FakeNet anet;
+            const QByteArray manifest = QJsonDocument(QJsonObject{
+                {"version", 1},
+                {"feed", QJsonObject{{"url", kOfficialUrl},
+                                     {"sha256", QString(64, QLatin1Char('b'))},
+                                     {"prev_sha256", feed_sha}}},
+                {"community",
+                 QJsonObject{{"url", market_discovery::default_catalog_url()},
+                             {"sha256", QString(64, QLatin1Char('c'))},
+                             {"prev_sha256", cat_sha}}}})
+                                            .toJson();
+            anet.routes[kAnchor] = ok_body(manifest);
+            anet.routes[mirror + kCat] = ok_body(cat_body);
+            MarketLoader lp;
+            anchor_loader(lp, anet, tmp.filePath("anchor-prev-cache"));
+            check(run_load(lp, true, &r) &&
+                      r.official_anchor == MarketAnchorState::Verified &&
+                      r.catalog_anchor == MarketAnchorState::Verified,
+                  "anchor prev: previous-version bytes verify via prev_sha256");
         }
 
         // 场景二:篡改硬失败——feed 字节与清单不符(镜像改写)

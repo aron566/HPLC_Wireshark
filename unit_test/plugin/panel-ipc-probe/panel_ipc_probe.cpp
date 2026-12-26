@@ -425,6 +425,42 @@ int main(int argc, char** argv) {
     check("pure analysis panel-c gets no PanelFrame",
           !read_file(c_log).contains(QStringLiteral("frame|")));
 
+    // DROP 帧不喂任何插件(单实例状态不被垃圾帧推进)
+    BplcFrame drop = frame;
+    drop.accepted = false;
+    drop.decoded_index = 8;
+    pm.feed_frame(drop);
+    spin_for(500);
+    check("DROP frame fed to nobody",
+          !read_file(a_log).contains(QStringLiteral("frame|8|")) &&
+              !read_file(b_log).contains(QStringLiteral("frame|8|")));
+
+    // 生效解析器不收 PanelFrame(同帧已走 ParseRequest 记账,不靠
+    // 回显键去重);其余解析器照收;取消生效后恢复。
+    check("activate panel-a as effective parser",
+          pm.notify_parser_activated(QStringLiteral("PANEL_A"),
+                                     QStringLiteral("panel-a"), true));
+    BplcFrame f9 = frame;
+    f9.decoded_index = 9;
+    pm.feed_frame(f9);
+    check("non-effective panel-b still gets PanelFrame",
+          spin_until([&] {
+              return read_file(b_log).contains(QStringLiteral("frame|9|"));
+          }, 10000));
+    spin_for(500);
+    check("effective parser panel-a gets no PanelFrame",
+          !read_file(a_log).contains(QStringLiteral("frame|9|")));
+    check("deactivate panel-a",
+          pm.notify_parser_activated(QStringLiteral("PANEL_A"),
+                                     QStringLiteral("panel-a"), false));
+    BplcFrame f10 = frame;
+    f10.decoded_index = 10;
+    pm.feed_frame(f10);
+    check("panel-a gets PanelFrame again after deactivate",
+          spin_until([&] {
+              return read_file(a_log).contains(QStringLiteral("frame|10|"));
+          }, 10000));
+
     // 文本请求经 IPC:成功/函数错误/未知插件
     QStringList texts;
     QObject::connect(&pm, &PluginManager::text_ready,
@@ -454,6 +490,19 @@ int main(int argc, char** argv) {
                       return true;
               return false;
           }, 10000));
+
+    // 面板文本请求有界:同插件连发 5 条只投递 1 条,其余静默丢弃
+    {
+        const int before = texts.count(
+            QStringLiteral("panel-c|get_report|hello-text"));
+        for (int i = 0; i < 5; ++i)
+            pm.request_text(QStringLiteral("panel-c"),
+                            QStringLiteral("get_report"));
+        spin_for(1000);
+        check("panel text requests bounded to one in flight",
+              texts.count(QStringLiteral("panel-c|get_report|hello-text")) ==
+                  before + 1);
+    }
 
     // 渲染经 IPC(面板 topo 路径)+ 图形事件 ack
     bool render_ok = false;
@@ -576,6 +625,23 @@ int main(int argc, char** argv) {
 
     check("manager idle after drain",
           spin_until([&] { return pm.is_idle(); }, 10000));
+
+    // load_all 目录并集:只传空目录(模拟市场重载)不丢原开发目录,
+    // restart_all 仍按并集重扫到原插件
+    {
+        const QString empty_dir = tmp.path() + QStringLiteral("/empty");
+        QDir().mkpath(empty_dir);
+        pm.load_all(empty_dir);
+        const PluginRestartAllResult rr = pm.restart_all();
+        check("load_all union keeps dev dir for restart_all",
+              rr.attempted >= 3 && rr.ok >= 3 &&
+                  spin_until(
+                      [&] {
+                          return pm.is_plugin_protocol(
+                              QStringLiteral("PANEL_A"));
+                      },
+                      20000));
+    }
 
     // ---- 第二阶段:真实 host + JS 夹具(reset/超限响应/reset 失败禁用)----
     pm.stop_all();

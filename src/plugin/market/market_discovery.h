@@ -104,8 +104,10 @@ enum class MarketAnchorState {
 struct MarketAnchorManifest {
     QString feed_url;          ///< 清单声明的官方 feed 地址
     QString feed_sha256;       ///< 空 = 未发布(null),不锚定
+    QString feed_prev_sha256;  ///< 上一版 feed 校验和(可选,CDN 新旧交叠期双接受)
     QString community_url;     ///< 清单声明的聚合目录地址
     QString community_sha256;  ///< 空 = 未发布(null),不锚定
+    QString community_prev_sha256;  ///< 上一版聚合目录校验和(可选)
     QString generated_at;      ///< 清单生成时间(仅记录)
 };
 
@@ -208,6 +210,9 @@ QString anchor_url();
 ///        community:{url,sha256|null}, packages:[...]}
 /// @details sha256 为 null/缺失 = 未发布,对应字段留空(不锚定);sha256 为字符串时
 ///          须为合法 64 位十六进制,否则整体解析失败(按服务器不可达回落并明示)。
+///          每节可选 prev_sha256(上一版校验和):清单与文件经 CDN 缓存新旧
+///          交叠时,字节对上 current 或 prev 任一即算锚定,合法更新不误判
+///          篡改;无 prev 字段时单哈希口径不变。prev 格式非法同样整体失败。
 bool parse_anchor_manifest(const QByteArray& json, MarketAnchorManifest* out,
                            QString* err);
 /// @brief 字节的 SHA-256 小写十六进制

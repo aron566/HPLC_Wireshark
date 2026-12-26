@@ -592,7 +592,9 @@ private:
     QMap<QString, PluginRuntime*> m_plugins;  ///< key: 身份 manifest.name(2A)
     QMap<QString, PluginManifest> m_known_manifests;  ///< name → 清单(供 restart_plugin 重建;start_plugin 成功时登记)
     QSet<QString> m_not_loaded;  ///< 未加载的插件 name(崩溃/超时/握手失败后;仅 GUI 线程读写,ready/start 时清除)
-    QStringList m_plugins_dirs;     ///< 最近一次 load_all 的插件根目录(restart_all 重扫用)
+    QStringList m_plugins_dirs;     ///< load_all 累积的插件根目录并集(restart_all 重扫用)
+    mutable QMutex m_active_parser_mutex;  ///< 保护 m_active_parser_name
+    QString m_active_parser_name;   ///< 生效外置解析器身份 name(空=内置/无);其帧已走 ParseRequest,feed_frame 不再发 PanelFrame
     std::atomic<quint64> m_socket_seq{0};  ///< socket 名序号:每次 start_plugin 递增,重启窗口内新旧不撞名
     QList<PluginRuntime*> m_retired;  ///< stop_all 退役的运行时本体:重对象
                                       ///< (进程/socket)已在 stop_all 内释放,

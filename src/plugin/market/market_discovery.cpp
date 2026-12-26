@@ -377,7 +377,8 @@ bool market_discovery::parse_anchor_manifest(const QByteArray& json,
         return fail(QStringLiteral("unsupported version"));
     MarketAnchorManifest m;
     m.generated_at = root.value(QStringLiteral("generated_at")).toString();
-    auto section = [&root, &fail](const char* name, QString* url, QString* sha) {
+    auto section = [&root, &fail](const char* name, QString* url, QString* sha,
+                                  QString* prev_sha) {
         const QJsonValue v = root.value(QLatin1String(name));
         if (!v.isObject()) return fail(QStringLiteral("missing %1").arg(QLatin1String(name)));
         const QJsonObject o = v.toObject();
@@ -391,10 +392,23 @@ bool market_discovery::parse_anchor_manifest(const QByteArray& json,
         *sha = sv.toString().trimmed().toLower();
         if (!PluginMarket::is_sha256_hex(*sha))
             return fail(QStringLiteral("%1 sha256 malformed").arg(QLatin1String(name)));
+        const QJsonValue pv = o.value(QStringLiteral("prev_sha256"));
+        if (!pv.isNull() && !pv.isUndefined()) {
+            if (!pv.isString())
+                return fail(QStringLiteral("%1 prev_sha256 not a string")
+                                .arg(QLatin1String(name)));
+            *prev_sha = pv.toString().trimmed().toLower();
+            if (!PluginMarket::is_sha256_hex(*prev_sha))
+                return fail(QStringLiteral("%1 prev_sha256 malformed")
+                                .arg(QLatin1String(name)));
+        }
         return true;
     };
-    if (!section("feed", &m.feed_url, &m.feed_sha256)) return false;
-    if (!section("community", &m.community_url, &m.community_sha256)) return false;
+    if (!section("feed", &m.feed_url, &m.feed_sha256, &m.feed_prev_sha256))
+        return false;
+    if (!section("community", &m.community_url, &m.community_sha256,
+                 &m.community_prev_sha256))
+        return false;
     if (out) *out = m;
     return true;
 }
@@ -402,7 +416,13 @@ bool market_discovery::parse_anchor_manifest(const QByteArray& json,
 namespace {
 /// 对照官方清单校验一份下载字节:清单未发布该文件、或清单 url 与实际请求地址
 /// 不一致(清单指向另一文件)时不锚定;已发布且地址一致时必须逐字节对上。
+bool sha_matches(const QString& actual, const QString& current,
+                 const QString& prev) {
+    return actual == current || (!prev.isEmpty() && actual == prev);
+}
+
 MarketAnchorState check_anchor(const QString& expected_sha,
+                               const QString& prev_sha,
                                const QString& manifest_url,
                                const QString& actual_url, const QByteArray& body,
                                QString* actual_sha) {
@@ -410,8 +430,9 @@ MarketAnchorState check_anchor(const QString& expected_sha,
         return MarketAnchorState::Unanchored;
     const QString actual = market_discovery::sha256_hex(body);
     if (actual_sha) *actual_sha = actual;
-    return actual == expected_sha ? MarketAnchorState::Verified
-                                  : MarketAnchorState::Mismatch;
+    return sha_matches(actual, expected_sha, prev_sha)
+               ? MarketAnchorState::Verified
+               : MarketAnchorState::Mismatch;
 }
 
 /// 记录一方未锚定原因(状态行按方展示;anchor_error 只作汇总,finish 时重算)
@@ -784,7 +805,8 @@ void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
             // 官方校验锚定:清单已发布且地址一致时,下载字节必须对上清单值
             QString actual;
             const MarketAnchorState st = check_anchor(
-                run->anchor.feed_sha256, run->anchor.feed_url, run->feed_url,
+                run->anchor.feed_sha256, run->anchor.feed_prev_sha256,
+                run->anchor.feed_url, run->feed_url,
                 r.body, &actual);
             if (st == MarketAnchorState::Mismatch) {
                 // 硬失败:拒用该文件,不回落镜像自带校验和、也不用磁盘缓存
@@ -891,8 +913,10 @@ void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
                     const bool published = manifest_published_for(
                         run->anchor_fetched, run->anchor.feed_sha256,
                         run->anchor.feed_url, run->feed_url);
-                    const bool manifest_ok = published && sha == run->anchor.feed_sha256;
-                    const bool manifest_bad = published && sha != run->anchor.feed_sha256;
+                    const bool manifest_ok =
+                        published && sha_matches(sha, run->anchor.feed_sha256,
+                                                 run->anchor.feed_prev_sha256);
+                    const bool manifest_bad = published && !manifest_ok;
                     anchored = c.value(QStringLiteral("source")).toString() ==
                                    run->feed_url &&
                                (manifest_ok ||
@@ -997,7 +1021,9 @@ void MarketLoader::try_catalog(const std::shared_ptr<Run>& run, int index) {
             // 在目录内,仅当目录锚定成功时信任链才闭合。
             QString actual;
             const MarketAnchorState st = check_anchor(
-                run->anchor.community_sha256, run->anchor.community_url, url,
+                run->anchor.community_sha256,
+                run->anchor.community_prev_sha256,
+                run->anchor.community_url, url,
                 r.body, &actual);
             if (st == MarketAnchorState::Mismatch) {
                 // 硬失败:目录拒用,不回落实时搜索/缓存(防镜像整表改写后
@@ -1170,9 +1196,9 @@ void MarketLoader::topic_from_cache_or_keep(const std::shared_ptr<Run>& run,
                     run->anchor.community_url,
                     market_discovery::default_catalog_url());
                 const bool manifest_ok =
-                    published && sha == run->anchor.community_sha256;
-                const bool manifest_bad =
-                    published && sha != run->anchor.community_sha256;
+                    published && sha_matches(sha, run->anchor.community_sha256,
+                                             run->anchor.community_prev_sha256);
+                const bool manifest_bad = published && !manifest_ok;
                 anchored = official_cat &&
                            (manifest_ok ||
                             (c.value(QStringLiteral("catalog_anchor")).toString() ==

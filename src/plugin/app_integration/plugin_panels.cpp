@@ -14,6 +14,8 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
+#include <chrono>
+
 #include "i18n.h"
 
 void register_plugin_panel_i18n() {
@@ -94,27 +96,42 @@ void TopoPluginPanel::on_refresh_tick() {
 }
 
 void TopoPluginPanel::refresh_now() {
+    if (m_render_in_flight) return;  // 在途守卫:慢渲染不叠发排队
+    const qint64 now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (now_ms < m_render_retry_after_ms) return;  // 失败退避期内不重拉
     const int w = qBound(64, qMax(m_view->width(), 200), 1600);
     const int h = qBound(48, qMax(m_view->height(), 150), 1200);
     // 渲染经 manager IPC 异步请求(host 进程绘制回 PNG),GUI 不阻塞;
     // 失败/超时保留旧图(on_render_ready 空图口径)
-    m_manager->request_render_async(
+    m_render_in_flight = true;
+    const quint64 seq = m_manager->request_render_async(
         m_info.plugin_id, w, h, this,
         [this](quint64, bool ok, const QImage& img) {
+            m_render_in_flight = false;
             on_render_ready(m_info.plugin_id, ok ? img : QImage());
         });
+    if (seq == 0) m_render_in_flight = false;  // 被有界守卫丢弃/未就绪
 }
 
 void TopoPluginPanel::on_render_ready(const QString& pid, const QImage& img) {
     if (pid != m_info.plugin_id) return;
     if (img.isNull()) {
-        // 空图:插件主动 request_redraw 提示刷新,或渲染失败
+        // 空图:渲染失败/超时。指数退避后由定时器重拉,不立即重拉
+        // 形成忙循环;退避 800ms 起、翻倍、上限 30s,成功清零。
         if (m_view->pixmap().isNull())
             m_view->setText(trl::L("等待插件数据..."));
-        else
-            on_refresh_tick();  // 已有旧图:主动拉一帧新的
+        const qint64 backoff_ms =
+            qMin<qint64>(30000, 800LL << qMin(m_render_fail_streak, 5));
+        ++m_render_fail_streak;
+        m_render_retry_after_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count() +
+            backoff_ms;
         return;
     }
+    m_render_fail_streak = 0;
+    m_render_retry_after_ms = 0;
     m_img_size = img.size();
     m_view->setPixmap(QPixmap::fromImage(img).scaled(
         m_view->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
@@ -226,17 +243,21 @@ ReplayPluginPanel::ReplayPluginPanel(PluginManager* manager,
 }
 
 void ReplayPluginPanel::on_refresh_tick() {
-    if (!isVisible()) return;
+    if (!isVisible() || m_text_in_flight) return;  // 在途守卫不叠发
+    m_text_in_flight = true;
     m_manager->request_text(m_info.plugin_id, m_func);
 }
 
 void ReplayPluginPanel::refresh_now() {
+    if (m_text_in_flight) return;
+    m_text_in_flight = true;
     m_manager->request_text(m_info.plugin_id, m_func);
 }
 
 void ReplayPluginPanel::on_text_ready(const QString& pid, const QString& func,
                                       const QString& text) {
     if (pid != m_info.plugin_id || func != m_func) return;
+    m_text_in_flight = false;
     // 保持滚动位置:只在内容变化时更新
     if (m_text->toPlainText() != text) {
         const int sb = m_text->verticalScrollBar()->value();

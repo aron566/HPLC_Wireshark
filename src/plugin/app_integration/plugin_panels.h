@@ -75,6 +75,9 @@ private:
     QLabel* m_view = nullptr;
     QTimer* m_timer = nullptr;
     QSize   m_img_size;  ///< 最近一次渲染图的原始尺寸(坐标映射用)
+    bool    m_render_in_flight = false;  ///< 已有渲染请求在途,不叠发
+    int     m_render_fail_streak = 0;    ///< 连续渲染失败次数(退避用)
+    qint64  m_render_retry_after_ms = 0; ///< 退避截止时刻(steady ms)
 };
 
 /// @brief 回放数据面板(文本)
@@ -94,6 +97,7 @@ private:
     QPlainTextEdit* m_text = nullptr;
     QTimer*         m_timer = nullptr;
     QString         m_func;
+    bool            m_text_in_flight = false;  ///< 已有文本请求在途,不叠发
 };
 
 /// @brief 诊断告警面板(表格)
