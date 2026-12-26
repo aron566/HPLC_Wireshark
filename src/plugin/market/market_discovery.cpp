@@ -39,14 +39,63 @@ struct I18nRegMarketDiscovery {
         trl::register_en("GitHub 接口限流", "GitHub API Rate Limited");
         trl::register_en("无效的 topic：%1", "Invalid Topic: %1");
         trl::register_en("聚合目录无效：%1", "Invalid Community Catalog: %1");
-        trl::register_en("官方校验服务不可达，未锚定校验",
-                         "Official Verification Service Unreachable, Not Anchored");
-        trl::register_en("官方校验清单未发布，未锚定校验",
-                         "Official Verification Manifest Not Published, Not Anchored");
-        trl::register_en("官方校验清单与当前文件地址不一致，未锚定校验",
-                         "Official Verification Manifest URL Mismatch, Not Anchored");
-        trl::register_en("官方校验已关闭，未锚定校验",
-                         "Official Verification Disabled, Not Anchored");
+        trl::register_en("官方列表校验已锚定", "Official List Verified (Anchored)");
+        trl::register_en("官方列表校验已锚定（缓存复核）",
+                         "Official List Verified (Anchored, Cache Rechecked)");
+        trl::register_en("官方列表未锚定校验", "Official List Not Anchored");
+        trl::register_en("官方列表校验不一致，已拒绝该文件",
+                         "Official List Verification Mismatch, File Rejected");
+        trl::register_en("社区聚合目录校验已锚定",
+                         "Community Catalog Verified (Anchored)");
+        trl::register_en("社区插件缓存校验已锚定（缓存复核）",
+                         "Community Plugins Verified (Anchored, Cache Rechecked)");
+        trl::register_en("社区聚合目录校验不一致，已拒绝该文件",
+                         "Community Catalog Verification Mismatch, File Rejected");
+        trl::register_en("社区插件来自自定义聚合目录，未经官方校验锚定",
+                         "Community Plugins from a Custom Catalog, Not Anchored");
+        trl::register_en("社区插件来自实时搜索，未经官方校验锚定",
+                         "Community Plugins from Live Search, Not Anchored");
+        trl::register_en("社区插件来自缓存，未锚定校验",
+                         "Community Plugins from Cache, Not Anchored");
+        trl::register_en("社区插件为本会话上次结果，未在本轮锚定校验",
+                         "Community Plugins from This Session, Not Anchored This Load");
+        trl::register_en("社区聚合目录未锚定校验", "Community Catalog Not Anchored");
+        trl::register_en("官方校验服务不可达，官方列表未锚定校验",
+                         "Official Verification Service Unreachable, Official List Not Anchored");
+        trl::register_en("官方校验服务不可达，社区插件未锚定校验",
+                         "Official Verification Service Unreachable, Community Plugins Not Anchored");
+        trl::register_en("官方校验清单未发布，官方列表未锚定校验",
+                         "Official Verification Manifest Not Published, Official List Not Anchored");
+        trl::register_en("官方校验清单未发布社区目录校验，社区插件未锚定校验",
+                         "Community Catalog Check Not Published, Community Plugins Not Anchored");
+        trl::register_en("官方校验清单与官方列表地址不一致，未锚定校验",
+                         "Official Verification Manifest URL Mismatch for the Official List, Not Anchored");
+        trl::register_en("官方校验清单与社区目录地址不一致，未锚定校验",
+                         "Official Verification Manifest URL Mismatch for the Community Catalog, Not Anchored");
+        trl::register_en("官方校验已关闭，官方列表未锚定校验",
+                         "Official Verification Disabled, Official List Not Anchored");
+        trl::register_en("官方校验已关闭，社区插件未锚定校验",
+                         "Official Verification Disabled, Community Plugins Not Anchored");
+        trl::register_en("官方校验未启用，社区插件未锚定校验",
+                         "Official Verification Not Enabled, Community Plugins Not Anchored");
+        trl::register_en("官方列表来自旧缓存（无校验标记），未锚定校验",
+                         "Official List from an Old Cache Without an Anchor Mark, Not Anchored");
+        trl::register_en("官方列表来自缓存，未锚定校验",
+                         "Official List from Cache, Not Anchored");
+        trl::register_en("官方列表缓存与当前官方校验清单不一致，未锚定校验",
+                         "Official List Cache Differs from the Current Manifest, Not Anchored");
+        trl::register_en("官方列表缓存校验标记不一致，已拒绝该缓存，未锚定校验",
+                         "Official List Cache Anchor Mark Mismatch, Cache Rejected, Not Anchored");
+        trl::register_en("官方列表为内置副本，未锚定校验",
+                         "Official List Is the Built-In Copy, Not Anchored");
+        trl::register_en("社区插件来自旧缓存（无校验标记），未锚定校验",
+                         "Community Plugins from an Old Cache Without an Anchor Mark, Not Anchored");
+        trl::register_en("社区插件来自自定义聚合目录缓存，未经官方校验锚定",
+                         "Community Plugins from a Custom Catalog Cache, Not Anchored");
+        trl::register_en("社区插件缓存与当前官方校验清单不一致，未锚定校验",
+                         "Community Plugin Cache Differs from the Current Manifest, Not Anchored");
+        trl::register_en("社区插件缓存校验标记不一致，已拒绝该缓存，未锚定校验",
+                         "Community Plugin Cache Anchor Mark Mismatch, Cache Rejected, Not Anchored");
         trl::register_en("官方校验不一致：期望 %1，实际 %2，来源 %3",
                          "Official Verification Mismatch: Expected %1, Got %2, Source %3");
         trl::register_en("官方校验清单无效：%1", "Invalid Official Verification Manifest: %1");
@@ -364,7 +413,76 @@ MarketAnchorState check_anchor(const QString& expected_sha,
     return actual == expected_sha ? MarketAnchorState::Verified
                                   : MarketAnchorState::Mismatch;
 }
+
+/// 记录一方未锚定原因(状态行按方展示;anchor_error 只作汇总,finish 时重算)
+void set_official_unanchored(MarketLoadResult& r, const QString& why) {
+    r.official_anchor_error = why;
+    if (r.anchor_error.isEmpty()) r.anchor_error = why;
+}
+void set_community_unanchored(MarketLoadResult& r, const QString& why) {
+    r.community_anchor_error = why;
+    if (r.anchor_error.isEmpty()) r.anchor_error = why;
+}
+
+/// 本轮官方清单是否已发布该文件且地址一致(可用于缓存复核对照)
+bool manifest_published_for(bool fetched, const QString& manifest_sha,
+                            const QString& manifest_url,
+                            const QString& file_url) {
+    return fetched && !manifest_sha.isEmpty() && manifest_url == file_url;
+}
 }  // namespace
+
+QStringList market_discovery::anchor_status_notes(const MarketLoadResult& r) {
+    QStringList notes;
+    // 官方列表:只说官方列表,不概括社区来源
+    if (r.official_anchor == MarketAnchorState::Mismatch)
+        notes << trl::L("官方列表校验不一致，已拒绝该文件");
+    else if (r.official_anchor == MarketAnchorState::Verified)
+        notes << trl::L(r.official_tier == MarketTier::Cache
+                            ? "官方列表校验已锚定（缓存复核）"
+                            : "官方列表校验已锚定");
+    else
+        notes << (r.official_anchor_error.isEmpty()
+                      ? trl::L("官方列表未锚定校验")
+                      : r.official_anchor_error);
+    // 社区来源:自定义目录/实时搜索/缓存/会话各自明示,不得借官方已锚定概括,
+    // 也不得在未取清单失败时误报服务不可达
+    if (r.catalog_anchor == MarketAnchorState::Mismatch) {
+        notes << trl::L("社区聚合目录校验不一致，已拒绝该文件");
+        return notes;
+    }
+    switch (r.topic_source) {
+    case MarketTopicSource::Catalog:
+        if (r.catalog_custom ||
+            (!r.catalog_url.isEmpty() && !is_official_catalog_url(r.catalog_url)))
+            notes << trl::L("社区插件来自自定义聚合目录，未经官方校验锚定");
+        else if (r.catalog_anchor == MarketAnchorState::Verified)
+            notes << trl::L("社区聚合目录校验已锚定");
+        else
+            notes << (r.community_anchor_error.isEmpty()
+                          ? trl::L("社区聚合目录未锚定校验")
+                          : r.community_anchor_error);
+        break;
+    case MarketTopicSource::Live:
+        notes << trl::L("社区插件来自实时搜索，未经官方校验锚定");
+        break;
+    case MarketTopicSource::Cache:
+        if (r.topic_cache_anchored &&
+            r.catalog_anchor == MarketAnchorState::Verified)
+            notes << trl::L("社区插件缓存校验已锚定（缓存复核）");
+        else
+            notes << (r.community_anchor_error.isEmpty()
+                          ? trl::L("社区插件来自缓存，未锚定校验")
+                          : r.community_anchor_error);
+        break;
+    case MarketTopicSource::Session:
+        notes << trl::L("社区插件为本会话上次结果，未在本轮锚定校验");
+        break;
+    case MarketTopicSource::None:
+        break;
+    }
+    return notes;
+}
 
 bool market_discovery::parse_catalog(const QByteArray& json, const QString& topic,
                                      qint64 now_secs, QList<MarketTopicRepo>* repos,
@@ -487,6 +605,9 @@ struct MarketLoader::Run {
     QString mirror_prefix;
     MarketAnchorManifest anchor;   ///< 官方校验清单(anchor_fetched 时有效)
     bool    anchor_fetched = false;
+    QByteArray catalog_body;       ///< 命中的聚合目录原始字节(缓存标记用)
+    QString catalog_hit_url;       ///< 命中的聚合目录地址
+    bool    official_cache_rejected = false;  ///< 官方缓存标记复核失败已拒用
     MarketLoadResult result;
     QList<MarketPlugin> official;
     QList<MarketPlugin> unofficial;
@@ -608,14 +729,18 @@ void MarketLoader::load(const QString& feed_url, bool force_remote) {
 void MarketLoader::load_anchor(const std::shared_ptr<Run>& run) {
     const QString url = market_discovery::anchor_url();
     if (url.isEmpty()) {
-        run->result.anchor_error = trl::L("官方校验已关闭，未锚定校验");
+        set_official_unanchored(run->result, trl::L("官方校验已关闭，官方列表未锚定校验"));
+        set_community_unanchored(run->result, trl::L("官方校验已关闭，社区插件未锚定校验"));
         qInfo("[market] anchor: disabled, unanchored");
         load_official(run);
         return;
     }
     if (QUrl(run->feed_url).scheme().toLower() != QStringLiteral("https")) {
         // 本地 file:// 等开发 feed 不与官方清单比对
-        run->result.anchor_error = trl::L("官方校验清单与当前文件地址不一致，未锚定校验");
+        set_official_unanchored(run->result,
+                                trl::L("官方校验清单与官方列表地址不一致，未锚定校验"));
+        set_community_unanchored(run->result,
+                                 trl::L("官方校验未启用，社区插件未锚定校验"));
         load_official(run);
         return;
     }
@@ -625,16 +750,24 @@ void MarketLoader::load_anchor(const std::shared_ptr<Run>& run) {
         QString err = r.error;
         if (r.ok && market_discovery::parse_anchor_manifest(r.body, &run->anchor, &err)) {
             run->anchor_fetched = true;
-            if (run->anchor.feed_sha256.isEmpty() &&
-                run->anchor.community_sha256.isEmpty())
-                run->result.anchor_error = trl::L("官方校验清单未发布，未锚定校验");
+            // 逐文件看发布状态:一方已发布不掩盖另一方未发布
+            if (run->anchor.feed_sha256.isEmpty())
+                set_official_unanchored(run->result,
+                                        trl::L("官方校验清单未发布，官方列表未锚定校验"));
+            if (run->anchor.community_sha256.isEmpty())
+                set_community_unanchored(
+                    run->result,
+                    trl::L("官方校验清单未发布社区目录校验，社区插件未锚定校验"));
             qInfo("[market] anchor: manifest %s generated_at=%s feed_sha256=%s community_sha256=%s",
                   qPrintable(url), qPrintable(run->anchor.generated_at),
                   run->anchor.feed_sha256.isEmpty() ? "(unpublished)" : qPrintable(run->anchor.feed_sha256),
                   run->anchor.community_sha256.isEmpty() ? "(unpublished)" : qPrintable(run->anchor.community_sha256));
         } else {
             if (err.isEmpty()) err = QStringLiteral("fetch failed");
-            run->result.anchor_error = trl::L("官方校验服务不可达，未锚定校验");
+            set_official_unanchored(run->result,
+                                    trl::L("官方校验服务不可达，官方列表未锚定校验"));
+            set_community_unanchored(run->result,
+                                     trl::L("官方校验服务不可达，社区插件未锚定校验"));
             qWarning("[market] anchor: %s unreachable/invalid (%s), unanchored fallback",
                      qPrintable(url), qPrintable(err));
         }
@@ -661,6 +794,8 @@ void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
                                            : r.mirror_prefix + run->feed_url;
                 run->mirror_prefix = r.mirror_prefix;  // 前缀只是传输,目录另有锚定
                 run->result.official_anchor = MarketAnchorState::Mismatch;
+                set_official_unanchored(run->result,
+                                        trl::L("官方列表校验不一致，已拒绝该文件"));
                 run->result.official_error =
                     trl::L("官方校验不一致：期望 %1，实际 %2，来源 %3")
                         .arg(run->anchor.feed_sha256, actual, source);
@@ -672,11 +807,13 @@ void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
             }
             if (st == MarketAnchorState::Verified) {
                 run->result.official_anchor = MarketAnchorState::Verified;
+                run->result.official_anchor_error.clear();
                 qInfo("[market] anchor: official feed verified sha256=%s", qPrintable(actual));
-            } else if (run->result.anchor_error.isEmpty()) {
-                run->result.anchor_error = run->anchor.feed_sha256.isEmpty()
-                    ? trl::L("官方校验清单未发布，未锚定校验")
-                    : trl::L("官方校验清单与当前文件地址不一致，未锚定校验");
+            } else {
+                set_official_unanchored(
+                    run->result, run->anchor.feed_sha256.isEmpty()
+                                     ? trl::L("官方校验清单未发布，官方列表未锚定校验")
+                                     : trl::L("官方校验清单与官方列表地址不一致，未锚定校验"));
             }
         }
         if (r.ok) {
@@ -691,13 +828,22 @@ void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
                 run->official = list;
                 run->mirror_prefix = r.mirror_prefix;
                 run->result.official_tier = MarketTier::Remote;
-                // 远端成功即刷新缓存(包一层元信息,feed 原样保存)
+                // 远端成功即刷新缓存(包一层元信息,feed 原样保存);另存原始
+                // 字节、其 SHA-256 与下载时锚定状态,回落用缓存时复核标记
                 const QJsonObject wrap{
                     {QStringLiteral("format"), kCacheFormat},
                     {QStringLiteral("fetched_at"),
                      double(QDateTime::currentSecsSinceEpoch())},
                     {QStringLiteral("source"), run->feed_url},
                     {QStringLiteral("mirror_prefix"), r.mirror_prefix},
+                    {QStringLiteral("feed_anchor"),
+                     run->result.official_anchor == MarketAnchorState::Verified
+                         ? QStringLiteral("verified")
+                         : QStringLiteral("unanchored")},
+                    {QStringLiteral("feed_sha256"),
+                     market_discovery::sha256_hex(r.body)},
+                    {QStringLiteral("feed_bytes_b64"),
+                     QString::fromLatin1(r.body.toBase64())},
                     {QStringLiteral("feed"), QJsonDocument::fromJson(r.body).object()}};
                 QString werr;
                 if (!market_discovery::write_cache(
@@ -710,25 +856,74 @@ void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
             err = perr;
         }
         run->result.official_error = err;
-        if (run->anchor_fetched && !run->anchor.feed_sha256.isEmpty() &&
-            run->result.anchor_error.isEmpty())
-            run->result.anchor_error = trl::L("官方列表未远端下载，未锚定校验");
+        // 远端字节即便锚定通过,解析失败后展示的也不是它:先撤销已锚定,
+        // 缓存复核通过时再置回,未锚定缓存不得冒充已锚定
+        run->result.official_anchor = MarketAnchorState::Unanchored;
+        if (run->result.official_anchor_error.isEmpty())
+            set_official_unanchored(run->result,
+                                    trl::L("官方列表未远端下载，未锚定校验"));
         qWarning("[market] official feed remote failed (%s), falling back",
                  qPrintable(err));
-        // 回落 1:磁盘缓存
+        // 回落 1:磁盘缓存。带标记的缓存只用标记的原始字节并复核:
+        // 字节与标记 SHA-256 不一致即拒用该缓存;与本轮清单对照通过,
+        // 或下载时已锚定且本轮清单不矛盾,才可显示已锚定。无标记的
+        // 旧缓存照常可用,一律按未锚定明示。
         const QJsonObject c = read_cache_object(run->cache_dir, kOfficialCacheFile);
         if (c.value(QStringLiteral("feed")).isObject()) {
-            const QByteArray feed =
-                QJsonDocument(c.value(QStringLiteral("feed")).toObject()).toJson();
+            const bool marked = c.contains(QStringLiteral("feed_anchor"));
+            QByteArray feed;
+            bool anchored = false;
+            QString cache_reason;
+            bool cache_usable = true;
+            if (marked) {
+                feed = QByteArray::fromBase64(
+                    c.value(QStringLiteral("feed_bytes_b64")).toString().toLatin1());
+                const QString sha = market_discovery::sha256_hex(feed);
+                if (feed.isEmpty() ||
+                    sha != c.value(QStringLiteral("feed_sha256")).toString()) {
+                    cache_usable = false;
+                    run->official_cache_rejected = true;
+                    set_official_unanchored(
+                        run->result,
+                        trl::L("官方列表缓存校验标记不一致，已拒绝该缓存，未锚定校验"));
+                    qWarning("[market] anchor: official cache mark mismatch, cache rejected");
+                } else {
+                    const bool published = manifest_published_for(
+                        run->anchor_fetched, run->anchor.feed_sha256,
+                        run->anchor.feed_url, run->feed_url);
+                    const bool manifest_ok = published && sha == run->anchor.feed_sha256;
+                    const bool manifest_bad = published && sha != run->anchor.feed_sha256;
+                    anchored = c.value(QStringLiteral("source")).toString() ==
+                                   run->feed_url &&
+                               (manifest_ok ||
+                                (c.value(QStringLiteral("feed_anchor")).toString() ==
+                                     QStringLiteral("verified") &&
+                                 !manifest_bad));
+                    cache_reason = manifest_bad
+                        ? trl::L("官方列表缓存与当前官方校验清单不一致，未锚定校验")
+                        : trl::L("官方列表来自缓存，未锚定校验");
+                }
+            } else {
+                feed = QJsonDocument(c.value(QStringLiteral("feed")).toObject()).toJson();
+                cache_reason = trl::L("官方列表来自旧缓存（无校验标记），未锚定校验");
+            }
             QString perr;
             // source 固定为本次请求的官方地址,不取缓存文件里的值(缓存可被本地改写)
             const QString src = run->feed_url;
             const QString mp = c.value(QStringLiteral("mirror_prefix")).toString();
-            const QList<MarketPlugin> list = PluginMarket::parse_feed(feed, &perr, src, mp);
-            if (perr.isEmpty() && looks_like_feed(feed)) {
+            const QList<MarketPlugin> list =
+                cache_usable ? PluginMarket::parse_feed(feed, &perr, src, mp)
+                             : QList<MarketPlugin>();
+            if (cache_usable && perr.isEmpty() && looks_like_feed(feed)) {
                 run->official = list;
                 run->mirror_prefix = mp;
                 run->result.official_tier = MarketTier::Cache;
+                if (anchored) {
+                    run->result.official_anchor = MarketAnchorState::Verified;
+                    run->result.official_anchor_error.clear();
+                } else {
+                    set_official_unanchored(run->result, cache_reason);
+                }
                 self->load_topic(run);
                 return;
             }
@@ -752,6 +947,12 @@ void MarketLoader::official_embedded(const std::shared_ptr<Run>& run) {
         run->result.official_tier = MarketTier::Embedded;
     } else {
         run->result.official_tier = MarketTier::None;
+    }
+    if (run->result.official_anchor != MarketAnchorState::Mismatch &&
+        !run->official_cache_rejected) {
+        run->result.official_anchor = MarketAnchorState::Unanchored;
+        set_official_unanchored(run->result,
+                                trl::L("官方列表为内置副本，未锚定校验"));
     }
     load_topic(run);
 }
@@ -792,8 +993,8 @@ void MarketLoader::try_catalog(const std::shared_ptr<Run>& run, int index) {
         if (r.ok && run->anchor_fetched &&
             market_discovery::is_official_catalog_url(url)) {
             // 官方校验锚定:聚合目录字节须对上清单值(来源直连/镜像不限);
-            // 自定义前插目录不锚定,沿用现状。社区包 sha256 在目录内,
-            // 目录被锚定后信任链闭合。
+            // 自定义前插目录不锚定,沿用现状并如实标注。社区包 sha256
+            // 在目录内,仅当目录锚定成功时信任链才闭合。
             QString actual;
             const MarketAnchorState st = check_anchor(
                 run->anchor.community_sha256, run->anchor.community_url, url,
@@ -802,6 +1003,8 @@ void MarketLoader::try_catalog(const std::shared_ptr<Run>& run, int index) {
                 // 硬失败:目录拒用,不回落实时搜索/缓存(防镜像整表改写后
                 // 静默换源掩盖篡改),社区条目本轮为空并明示原因。
                 run->result.catalog_anchor = MarketAnchorState::Mismatch;
+                set_community_unanchored(
+                    run->result, trl::L("社区聚合目录校验不一致，已拒绝该文件"));
                 run->result.catalog_error =
                     trl::L("官方校验不一致：期望 %1，实际 %2，来源 %3")
                         .arg(run->anchor.community_sha256, actual, fetch_url);
@@ -815,12 +1018,15 @@ void MarketLoader::try_catalog(const std::shared_ptr<Run>& run, int index) {
             }
             if (st == MarketAnchorState::Verified) {
                 run->result.catalog_anchor = MarketAnchorState::Verified;
+                run->result.community_anchor_error.clear();
                 qInfo("[market] anchor: community catalog verified sha256=%s",
                       qPrintable(actual));
-            } else if (run->result.anchor_error.isEmpty()) {
-                run->result.anchor_error = run->anchor.community_sha256.isEmpty()
-                    ? trl::L("官方校验清单未发布，未锚定校验")
-                    : trl::L("官方校验清单与当前文件地址不一致，未锚定校验");
+            } else {
+                set_community_unanchored(
+                    run->result,
+                    run->anchor.community_sha256.isEmpty()
+                        ? trl::L("官方校验清单未发布社区目录校验，社区插件未锚定校验")
+                        : trl::L("官方校验清单与社区目录地址不一致，未锚定校验"));
             }
         }
         QString err = r.error;
@@ -843,6 +1049,17 @@ void MarketLoader::try_catalog(const std::shared_ptr<Run>& run, int index) {
                     {QStringLiteral("feed"), QJsonDocument::fromJson(feeds[i]).object()}});
             }
             run->result.catalog_url = url;
+            run->result.catalog_custom =
+                !market_discovery::is_official_catalog_url(url);
+            if (run->result.catalog_custom) {
+                // 自定义目录不经官方清单:如实标注,不误报校验服务不可达
+                run->result.catalog_anchor = MarketAnchorState::Unanchored;
+                set_community_unanchored(
+                    run->result,
+                    trl::L("社区插件来自自定义聚合目录，未经官方校验锚定"));
+            }
+            run->catalog_body = r.body;
+            run->catalog_hit_url = url;
             run->result.catalog_error.clear();
             run->result.topic_repo_count = repos.size();
             run->result.topic_tier = MarketTier::Remote;
@@ -853,6 +1070,9 @@ void MarketLoader::try_catalog(const std::shared_ptr<Run>& run, int index) {
             return;
         }
         if (err.isEmpty()) err = QStringLiteral("fetch failed");
+        // 本次目录未被采用:撤销其锚定结论,后续来源各自标注
+        run->result.catalog_anchor = MarketAnchorState::Unanchored;
+        run->result.catalog_custom = false;
         run->result.catalog_error = err;
         qWarning("[market] catalog %s unusable (%s), trying next source",
                  qPrintable(url), qPrintable(err));
@@ -899,38 +1119,129 @@ void MarketLoader::topic_from_cache_or_keep(const std::shared_ptr<Run>& run,
     run->result.topic_rate_limited = rate_limited;
     const QJsonObject c = read_cache_object(run->cache_dir, kTopicCacheFile);
     if (!c.isEmpty() && c.value(QStringLiteral("topic")).toString() == run->topic) {
+        // 带标记的聚合目录缓存:只用标记的原始字节并复核(字节与标记
+        // SHA-256 不一致即拒用该缓存),条目由字节重新解析,不采信缓存
+        // 里的条目表;与本轮清单对照通过,或下载时已锚定且本轮清单不
+        // 矛盾,才可显示已锚定。无标记旧缓存/实时搜索缓存照常可用,
+        // 一律按未锚定明示。
+        const bool marked = c.contains(QStringLiteral("catalog_anchor"));
+        const bool via_catalog =
+            c.value(QStringLiteral("via")).toString() == QStringLiteral("catalog");
+        bool cache_usable = true;
+        bool anchored = false;
+        QString cache_reason;
+        QList<MarketPlugin> unofficial;
         int repos = 0;
-        for (const QJsonValue& ev : c.value(QStringLiteral("repos")).toArray()) {
-            const QJsonObject e = ev.toObject();
-            MarketTopicRepo repo;
-            repo.owner = e.value(QStringLiteral("owner")).toString();
-            repo.name = e.value(QStringLiteral("name")).toString();
-            repo.default_branch = e.value(QStringLiteral("default_branch")).toString();
-            // 缓存同样不可信(本地可被改写):按远端同一规则复核
-            if (!valid_owner(repo.owner) || !valid_repo_name(repo.name) ||
-                !valid_branch(repo.default_branch))
-                continue;
-            repo.full_name = repo.owner + QLatin1Char('/') + repo.name;
-            repo.html_url = QStringLiteral("https://github.com/") + repo.full_name;
-            const QByteArray feed =
-                QJsonDocument(e.value(QStringLiteral("feed")).toObject()).toJson();
-            run->unofficial += market_discovery::parse_unofficial(
-                feed, repo, market_discovery::raw_market_url(repo), &run->dropped);
-            ++repos;
+        if (marked && via_catalog) {
+            const QByteArray body = QByteArray::fromBase64(
+                c.value(QStringLiteral("catalog_bytes_b64")).toString().toLatin1());
+            const QString sha = market_discovery::sha256_hex(body);
+            const QString cached_url =
+                c.value(QStringLiteral("catalog_url")).toString();
+            QList<MarketTopicRepo> cat_repos;
+            QList<QByteArray> cat_feeds;
+            QString perr;
+            // 缓存可久于目录新鲜期:以目录自身 generated 为解析时刻,
+            // 只复核格式与逐条规则,不因缓存年龄拒用
+            const qint64 generated = QDateTime::fromString(
+                QJsonDocument::fromJson(body).object()
+                    .value(QStringLiteral("generated")).toString(),
+                Qt::ISODate).toSecsSinceEpoch();
+            if (body.isEmpty() ||
+                sha != c.value(QStringLiteral("catalog_sha256")).toString() ||
+                !market_discovery::parse_catalog(body, run->topic, generated,
+                                                 &cat_repos, &cat_feeds, &perr)) {
+                cache_usable = false;
+                set_community_unanchored(
+                    run->result,
+                    trl::L("社区插件缓存校验标记不一致，已拒绝该缓存，未锚定校验"));
+                qWarning("[market] anchor: topic cache mark mismatch, cache rejected");
+            } else {
+                for (int i = 0; i < cat_repos.size(); ++i)
+                    unofficial += market_discovery::parse_unofficial(
+                        cat_feeds[i], cat_repos[i],
+                        market_discovery::raw_market_url(cat_repos[i]),
+                        &run->dropped);
+                repos = cat_repos.size();
+                const bool official_cat =
+                    market_discovery::is_official_catalog_url(cached_url);
+                const bool published = manifest_published_for(
+                    run->anchor_fetched, run->anchor.community_sha256,
+                    run->anchor.community_url,
+                    market_discovery::default_catalog_url());
+                const bool manifest_ok =
+                    published && sha == run->anchor.community_sha256;
+                const bool manifest_bad =
+                    published && sha != run->anchor.community_sha256;
+                anchored = official_cat &&
+                           (manifest_ok ||
+                            (c.value(QStringLiteral("catalog_anchor")).toString() ==
+                                 QStringLiteral("verified") &&
+                             !manifest_bad));
+                run->result.catalog_url = cached_url;
+                run->result.catalog_custom = !official_cat;
+                cache_reason = !official_cat
+                    ? trl::L("社区插件来自自定义聚合目录缓存，未经官方校验锚定")
+                    : manifest_bad
+                          ? trl::L("社区插件缓存与当前官方校验清单不一致，未锚定校验")
+                          : trl::L("社区插件来自缓存，未锚定校验");
+            }
+        } else {
+            for (const QJsonValue& ev : c.value(QStringLiteral("repos")).toArray()) {
+                const QJsonObject e = ev.toObject();
+                MarketTopicRepo repo;
+                repo.owner = e.value(QStringLiteral("owner")).toString();
+                repo.name = e.value(QStringLiteral("name")).toString();
+                repo.default_branch = e.value(QStringLiteral("default_branch")).toString();
+                // 缓存同样不可信(本地可被改写):按远端同一规则复核
+                if (!valid_owner(repo.owner) || !valid_repo_name(repo.name) ||
+                    !valid_branch(repo.default_branch))
+                    continue;
+                repo.full_name = repo.owner + QLatin1Char('/') + repo.name;
+                repo.html_url = QStringLiteral("https://github.com/") + repo.full_name;
+                const QByteArray feed =
+                    QJsonDocument(e.value(QStringLiteral("feed")).toObject()).toJson();
+                unofficial += market_discovery::parse_unofficial(
+                    feed, repo, market_discovery::raw_market_url(repo), &run->dropped);
+                ++repos;
+            }
+            cache_reason = marked
+                ? trl::L("社区插件来自缓存，未锚定校验")
+                : trl::L("社区插件来自旧缓存（无校验标记），未锚定校验");
         }
-        run->result.topic_repo_count = repos;
-        run->result.topic_tier = MarketTier::Cache;
-        run->result.topic_source = MarketTopicSource::Cache;
-        finish(run);
-        return;
+        if (cache_usable) {
+            run->unofficial = unofficial;
+            run->result.topic_repo_count = repos;
+            run->result.topic_tier = MarketTier::Cache;
+            run->result.topic_source = MarketTopicSource::Cache;
+            run->result.topic_cache_anchored = anchored;
+            run->result.catalog_anchor = anchored
+                ? MarketAnchorState::Verified
+                : MarketAnchorState::Unanchored;
+            if (anchored)
+                run->result.community_anchor_error.clear();
+            else
+                set_community_unanchored(run->result, cache_reason);
+            finish(run);
+            return;
+        }
     }
     if (!m_last_topic.isEmpty()) {
-        // 无磁盘缓存(如缓存目录不可写):保留本会话上次结果,不清空列表
+        // 无磁盘缓存(如缓存目录不可写):保留本会话上次结果,不清空列表;
+        // 本轮未复核锚定,状态行明示未在本轮锚定校验
         run->unofficial = m_last_topic;
         run->result.topic_tier = MarketTier::Cache;
         run->result.topic_source = MarketTopicSource::Session;
+        run->result.catalog_anchor = MarketAnchorState::Unanchored;
+        run->result.catalog_custom = false;
+        run->result.topic_cache_anchored = false;
+        set_community_unanchored(
+            run->result, trl::L("社区插件为本会话上次结果，未在本轮锚定校验"));
     } else {
         run->result.topic_tier = MarketTier::None;
+        run->result.catalog_anchor = MarketAnchorState::Unanchored;
+        run->result.catalog_custom = false;
+        run->result.topic_cache_anchored = false;
     }
     finish(run);
 }
@@ -995,6 +1306,11 @@ void MarketLoader::finish_topic_remote(const std::shared_ptr<Run>& run) {
     run->result.topic_repo_count = repos;
     run->result.topic_tier = MarketTier::Remote;
     run->result.topic_source = MarketTopicSource::Live;
+    run->result.catalog_anchor = MarketAnchorState::Unanchored;
+    run->result.catalog_custom = false;
+    run->result.topic_cache_anchored = false;
+    set_community_unanchored(run->result,
+                             trl::L("社区插件来自实时搜索，未经官方校验锚定"));
     m_last_topic = run->unofficial;
     write_topic_cache(run, entries, QStringLiteral("search"));
     finish(run);
@@ -1002,11 +1318,25 @@ void MarketLoader::finish_topic_remote(const std::shared_ptr<Run>& run) {
 
 void MarketLoader::write_topic_cache(const std::shared_ptr<Run>& run,
                                      const QJsonArray& entries, const QString& via) {
+    // 聚合目录缓存另存原始字节、其 SHA-256、目录地址与下载时锚定状态,
+    // 回落用缓存时复核标记;实时搜索缓存无目录字节,标记为未锚定
+    const bool via_catalog = via == QStringLiteral("catalog");
     const QJsonObject wrap{
         {QStringLiteral("format"), kCacheFormat},
         {QStringLiteral("fetched_at"), double(QDateTime::currentSecsSinceEpoch())},
         {QStringLiteral("topic"), run->topic},
         {QStringLiteral("via"), via},
+        {QStringLiteral("catalog_url"),
+         via_catalog ? run->catalog_hit_url : QString()},
+        {QStringLiteral("catalog_anchor"),
+         via_catalog && run->result.catalog_anchor == MarketAnchorState::Verified
+             ? QStringLiteral("verified")
+             : QStringLiteral("unanchored")},
+        {QStringLiteral("catalog_sha256"),
+         via_catalog ? market_discovery::sha256_hex(run->catalog_body) : QString()},
+        {QStringLiteral("catalog_bytes_b64"),
+         via_catalog ? QString::fromLatin1(run->catalog_body.toBase64())
+                     : QString()},
         {QStringLiteral("repos"), entries}};
     QString werr;
     if (!market_discovery::write_cache(run->cache_dir,
@@ -1023,6 +1353,17 @@ void MarketLoader::finish(const std::shared_ptr<Run>& run) {
     run->result.plugins =
         market_discovery::merge(run->official, run->unofficial, &run->dropped);
     run->result.dropped = run->dropped;
+    // 未锚定原因汇总只含实际展示来源的原因(社区关闭/无条目不计入)
+    QStringList unanchored;
+    if (run->result.official_anchor != MarketAnchorState::Verified &&
+        !run->result.official_anchor_error.isEmpty())
+        unanchored << run->result.official_anchor_error;
+    if ((run->result.topic_source != MarketTopicSource::None ||
+         run->result.catalog_anchor == MarketAnchorState::Mismatch) &&
+        run->result.catalog_anchor != MarketAnchorState::Verified &&
+        !run->result.community_anchor_error.isEmpty())
+        unanchored << run->result.community_anchor_error;
+    run->result.anchor_error = unanchored.join(QStringLiteral("；"));
     qInfo("[market] loaded: official=%d (tier %d, anchor %d), community=%d from %d repos (tier %d, source %d, catalog anchor %d)%s",
           int(run->official.size()), int(run->result.official_tier),
           int(run->result.official_anchor),

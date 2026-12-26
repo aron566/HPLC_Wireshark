@@ -24,8 +24,14 @@
 ///     (且清单 url 须与实际请求地址一致,否则该文件不锚定);对不上硬失败——拒用
 ///     该文件、不回落镜像自带校验和/缓存/实时搜索,报错点名期望/实际/来源。
 ///     服务器不可达、清单未发布(sha256 为 null)或地址不一致时回落现状(同源校验),
-///     结果明示未锚定,不得显示为已验证。社区包仍以聚合目录内 sha256 为准,
-///     聚合目录本身被锚定后信任链闭合。
+///     结果明示未锚定,不得显示为已验证。社区包仍以聚合目录内 sha256 为准;
+///     仅当聚合目录锚定成功时信任链才闭合。自定义聚合目录、实时搜索、缓存与
+///     本会话结果不经官方清单锚定(缓存见下),状态行分别标明官方列表与社区
+///     来源的锚定状态,不得以一方的已锚定概括另一方。
+///   - 缓存锚定标记:官方 feed 与聚合目录的缓存保存原始字节、其 SHA-256 与
+///     下载时锚定状态;回落用缓存时先复核字节与标记的一致性,并与本轮官方
+///     清单(若取到且已发布)对照,复核通过才可显示已锚定。无标记的旧缓存
+///     与未锚定缓存照常可用,但一律按未锚定明示。
 ///   - 社区条目:只保留 sha256 合法且 url 为 https 的版本;author 一律为仓库 owner
 ///     (包自述的 author 不采信);source = 该 raw 地址;与官方同名时丢弃社区条目
 ///     (官方优先,日志记录)。
@@ -116,7 +122,11 @@ struct MarketLoadResult {
     bool        topic_rate_limited = false;
     MarketAnchorState official_anchor = MarketAnchorState::Unanchored; ///< 官方 feed 锚定状态
     MarketAnchorState catalog_anchor = MarketAnchorState::Unanchored;  ///< 聚合目录锚定状态
-    QString     anchor_error;    ///< 未锚定原因(服务器不可达/未发布/地址不一致/已关闭)
+    QString     anchor_error;    ///< 未锚定原因汇总(任一方未锚定时非空)
+    QString     official_anchor_error;   ///< 官方列表未锚定原因(已锚定时为空)
+    QString     community_anchor_error;  ///< 社区来源未锚定原因(已锚定时为空)
+    bool        catalog_custom = false;  ///< 社区条目来自自定义聚合目录(不经官方锚定)
+    bool        topic_cache_anchored = false; ///< 社区缓存经标记复核为已锚定
     QString     topic;                  ///< 本次使用的 topic(空=已关闭)
     int         topic_repo_count = 0;   ///< 读到 market.json 的仓库数
     QStringList dropped;                ///< 被丢弃的社区条目(name@owner/repo:原因)
@@ -202,6 +212,12 @@ bool parse_anchor_manifest(const QByteArray& json, MarketAnchorManifest* out,
                            QString* err);
 /// @brief 字节的 SHA-256 小写十六进制
 QString sha256_hex(const QByteArray& body);
+/// @brief 状态行的锚定说明(纯函数,供对话框展示与探针覆盖)
+/// @details 官方列表与社区来源分别给出:一方已锚定不概括另一方;社区来自
+///          自定义目录/实时搜索/未锚定缓存/本会话结果时明示未锚定,不得
+///          显示为已锚定,也不得误报校验服务不可达(不可达只在确实取不到
+///          官方清单时由加载器写入原因)。社区关闭/无条目时只给官方说明。
+QStringList anchor_status_notes(const MarketLoadResult& result);
 
 /// @brief 缓存目录:BPLC_MARKET_CACHE_DIR > BPLC_DATA_DIR(AppDataLocation)/market-cache
 QString cache_dir();

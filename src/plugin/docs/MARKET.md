@@ -98,7 +98,7 @@ official `market.json` and the aggregated community catalog
 (`dist/community.json`, see below). The mirror is a fallback for networks
 where the origin is unreachable (in `auto` mode, mainland-China egress;
 see the strategy above); the source of these two files (origin or mirror)
-does not matter because both are anchored to the official verification
+does not matter only when both are anchored to the official verification
 server (Magpie-style): before loading, the client fetches
 `https://market.aron566.dpdns.org/api/manifest` directly (never mirrored;
 `BPLC_MARKET_ANCHOR_URL` overrides, `off` disables) and the downloaded
@@ -107,13 +107,22 @@ match the file actually requested). A mismatch is a hard failure: the file
 is rejected with an error naming expected / actual / source, with no
 fallback to a mirror-supplied checksum, the disk cache, or live search
 (the official list falls back only to the compiled-in copy). Community
-package checksums stay inside the catalog, so anchoring the catalog
-closes the trust chain. If the verification server is unreachable, the
-manifest is unpublished (`sha256: null`), or its URL names a different
-file, loading falls back to the previous same-source behaviour and the
-status line explicitly says 未锚定校验 (not anchored) — never shown as
-verified. Anchored loads show 官方校验已锚定； a mismatch shows
-官方校验不一致，已拒绝该文件.
+package checksums stay inside the catalog, so the trust chain closes only
+when anchoring the catalog succeeds. If the verification server is
+unreachable, the manifest is unpublished (`sha256: null`), or its URL
+names a different file, loading falls back to the previous same-source
+behaviour for that file and it is explicitly not anchored — never shown
+as verified. The status line states the official list's and the community
+source's anchor state separately: one side being anchored never covers
+the other, and community entries from a custom catalog
+(`BPLC_MARKET_CATALOG`), live search, an unanchored cache, or the current
+session are labelled unanchored (a custom catalog is not reported as the
+verification service being unreachable). Disk caches of the official feed
+and the catalog store the original bytes, their SHA-256, and the anchor
+state at download time; a cache fallback rechecks that mark (and the
+current manifest, when fetched and published) before it may show as
+anchored, and an old cache without a mark is always unanchored. A
+mismatch shows 校验不一致，已拒绝该文件 for the affected side.
 
 ## Community plugins (GitHub topic discovery)
 
