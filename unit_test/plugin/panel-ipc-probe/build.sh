@@ -57,4 +57,16 @@ done
 name="panel_ipc_probe"
 mkdir -p "build/$name"
 (cd "build/$name" && "$QMAKE" "../../$name.pro" CONFIG+=sanitizer CONFIG+=sanitize_address CONFIG+=sanitize_undefined && "$MAKE_BIN" -j"${JOBS:-4}")
+
+# 第二阶段走真实链路:真实 bplc-plugin-host 拷为 real-bplc-plugin-host
+# 放探针 exe 旁(探针运行时再装为 bplc-plugin-host)。
+# PLUGIN_HOST 已给(probe_suite/CI 预构建)则复用,不重编 host。
+if [ -n "${PLUGIN_HOST:-}" ] && [ -x "$PLUGIN_HOST" ]; then
+    cp "$PLUGIN_HOST" "build/$name/real-bplc-plugin-host"
+else
+    mkdir -p "build/plugin-host"
+    (cd "build/plugin-host" && "$QMAKE" "../../../../../src/plugin/host/bplc-plugin-host.pro" CONFIG+=release CONFIG-=debug && "$MAKE_BIN" -j"${JOBS:-4}")
+    cp "build/plugin-host/bplc-plugin-host" "build/$name/real-bplc-plugin-host" 2>/dev/null || \
+        cp "build/plugin-host/release/bplc-plugin-host.exe" "build/$name/real-bplc-plugin-host"
+fi
 echo "built build/$name/"

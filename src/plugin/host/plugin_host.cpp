@@ -49,6 +49,32 @@ QByteArray panel_frame_key(const BplcFrame& f) {
     return key;
 }
 
+/// @brief 单条响应载荷(文本/PNG)的字节预算:帧上限减去 Envelope 与
+///        proto 字段头开销的余量,保证装帧必在上限内
+constexpr qint64 kResponsePayloadBudget = plugin_ipc::kMaxIpcFrame - 256;
+
+/// @brief 文本响应超预算时截断并明示,不让整帧编码失败断连禁用插件
+/// @details 按 UTF-8 字节截断且不切碎多字节序列;截断标记写明原文
+///          字节数,面板上可见文本不完整,而非静默少一截。
+QString truncate_text_response(const QString& text) {
+    QByteArray utf8 = text.toUtf8();
+    if (utf8.size() <= kResponsePayloadBudget) return text;
+    const qint64 original_size = utf8.size();
+    const QByteArray marker =
+        QStringLiteral("\n[truncated: plugin text of %1 bytes exceeded "
+                       "the IPC frame limit]")
+            .arg(original_size)
+            .toUtf8();
+    utf8.truncate(int(kResponsePayloadBudget - marker.size()));
+    // 尾部可能切碎多字节序列:逐字节回退到合法 UTF-8 边界(至多 3 字节)
+    while (!utf8.isEmpty() &&
+           QString::fromUtf8(utf8).toUtf8() != utf8)
+        utf8.chop(1);
+    qWarning() << "PluginHost: text response truncated from"
+               << original_size << "bytes to fit IPC frame";
+    return QString::fromUtf8(utf8) + QString::fromUtf8(marker);
+}
+
 }  // namespace
 
 PluginHost::PluginHost(const QString& socket_name, const QString& plugin_dir,
@@ -224,8 +250,10 @@ void PluginHost::send_message(plugin_ipc::MsgType t, const QByteArray& payload) 
     if (frame.isEmpty()) {
         // encode 失败几乎只因载荷超帧上限。通知类(总线/重绘)丢帧
         // 即可,连接保留——旧行为一律 abort,一条近上限总线消息就
-        // 让插件断开被停用。请求-响应类(ParseResponse 等)丢帧会让
-        // 主进程等到超时,仍 abort 快速失败。
+        // 让插件断开被停用。文本/渲染响应已在组装时截断/改失败回包
+        // 保证装得下,此处再豁免兜底:万一仍编码失败也只丢这一条
+        // 响应(manager 异步请求超时以失败回调),不断连不禁用。
+        // ParseResponse 丢帧会让主进程等到超时,仍 abort 快速失败。
         qWarning() << "PluginHost: failed to encode protobuf frame, type"
                    << int(t) << "payload" << payload.size() << "bytes";
         if (t == plugin_ipc::MsgType::PluginMessage ||
@@ -233,7 +261,9 @@ void PluginHost::send_message(plugin_ipc::MsgType t, const QByteArray& payload) 
             t == plugin_ipc::MsgType::HostJumpToFrame ||
             t == plugin_ipc::MsgType::HostShowTable ||
             t == plugin_ipc::MsgType::PluginStats ||
-            t == plugin_ipc::MsgType::DiagAlarms)
+            t == plugin_ipc::MsgType::DiagAlarms ||
+            t == plugin_ipc::MsgType::TextResponse ||
+            t == plugin_ipc::MsgType::RenderResponse)
             return;
         m_socket.abort();
         return;
@@ -410,6 +440,11 @@ void PluginHost::handle_text_request(const QByteArray& payload) {
     } else {
         resp.set_text("not ready");
     }
+    // 超帧上限的文本(报告类面板常见)截断带标记回包,不让整帧编码
+    // 失败断连禁用插件;ok 原样保留,错误文本截断后仍是错误。
+    resp.set_text(truncate_text_response(
+                      QString::fromStdString(resp.text()))
+                      .toStdString());
     send_message(plugin_ipc::MsgType::TextResponse,
                  plugin_ipc::serialize_message(resp));
 }
@@ -417,22 +452,38 @@ void PluginHost::handle_text_request(const QByteArray& payload) {
 void PluginHost::handle_panel_reset() {
     if (!m_hello_done || !m_backend) return;
     // 完整重初始化(同原进程内引擎 reset_all):面板累计状态清零。
-    // 失败保留后端对象并告警(旧口径:reset 失败保留旧状态、只清计数;
-    // 此处 shutdown 已执行,initialize 失败后后端可能不可用,后续
-    // parse 以 reject 记账,不杀 host)。
     guard_backend("panel reset shutdown",
                   [&] { m_backend->shutdown(); });
     QString err;
     bool ok = false;
     try {
         ok = m_backend->initialize(m_manifest, &err);
+        // 重初始化后身份须仍与清单一致(同 start 口径):脚本文件被
+        // 换成另一协议时不能顶着旧注册 id 继续应答。
+        if (ok && m_backend->protocol_id() != m_manifest.protocol_id) {
+            err = QStringLiteral("protocolId mismatch: manifest=%1 "
+                                 "backend=%2")
+                      .arg(m_manifest.protocol_id,
+                           m_backend->protocol_id());
+            ok = false;
+        }
     } catch (const std::exception& e) {
         err = QString::fromUtf8(e.what());
     } catch (...) {
         err = QStringLiteral("unknown exception");
     }
-    if (!ok)
-        qWarning() << "PluginHost: panel reset re-initialize failed:" << err;
+    if (!ok) {
+        // shutdown 已执行、后端不可用:若留在连接里,后续每帧只会
+        // 静默 reject,用户整屏拒帧却看不到插件已坏。按崩溃语义
+        // 断开并退出 host,manager 随即禁用该插件(状态信号/插件
+        // 列表未加载徽标可见,生效解析器停采集并提示重新选择),
+        // 与 host 崩溃/断连同一条既有通道。
+        qWarning() << "PluginHost: panel reset re-initialize failed:" << err
+                   << "- exiting so the plugin is disabled visibly";
+        m_socket.abort();
+        QCoreApplication::exit(4);
+        return;
+    }
     apply_backend_hooks();  // 回调/环境恢复(shutdown 可能清掉注入)
     m_panel_msdu = MsduState();
     m_accept = 0;
@@ -702,8 +753,18 @@ void PluginHost::handle_render_request(const QByteArray& payload) {
                 QByteArray png;
                 QBuffer buf(&png);
                 if (buf.open(QIODevice::WriteOnly) && img.save(&buf, "PNG")) {
-                    resp.set_ok(true);
-                    resp.set_image_png(png.constData(), size_t(png.size()));
+                    if (png.size() <= kResponsePayloadBudget) {
+                        resp.set_ok(true);
+                        resp.set_image_png(png.constData(),
+                                           size_t(png.size()));
+                    } else {
+                        // PNG 超帧上限:以失败回包(manager 按渲染失败
+                        // 回调面板),不发超限帧断连禁用插件;下一次
+                        // 渲染请求照常应答。
+                        qWarning() << "PluginHost: render PNG" << png.size()
+                                   << "bytes exceeds IPC frame limit,"
+                                      " replying failure";
+                    }
                 }
             }
         } catch (const std::exception& e) {

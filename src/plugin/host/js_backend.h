@@ -87,6 +87,7 @@
 
 #include <condition_variable>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -164,6 +165,10 @@ public:
     /// @return true=本次调用因超时被打断
     bool disarm();
     int timeout_ms() const { return m_timeout_ms; }
+    /// @brief 引擎重建/销毁时换绑(空 = 当前无引擎)
+    /// @details 与 run()/disarm() 共用 m_mu:看门狗线程调
+    ///          setInterrupted 时持锁,换绑不会与之竞态出悬空指针。
+    void set_engine(QJSEngine* engine);
 
 private:
     void run();
@@ -181,7 +186,7 @@ private:
 
 class JsBackend : public IPluginBackend {
 public:
-    JsBackend() = default;  // m_watchdog 由默认成员初始化绑定 m_engine
+    JsBackend() = default;  // 引擎在 initialize 时新建,shutdown 时销毁
     ~JsBackend() override = default;
 
     bool initialize(const PluginManifest& m, QString* err) override;
@@ -230,6 +235,13 @@ public:
                            const QByteArray& payload) override;
 
 private:
+    /// @brief 销毁旧引擎并新建一个空引擎,看门狗随之换绑
+    /// @details 重初始化(reset 后)必须换新引擎:复用旧引擎时脚本
+    ///          的 全局变量累计、原型扩展等状态跨 reset 残留,
+    ///          面板状态清零落空;换新引擎后顶层 let/const/class
+    ///          脚本原样再跑、状态从零开始。旧引擎的 QJSValue 与
+    ///          QObject 桥在销毁前先清/置空。
+    void reset_engine();
     bool convert_fields(const QJSValue& js_fields, QVector<MsduFieldNode>* out,
                         QString* err, int depth = 0);
     /// @brief 脚本异常 → err;被看门狗打断时给出超时说明
@@ -243,8 +255,8 @@ private:
         JsWatchdog& wd;
     };
 
-    QJSEngine m_engine;
-    JsWatchdog m_watchdog{&m_engine};  ///< 声明在 m_engine 之后:先于引擎析构
+    std::unique_ptr<QJSEngine> m_engine;  ///< initialize 新建/shutdown 销毁
+    JsWatchdog m_watchdog{nullptr};  ///< 声明在 m_engine 之后:先于引擎析构(join 线程)
     QJSValue m_parse_fn;
     QJSValue m_render_fn;
     QJSValue m_on_event_fn;

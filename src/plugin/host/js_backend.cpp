@@ -89,12 +89,12 @@ static QJSValue build_topo_event_object(QJSEngine& eng, const TopoEvent& e);
 bool JsBackend::check_error(const QJSValue& v, QString* err,
                             const QString& ctx) const {
     // 先判返回值,再判 interrupted:脚本在超时边界上正常返回时,
-    // m_engine.isInterrupted() 可能仍为 true(看门狗刚置位、引擎尚未复位),
+    // m_engine->isInterrupted() 可能仍为 true(看门狗刚置位、引擎尚未复位),
     // 先判 interrupted 会把一个合法结果误报成"超时"——所以非错误返回值一律放行。
     // 但被看门狗打断时,引擎返回的本身就是一个 Error("Error: Interrupted"),
     // 这时必须报成超时(调用方/探针按 "time limit" 识别),不能当普通脚本错误。
     if (v.isError()) {
-        if (m_engine.isInterrupted()) {
+        if (m_engine && m_engine->isInterrupted()) {
             *err = QStringLiteral("%1: script exceeded %2 ms time limit, interrupted")
                        .arg(ctx).arg(m_watchdog.timeout_ms());
         } else {
@@ -136,10 +136,15 @@ bool JsWatchdog::disarm() {
     std::lock_guard<std::mutex> lk(m_mu);
     m_armed = false;
     const bool fired = m_fired;
-    if (fired) m_engine->setInterrupted(false);  // 复位,后续调用可正常执行
+    if (fired && m_engine) m_engine->setInterrupted(false);  // 复位,后续调用可正常执行
     m_fired = false;
     m_cv.notify_all();
     return fired;
+}
+
+void JsWatchdog::set_engine(QJSEngine* engine) {
+    std::lock_guard<std::mutex> lk(m_mu);
+    m_engine = engine;
 }
 
 void JsWatchdog::run() {
@@ -157,11 +162,27 @@ void JsWatchdog::run() {
             m_fired = true;
             // L13:跨线程调 setInterrupted 是 Qt 文档明确允许的用法(见
             // js_backend.h 的 JsWatchdog 说明),不要改成排队到引擎线程。
-            m_engine->setInterrupted(true);
+            // 持 m_mu 调用:set_engine 换绑同锁,不会碰到已销毁引擎。
+            if (m_engine) m_engine->setInterrupted(true);
         }
         // 已打断:等本次调用 disarm(或下一次 arm)再继续
         m_cv.wait(lk, [this, gen] { return m_quit || !m_armed || m_gen != gen; });
     }
+}
+
+void JsBackend::reset_engine() {
+    // 先清引用旧引擎的 QJSValue 与桥指针(桥由旧引擎拥有,随其析构),
+    // 再建新引擎并让看门狗先换绑,最后赋值销毁旧引擎:任一时刻看门狗
+    // 指向的都是存活引擎,旧脚本的全部状态随旧引擎一并清掉。
+    m_parse_fn = QJSValue();
+    m_render_fn = QJSValue();
+    m_on_event_fn = QJSValue();
+    m_has_graphics = false;
+    m_redraw_helper = nullptr;
+    m_host_helper = nullptr;
+    auto fresh = std::make_unique<QJSEngine>();
+    m_watchdog.set_engine(fresh.get());
+    m_engine = std::move(fresh);
 }
 
 bool JsBackend::initialize(const PluginManifest& m, QString* err) {
@@ -192,7 +213,10 @@ bool JsBackend::initialize(const PluginManifest& m, QString* err) {
     }
     m_plugin_dir = m.dir_path;
     const QString code = QString::fromUtf8(f.readAll());
-    const QJSValue r = m_engine.evaluate(code, js_path);
+    // 每次 initialize 都用全新引擎:reset 后重跑顶层 let/const/class
+    // 脚本,累计状态(含全局变量)随旧引擎清零,不跨 reset 残留。
+    reset_engine();
+    const QJSValue r = m_engine->evaluate(code, js_path);
     if (!check_error(r, err, QStringLiteral("evaluate"))) return false;
 
     // 全局 request_redraw():脚本主动请求重绘(QObject 桥)
@@ -200,10 +224,10 @@ bool JsBackend::initialize(const PluginManifest& m, QString* err) {
     m_redraw_helper->cb = [this]() {
         if (m_redraw_cb) m_redraw_cb();
     };
-    m_engine.globalObject().setProperty(
+    m_engine->globalObject().setProperty(
         QStringLiteral("__bplc_redraw"),
-        m_engine.newQObject(m_redraw_helper));
-    m_engine.evaluate(
+        m_engine->newQObject(m_redraw_helper));
+    m_engine->evaluate(
         QStringLiteral("function request_redraw(){__bplc_redraw.request();}"));
 
     // host 界面控制对象:host.jumpToFrame(frameIndex)
@@ -230,14 +254,14 @@ bool JsBackend::initialize(const PluginManifest& m, QString* err) {
                                      const QList<QStringList>& rows) {
         if (m_host_table_cb) m_host_table_cb(title, cols, rows);
     };
-    m_engine.globalObject().setProperty(
+    m_engine->globalObject().setProperty(
         QStringLiteral("host"),
-        m_engine.newQObject(m_host_helper));
+        m_engine->newQObject(m_host_helper));
 
     // get_info():解析器插件必填;纯分析/面板身份(protocol_id 为空,
     // 2A)可不定义,以清单 name 为身份、只订阅 feed/面板入口。
     // 带 protocol_id 的旧清单维持原要求,不静默放宽。
-    QJSValue get_info = m_engine.globalObject().property("get_info");
+    QJSValue get_info = m_engine->globalObject().property("get_info");
     if (!get_info.isCallable()) {
         if (m.has_parser || !m.protocol_id.isEmpty()) {
             *err = QStringLiteral("missing function get_info()");
@@ -262,7 +286,7 @@ bool JsBackend::initialize(const PluginManifest& m, QString* err) {
         }
     }
 
-    m_parse_fn = m_engine.globalObject().property("parse");
+    m_parse_fn = m_engine->globalObject().property("parse");
     if ((m.has_parser || !m.protocol_id.isEmpty()) &&
         !m_parse_fn.isCallable()) {
         *err = QStringLiteral("missing function parse(frame)");
@@ -270,8 +294,8 @@ bool JsBackend::initialize(const PluginManifest& m, QString* err) {
     }
 
     // 图形函数(可选,manifest graphics=true 时必需)
-    m_render_fn = m_engine.globalObject().property("render");
-    m_on_event_fn = m_engine.globalObject().property("on_event");
+    m_render_fn = m_engine->globalObject().property("render");
+    m_on_event_fn = m_engine->globalObject().property("on_event");
     m_has_graphics = m_render_fn.isCallable();
     if (m.graphics && !m_has_graphics) {
         *err = QStringLiteral("manifest graphics=true but missing function render(p,w,h)");
@@ -288,7 +312,10 @@ void JsBackend::shutdown() {
     // m_redraw_helper/m_host_helper 由 engine 拥有(newQObject),engine 析构时清理
     m_redraw_helper = nullptr;
     m_host_helper = nullptr;
-    // engine 析构自动清理
+    // 销毁引擎(同 Lua 后端关 lua_State):顶层声明与累计状态一并清掉,
+    // 下一次 initialize 新建引擎,脚本可重复初始化。看门狗先解绑。
+    m_watchdog.set_engine(nullptr);
+    m_engine.reset();
 }
 
 QString JsBackend::protocol_id() const {
@@ -322,7 +349,7 @@ QImage JsBackend::render_graphics(int w, int h, QString* err) {
     // 引擎析构/GC 时会 delete 一个栈地址 → 堆栈破坏。显式声明 CppOwnership,
     // 让引擎只持有引用、不负责释放。
     QJSEngine::setObjectOwnership(&bridge, QJSEngine::CppOwnership);
-    QJSValue js_painter = m_engine.newQObject(&bridge);
+    QJSValue js_painter = m_engine->newQObject(&bridge);
     const QJSValue r = m_render_fn.call(
         QJSValueList{js_painter, QJSValue(w), QJSValue(h)});
     painter.end();
@@ -393,31 +420,31 @@ ParseResult JsBackend::parse(const BplcFrame& frame, MsduState& msdu,
     // 构造 frame 对象(旧字段形状不变;js/lua 统一阶段新增 proto 契约
     // 全量字段:meta/mpdu 全字段/msduState/filter/displayContext,
     // 形状由 plugin_wire.proto descriptor 驱动,camelCase 键)
-    QJSValue js_frame = m_engine.newObject();
-    js_frame.setProperty("data", byte_array_to_js(m_engine, frame.data));
-    js_frame.setProperty("rawWire", byte_array_to_js(m_engine, frame.raw_wire));
+    QJSValue js_frame = m_engine->newObject();
+    js_frame.setProperty("data", byte_array_to_js(*m_engine, frame.data));
+    js_frame.setProperty("rawWire", byte_array_to_js(*m_engine, frame.raw_wire));
     js_frame.setProperty("arrivalUs",
                          QJSValue(static_cast<double>(frame.arrival_us)));
     {
         namespace pb = bplc::plugin::ipc;
         pb::PhysicalMeta meta;
         plugin_proto::to_proto(frame.meta, &meta);
-        js_frame.setProperty("meta", script_proto::to_js(m_engine, meta));
+        js_frame.setProperty("meta", script_proto::to_js(*m_engine, meta));
         pb::MpduInfo mpdu;
         plugin_proto::to_proto(frame.mpdu, &mpdu);
-        QJSValue js_mpdu = script_proto::to_js(m_engine, mpdu);
+        QJSValue js_mpdu = script_proto::to_js(*m_engine, mpdu);
         js_mpdu.setProperty("ok", QJSValue(true));  // 旧形状保留
         js_frame.setProperty("mpdu", js_mpdu);
         pb::MsduState state;
         plugin_proto::to_proto(msdu, &state);
-        js_frame.setProperty("msduState", script_proto::to_js(m_engine, state));
+        js_frame.setProperty("msduState", script_proto::to_js(*m_engine, state));
         pb::ParseFilter flt;
         plugin_proto::to_proto(filter, &flt);
-        js_frame.setProperty("filter", script_proto::to_js(m_engine, flt));
+        js_frame.setProperty("filter", script_proto::to_js(*m_engine, flt));
         pb::DisplayContext ctx;
         plugin_proto::to_proto(m_display, &ctx);
         js_frame.setProperty("displayContext",
-                             script_proto::to_js(m_engine, ctx));
+                             script_proto::to_js(*m_engine, ctx));
     }
 
     // 标量透传:接受状态/丢弃原因/MSDU 摘要
@@ -433,7 +460,7 @@ ParseResult JsBackend::parse(const BplcFrame& frame, MsduState& msdu,
                          QJSValue(static_cast<double>(frame.decoded_epoch_ms)));
     if (topo_event_for_plugin(frame.topo_event))  // kind=other 但带信道数据(南网单跳无线发现列表)也投递
         js_frame.setProperty("topoEvent",
-                             build_topo_event_object(m_engine, frame.topo_event));
+                             build_topo_event_object(*m_engine, frame.topo_event));
     else
         js_frame.setProperty("topoEvent",
                              QJSValue(QJSValue::NullValue));
@@ -646,8 +673,12 @@ static QJSValue build_topo_event_object(QJSEngine& eng, const TopoEvent& e) {
 
 QString JsBackend::call_text_function(const char* name, QString* err) {
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
+    if (!m_engine) {  // shutdown 后/未初始化:无引擎可调用
+        *err = QStringLiteral("plugin not initialized");
+        return QString();
+    }
     const QJSValue fn =
-        m_engine.globalObject().property(QString::fromLatin1(name));
+        m_engine->globalObject().property(QString::fromLatin1(name));
     if (!fn.isCallable()) {
         *err = QStringLiteral("function %1 not found").arg(QLatin1String(name));
         return QString();
@@ -666,8 +697,9 @@ QString JsBackend::call_text_function(const char* name, QString* err) {
 
 void JsBackend::notify_frame_selected(qint64 frameIndex, bool force_history) {
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
+    if (!m_engine) return;  // shutdown 后/未初始化
     const QJSValue fn =
-        m_engine.globalObject().property(QStringLiteral("on_frame_selected"));
+        m_engine->globalObject().property(QStringLiteral("on_frame_selected"));
     if (!fn.isCallable()) return;  // 脚本不关心帧选中:静默忽略
     const QJSValue r = fn.call(QJSValueList{
         QJSValue(static_cast<double>(frameIndex)), QJSValue(force_history)});
@@ -679,8 +711,9 @@ void JsBackend::notify_frame_selected(qint64 frameIndex, bool force_history) {
 void JsBackend::on_msdu_info(const MsduInfo& msdu,
                              const plugin_ipc::MsduFeedMeta& meta) {
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
+    if (!m_engine) return;  // shutdown 后/未初始化
     const QJSValue fn =
-        m_engine.globalObject().property(QStringLiteral("on_msdu_info"));
+        m_engine->globalObject().property(QStringLiteral("on_msdu_info"));
     if (!fn.isCallable()) return;  // 脚本不订阅 feed:静默忽略
     // 形状走脚本 proto 桥(descriptor 驱动全字段 + 旧 feed 别名,
     // 见 script_proto_bridge.h feed_to_js);feed 不带 tree/msdu_body
@@ -703,7 +736,7 @@ void JsBackend::on_msdu_info(const MsduInfo& msdu,
     proto_meta.set_accepted(meta.accepted);
     proto_meta.set_sof_kind(meta.sof_kind);
     const QJSValue r = fn.call(QJSValueList{
-        script_proto::feed_to_js(m_engine, proto_msdu, proto_meta)});
+        script_proto::feed_to_js(*m_engine, proto_msdu, proto_meta)});
     QString err;
     if (!check_error(r, &err, QStringLiteral("on_msdu_info")))
         qWarning() << "JsBackend::on_msdu_info:" << err;
@@ -711,8 +744,9 @@ void JsBackend::on_msdu_info(const MsduInfo& msdu,
 
 void JsBackend::on_dissect_reset() {
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
+    if (!m_engine) return;  // shutdown 后/未初始化
     const QJSValue fn =
-        m_engine.globalObject().property(QStringLiteral("on_dissect_reset"));
+        m_engine->globalObject().property(QStringLiteral("on_dissect_reset"));
     if (!fn.isCallable()) return;  // 脚本不关心重置:静默忽略
     const QJSValue r = fn.call();
     QString err;
@@ -722,8 +756,9 @@ void JsBackend::on_dissect_reset() {
 
 void JsBackend::on_parser_activated(bool active) {
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
+    if (!m_engine) return;  // shutdown 后/未初始化
     const QJSValue fn =
-        m_engine.globalObject().property(QStringLiteral("on_parser_activated"));
+        m_engine->globalObject().property(QStringLiteral("on_parser_activated"));
     if (!fn.isCallable()) return;  // 脚本不关心激活:静默忽略
     const QJSValue r = fn.call(QJSValueList{QJSValue(active)});
     QString err;
@@ -734,8 +769,9 @@ void JsBackend::on_parser_activated(bool active) {
 void JsBackend::on_plugin_message(const QString& from, const QString& topic,
                                   const QByteArray& payload) {
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
+    if (!m_engine) return;  // shutdown 后/未初始化
     const QJSValue fn =
-        m_engine.globalObject().property(QStringLiteral("on_plugin_message"));
+        m_engine->globalObject().property(QStringLiteral("on_plugin_message"));
     if (!fn.isCallable()) return;  // 脚本未定义回调:静默忽略
     const QJSValue r = fn.call(QJSValueList{
         QJSValue(from), QJSValue(topic),

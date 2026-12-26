@@ -13,6 +13,12 @@
 ///          消息。夹具:panel-a(native+图形+topo)、panel-b(声明
 ///          图形但后端无图形→stats)、panel-c(纯分析 report,无
 ///          protocol_id,不收 PanelFrame)、broken(无效清单)。
+///          第二阶段换真实 bplc-plugin-host(build.sh 拷为
+///          real-bplc-plugin-host)+ JS 夹具:顶层 let/const/class
+///          脚本 PanelReset 后可再初始化且状态清零;文本/渲染响应
+///          超帧上限截断/失败回包、不断连不禁用;reset 重初始化
+///          失败(脚本文件被换坏)插件被禁用且状态信号可见,不再
+///          静默拒帧。
 ///          预期输出 `RESULT: ALL PASS (0 failures)`,exit 0。
 
 #include <QApplication>
@@ -29,7 +35,9 @@
 #include <QMap>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <atomic>
 #include <cstdio>
+#include <thread>
 
 #include "plugin_manager.h"
 #include "plugin_ipc.h"
@@ -283,6 +291,23 @@ bool make_fixture(const QString& dir, const QByteArray& manifest,
     return write_file(dir + QStringLiteral("/plugin.json"), manifest) &&
            write_file(dir + QLatin1Char('/') + entry,
                       QByteArrayLiteral("-- panel probe stub\n"));
+}
+
+/// @brief worker 线程调一次 parse_via_plugin(GUI 线程泵事件循环等它)
+bool parse_once(const QString& protocol_id, ParseResult* out) {
+    std::atomic<bool> done{false};
+    bool ok = false;
+    std::thread th([&] {
+        BplcFrame frame;
+        MsduState msdu;
+        ParseFilter filter;
+        ok = PluginManager::instance().parse_via_plugin(
+            protocol_id, frame, msdu, filter, out);
+        done = true;
+    });
+    spin_until([&] { return done.load(); }, 30000);
+    th.join();
+    return ok;
 }
 
 }  // namespace
@@ -551,6 +576,209 @@ int main(int argc, char** argv) {
 
     check("manager idle after drain",
           spin_until([&] { return pm.is_idle(); }, 10000));
+
+    // ---- 第二阶段:真实 host + JS 夹具(reset/超限响应/reset 失败禁用)----
+    pm.stop_all();
+    spin_for(500);  // fake host 进程退出,释放 bplc-plugin-host 文件
+    const QString real_host =
+        QCoreApplication::applicationDirPath() +
+        QStringLiteral("/real-bplc-plugin-host");
+    check("real bplc-plugin-host beside probe exe", QFile::exists(real_host));
+    QFile::remove(host);
+    check("real host installed as bplc-plugin-host",
+          QFile::copy(real_host, host));
+    QFile(host).setPermissions(QFile(host).permissions() |
+                               QFileDevice::ExeOwner);
+
+    const QString plugins2 = tmp.path() + QStringLiteral("/plugins2");
+    const QString js_dir = plugins2 + QStringLiteral("/js-reset");
+    const QString broken_js_dir = plugins2 + QStringLiteral("/js-broken");
+    const QString lua_dir = plugins2 + QStringLiteral("/lua-noise");
+    QDir().mkpath(js_dir);
+    QDir().mkpath(broken_js_dir);
+    QDir().mkpath(lua_dir);
+    // 顶层 let/const/class:同一引擎重复 evaluate 会报重复声明,
+    // reset 重初始化必须换新引擎;counter 验证状态随 reset 清零。
+    const QByteArray js_script = R"JS(
+let counter = 0;
+const LIMIT = 100;
+class Box { constructor() { this.v = LIMIT; } }
+let box = new Box();
+// 未声明全局变量累计:引擎复用时 reset 后仍残留(init 变 2),换新引擎才清零
+init_count = (typeof init_count === "undefined" ? 0 : init_count) + 1;
+function get_info() { return {protocolId: "JS_RESET", displayName: "JS Reset"}; }
+function parse(frame) {
+    counter += 1;
+    return {accept: true, summary: "js-reset counter=" + counter + " box=" + box.v};
+}
+function get_report() { return "counter=" + counter + " init=" + init_count; }
+function get_big_report() { return "界".repeat(800000); }
+)JS";
+    const QByteArray broken_script = R"JS(
+let counter = 0;
+const LIMIT = 7;
+function get_info() { return {protocolId: "JS_BROKEN", displayName: "JS Broken"}; }
+function parse(frame) { counter += 1; return {accept: true, summary: "broken " + counter}; }
+function get_report() { return "counter=" + counter; }
+)JS";
+    check("js-reset fixture",
+          write_file(js_dir + QStringLiteral("/plugin.json"),
+              R"({"api_version":1,"name":"js-reset","protocol_id":"JS_RESET","display_name":"JS Reset","entry":"parser.js","runtime":"js","version":"1.0.0","has_parser":true,"provides_windows":true,"panel":"report","panel_function":"get_report"})") &&
+          write_file(js_dir + QStringLiteral("/parser.js"), js_script));
+    // 噪声渲染走 Lua:逐像素 fill_rect 在 JS 里慢到逼近看门狗,
+    // Lua 循环快得多;调色板颜色伪随机映射到全 24 位,相邻像素
+    // 颜色无结构,PNG 压不下去,1024x1024 噪声图必超帧上限。
+    const QByteArray lua_script = R"LUA(
+local palette = {}
+for i = 0, 65535 do
+    palette[i] = string.format("#%06x", ((i + 1) * 2654435761 >> 8) & 0xffffff)
+end
+function get_info() return {protocolId = "LUA_NOISE", displayName = "Lua Noise"} end
+function parse(frame) return {accept = false, rejectReason = "graphics only"} end
+function render(p, w, h)
+    if w < 200 then p.clear("#ffffff"); p.fill_rect(0, 0, w, h, "#336699"); return end
+    local fill = p.fill_rect
+    for y = 0, h - 1 do
+        local row = y * 65599
+        for x = 0, w - 1 do
+            fill(x, y, 1, 1, palette[((x * 40503) ~ row) & 65535])
+        end
+    end
+end
+)LUA";
+    check("lua-noise fixture",
+          write_file(lua_dir + QStringLiteral("/plugin.json"),
+              R"({"api_version":1,"name":"lua-noise","protocol_id":"LUA_NOISE","display_name":"Lua Noise","entry":"parser.lua","runtime":"lua","version":"1.0.0","has_parser":true,"provides_windows":true,"graphics":true})") &&
+          write_file(lua_dir + QStringLiteral("/parser.lua"), lua_script));
+    check("js-broken fixture",
+          write_file(broken_js_dir + QStringLiteral("/plugin.json"),
+              R"({"api_version":1,"name":"js-broken","protocol_id":"JS_BROKEN","display_name":"JS Broken","entry":"parser.js","runtime":"js","version":"1.0.0","has_parser":true,"provides_windows":true,"panel":"report","panel_function":"get_report"})") &&
+          write_file(broken_js_dir + QStringLiteral("/parser.js"),
+                     broken_script));
+
+    QStringList statuses;
+    QObject::connect(&pm, &PluginManager::plugin_status_changed,
+                     [&](const QString& pid, const QString& status) {
+                         statuses << pid + QLatin1Char('|') + status;
+                     });
+    load_finished = false;
+    pm.load_all(plugins2);
+    check("real-host load_finished",
+          spin_until([&] { return load_finished; }, 20000));
+    check("js-reset loaded ok via real host",
+          loaded.value(QStringLiteral("js-reset")).ok &&
+              pm.is_plugin_protocol(QStringLiteral("JS_RESET")));
+    check("lua-noise loaded ok via real host",
+          loaded.value(QStringLiteral("lua-noise")).ok &&
+              pm.is_plugin_protocol(QStringLiteral("LUA_NOISE")));
+    check("js-broken loaded ok via real host",
+          loaded.value(QStringLiteral("js-broken")).ok &&
+              pm.is_plugin_protocol(QStringLiteral("JS_BROKEN")));
+
+    ParseResult pr;
+    check("js-reset parse answered",
+          parse_once(QStringLiteral("JS_RESET"), &pr) && pr.accept &&
+              pr.msdu.summary.contains(QStringLiteral("counter=1")));
+    texts.clear();
+    pm.request_text(QStringLiteral("js-reset"), QStringLiteral("get_report"));
+    check("js-reset report counter=1 init=1",
+          spin_until([&] {
+              return texts.contains(
+                  QStringLiteral("js-reset|get_report|counter=1 init=1"));
+          }, 10000));
+
+    // 文本超帧上限:截断带标记回包,不断连不禁用,后续 parse 照常
+    QString big_text;
+    QObject::connect(&pm, &PluginManager::text_ready,
+                     [&](const QString& pid, const QString& func,
+                         const QString& text) {
+                         if (pid == QStringLiteral("js-reset") &&
+                             func == QStringLiteral("get_big_report"))
+                             big_text = text;
+                     });
+    pm.request_text(QStringLiteral("js-reset"),
+                    QStringLiteral("get_big_report"));
+    check("oversize text truncated with marker, not disconnected",
+          spin_until([&] { return !big_text.isEmpty(); }, 10000) &&
+              big_text.contains(QStringLiteral("[truncated:")) &&
+              big_text.startsWith(QStringLiteral("界")) &&
+              big_text.toUtf8().size() <= 1024 * 1024 &&
+              pm.is_plugin_protocol(QStringLiteral("JS_RESET")));
+    check("js-reset parse still answered after oversize text",
+          parse_once(QStringLiteral("JS_RESET"), &pr) && pr.accept &&
+              pr.msdu.summary.contains(QStringLiteral("counter=2")));
+
+    // 渲染 PNG 超帧上限:失败回包(不超时、不禁用),小图渲染照常
+    bool render_done = false;
+    bool render_ok2 = true;
+    QElapsedTimer render_timer;
+    render_timer.start();
+    pm.request_render_async(QStringLiteral("lua-noise"), 1024, 1024, &app,
+                            [&](quint64, bool ok, const QImage&) {
+                                render_done = true;
+                                render_ok2 = ok;
+                            });
+    const bool render_answered =
+        spin_until([&] { return render_done; }, 10000);
+    std::printf("oversize render answered=%d ok=%d elapsed=%lld ms\n",
+                render_answered ? 1 : 0, render_ok2 ? 1 : 0,
+                static_cast<long long>(render_timer.elapsed()));
+    check("oversize render replies failure promptly, plugin stays",
+          render_answered && !render_ok2 &&
+              render_timer.elapsed() < 4500 &&
+              pm.is_plugin_protocol(QStringLiteral("LUA_NOISE")));
+    bool small_done = false;
+    bool small_ok = false;
+    QSize small_size;
+    pm.request_render_async(QStringLiteral("lua-noise"), 64, 64, &app,
+                            [&](quint64, bool ok, const QImage& img) {
+                                small_done = true;
+                                small_ok = ok;
+                                small_size = img.size();
+                            });
+    check("small render still works after oversize render",
+          spin_until([&] { return small_done; }, 10000) && small_ok &&
+              small_size == QSize(64, 64));
+
+    // PanelReset:let/const/class 脚本可再初始化,累计状态清零
+    // (PanelReset 与随后的 TextRequest 同 socket FIFO,顺序确定)
+    pm.reset_all();
+    texts.clear();
+    pm.request_text(QStringLiteral("js-reset"), QStringLiteral("get_report"));
+    check("js let/const/class script re-initializes after PanelReset",
+          spin_until([&] {
+              return texts.contains(
+                  QStringLiteral("js-reset|get_report|counter=0 init=1"));
+          }, 10000) &&
+              pm.is_plugin_protocol(QStringLiteral("JS_RESET")));
+    check("js-reset parse after PanelReset counts from zero",
+          parse_once(QStringLiteral("JS_RESET"), &pr) && pr.accept &&
+              pr.msdu.summary.contains(QStringLiteral("counter=1")));
+
+    // reset 重初始化失败:脚本文件被换坏后 reset,插件须被禁用且
+    // 状态信号可见(既有禁用通道),不再每帧静默 reject
+    check("break js-broken script on disk",
+          write_file(broken_js_dir + QStringLiteral("/parser.js"),
+                     QByteArrayLiteral("throw new Error('broken after "
+                                       "reset');\n")));
+    statuses.clear();
+    pm.reset_all();
+    check("panel reset re-init failure disables plugin visibly",
+          spin_until([&] {
+              for (const QString& s : statuses)
+                  if (s.startsWith(QStringLiteral("js-broken|disabled: ")))
+                      return true;
+              return false;
+          }, 10000) &&
+              !pm.is_plugin_protocol(QStringLiteral("JS_BROKEN")) &&
+              pm.plugin_not_loaded(QStringLiteral("js-broken")));
+    check("broken plugin no longer parses (not silent reject loop)",
+          !parse_once(QStringLiteral("JS_BROKEN"), &pr));
+    check("healthy plugin unaffected by sibling reset failure",
+          spin_until([&] {
+              return pm.is_plugin_protocol(QStringLiteral("JS_RESET"));
+          }, 10000) &&
+              parse_once(QStringLiteral("JS_RESET"), &pr) && pr.accept);
 
     pm.stop_all();
     QTimer::singleShot(0, &app, &QCoreApplication::quit);
