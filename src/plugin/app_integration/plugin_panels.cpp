@@ -242,15 +242,32 @@ ReplayPluginPanel::ReplayPluginPanel(PluginManager* manager,
     on_refresh_tick();
 }
 
+namespace {
+qint64 panel_steady_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+}  // namespace
+
 void ReplayPluginPanel::on_refresh_tick() {
-    if (!isVisible() || m_text_in_flight) return;  // 在途守卫不叠发
+    if (!isVisible()) return;
+    const qint64 now_ms = panel_steady_ms();
+    // 看门狗:请求被有界守卫静默丢弃时无 text_ready 回来,在途标志
+    // 不能永久卡死面板(manager 文本超时 5 s,7 s 未回即视为丢弃)
+    if (m_text_in_flight && now_ms - m_text_sent_ms > 7000)
+        m_text_in_flight = false;
+    if (m_text_in_flight) return;  // 在途守卫不叠发
+    if (now_ms < m_text_retry_after_ms) return;  // 失败退避期内不拉
     m_text_in_flight = true;
+    m_text_sent_ms = now_ms;
     m_manager->request_text(m_info.plugin_id, m_func);
 }
 
 void ReplayPluginPanel::refresh_now() {
     if (m_text_in_flight) return;
     m_text_in_flight = true;
+    m_text_sent_ms = panel_steady_ms();
     m_manager->request_text(m_info.plugin_id, m_func);
 }
 
@@ -258,6 +275,17 @@ void ReplayPluginPanel::on_text_ready(const QString& pid, const QString& func,
                                       const QString& text) {
     if (pid != m_info.plugin_id || func != m_func) return;
     m_text_in_flight = false;
+    if (text.startsWith(QStringLiteral("ERROR:"))) {
+        // 失败退避(旧 host 不识文本请求时不每秒刷 ERROR):2 s 起
+        // 翻倍、上限 30 s,与 manager 侧退避同口径;成功清零
+        const qint64 backoff_ms =
+            qMin<qint64>(30000, 2000LL << qMin(m_text_fail_streak, 4));
+        ++m_text_fail_streak;
+        m_text_retry_after_ms = panel_steady_ms() + backoff_ms;
+    } else {
+        m_text_fail_streak = 0;
+        m_text_retry_after_ms = 0;
+    }
     // 保持滚动位置:只在内容变化时更新
     if (m_text->toPlainText() != text) {
         const int sb = m_text->verticalScrollBar()->value();
@@ -330,6 +358,14 @@ void ReportPluginPanel::on_generate() {
     m_btn->setEnabled(false);
     m_btn->setText(trl::L("正在生成..."));
     m_manager->request_text(m_info.plugin_id, m_func);
+    // 看门狗:请求被有界守卫静默丢弃时无 text_ready,按钮不能永久
+    // 卡在生成中(manager 文本超时 5 s,7 s 未回即恢复可点)
+    QTimer::singleShot(7000, this, [this]() {
+        if (!m_btn->isEnabled()) {
+            m_btn->setEnabled(true);
+            m_btn->setText(trl::L("生成报表"));
+        }
+    });
 }
 
 void ReportPluginPanel::generate_now() {

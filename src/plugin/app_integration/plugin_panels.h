@@ -1,6 +1,6 @@
 /// @file plugin_panels.h
 /// @brief 插件功能界面:按插件 panel 类型展示的 QWidget 面板
-/// @details 数据全部经 PluginManager IPC 来自插件 host 进程(3A 单
+/// @details 数据全部经 PluginManager IPC 来自插件 host 进程(单
 ///          实例:主进程不再载入第二份插件)。面板类型(由 plugin.json
 ///          "panel" 声明,缺省 graphics→topo,其余→stats):
 ///          topo   - 图形插件:定时异步请求渲染,展示插件绘制的图像
@@ -98,6 +98,9 @@ private:
     QTimer*         m_timer = nullptr;
     QString         m_func;
     bool            m_text_in_flight = false;  ///< 已有文本请求在途,不叠发
+    qint64          m_text_sent_ms = 0;        ///< 在途请求发出时刻(steady ms;静默丢弃看门狗)
+    int             m_text_fail_streak = 0;    ///< 连续文本失败次数(退避用)
+    qint64          m_text_retry_after_ms = 0; ///< 退避截止时刻(steady ms)
 };
 
 /// @brief 诊断告警面板(表格)

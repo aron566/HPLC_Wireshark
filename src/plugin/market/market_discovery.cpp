@@ -101,6 +101,8 @@ struct I18nRegMarketDiscovery {
         trl::register_en("官方校验清单无效：%1", "Invalid Official Verification Manifest: %1");
         trl::register_en("官方列表未远端下载，未锚定校验",
                          "Official List Not Downloaded, Not Anchored");
+        trl::register_en("官方校验地址被拒绝（只允许 https）：%1，未锚定校验",
+                         "Official Verification URL Rejected (https Only): %1, Not Anchored");
     }
 };
 const I18nRegMarketDiscovery g_i18n_reg_market_discovery;
@@ -350,10 +352,26 @@ bool market_discovery::is_official_catalog_url(const QString& url) {
     return url == default_catalog_url();
 }
 
+QString market_discovery::anchor_url_error() {
+    const QString env = qEnvironmentVariable("BPLC_MARKET_ANCHOR_URL").trimmed();
+    if (env.isEmpty() ||
+        env.compare(QStringLiteral("off"), Qt::CaseInsensitive) == 0)
+        return QString();
+    const QUrl url(env);
+    if (url.isValid() &&
+        url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) == 0 &&
+        !url.host().isEmpty() && url.userInfo().isEmpty())
+        return QString();
+    return trl::L("官方校验地址被拒绝（只允许 https）：%1，未锚定校验")
+        .arg(env);
+}
+
 QString market_discovery::anchor_url() {
     const QString env = qEnvironmentVariable("BPLC_MARKET_ANCHOR_URL").trimmed();
     if (env.compare(QStringLiteral("off"), Qt::CaseInsensitive) == 0) return QString();
-    return env.isEmpty() ? QString::fromLatin1(kAnchorManifest) : env;
+    if (env.isEmpty()) return QString::fromLatin1(kAnchorManifest);
+    // 强制 https:明文/畸形覆盖地址拒绝(原因见 anchor_url_error)
+    return anchor_url_error().isEmpty() ? env : QString();
 }
 
 QString market_discovery::sha256_hex(const QByteArray& body) {
@@ -457,7 +475,12 @@ QStringList market_discovery::anchor_status_notes(const MarketLoadResult& r) {
     QStringList notes;
     // 官方列表:只说官方列表,不概括社区来源
     if (r.official_anchor == MarketAnchorState::Mismatch)
-        notes << trl::L("官方列表校验不一致，已拒绝该文件");
+        // 带期望/实际/来源原文,界面可见,不只给笼统结论
+        notes << (r.official_error.isEmpty()
+                      ? trl::L("官方列表校验不一致，已拒绝该文件")
+: trl::L("官方列表校验不一致，已拒绝该文件") +
+                            QStringLiteral(" (") + r.official_error +
+                            QLatin1Char(')'));
     else if (r.official_anchor == MarketAnchorState::Verified)
         notes << trl::L(r.official_tier == MarketTier::Cache
                             ? "官方列表校验已锚定（缓存复核）"
@@ -469,7 +492,11 @@ QStringList market_discovery::anchor_status_notes(const MarketLoadResult& r) {
     // 社区来源:自定义目录/实时搜索/缓存/会话各自明示,不得借官方已锚定概括,
     // 也不得在未取清单失败时误报服务不可达
     if (r.catalog_anchor == MarketAnchorState::Mismatch) {
-        notes << trl::L("社区聚合目录校验不一致，已拒绝该文件");
+        notes << (r.catalog_error.isEmpty()
+                      ? trl::L("社区聚合目录校验不一致，已拒绝该文件")
+: trl::L("社区聚合目录校验不一致，已拒绝该文件") +
+                            QStringLiteral(" (") + r.catalog_error +
+                            QLatin1Char(')'));
         return notes;
     }
     switch (r.topic_source) {
@@ -748,6 +775,15 @@ void MarketLoader::load(const QString& feed_url, bool force_remote) {
 /// 先取官方校验清单(直连官方服务器,永不走镜像),再下 feed/聚合目录比对;
 /// 服务器不可达/未发布/已关闭只记录未锚定原因,回落现状,不阻塞加载。
 void MarketLoader::load_anchor(const std::shared_ptr<Run>& run) {
+    const QString anchor_err = market_discovery::anchor_url_error();
+    if (!anchor_err.isEmpty()) {
+        // 覆盖地址非 https:拒绝拉取并明示,不静默当作已关闭/不可达
+        set_official_unanchored(run->result, anchor_err);
+        set_community_unanchored(run->result, anchor_err);
+        qWarning("[market] anchor: %s", qPrintable(anchor_err));
+        load_official(run);
+        return;
+    }
     const QString url = market_discovery::anchor_url();
     if (url.isEmpty()) {
         set_official_unanchored(run->result, trl::L("官方校验已关闭，官方列表未锚定校验"));

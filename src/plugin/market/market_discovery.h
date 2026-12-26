@@ -205,7 +205,12 @@ bool parse_catalog(const QByteArray& json, const QString& topic, qint64 now_secs
 
 /// @brief 官方校验清单地址:BPLC_MARKET_ANCHOR_URL 覆盖(设为 off 返回空=关闭锚定),
 ///        默认 https://market.aron566.dpdns.org/api/manifest
+/// @details 覆盖值强制 https(带主机名、无用户信息):http/其他方案/
+///          畸形地址一律拒绝并返回空,拒绝原因见 anchor_url_error(),
+///          加载器据此明示未锚定,绝不按明文地址拉校验清单。
 QString anchor_url();
+/// @brief BPLC_MARKET_ANCHOR_URL 被拒绝的原因(未设置/off/合法 https 时为空)
+QString anchor_url_error();
 /// @brief 解析官方校验清单 {version:1, generated_at, feed:{url,sha256|null},
 ///        community:{url,sha256|null}, packages:[...]}
 /// @details sha256 为 null/缺失 = 未发布,对应字段留空(不锚定);sha256 为字符串时
@@ -218,7 +223,9 @@ bool parse_anchor_manifest(const QByteArray& json, MarketAnchorManifest* out,
 /// @brief 字节的 SHA-256 小写十六进制
 QString sha256_hex(const QByteArray& body);
 /// @brief 状态行的锚定说明(纯函数,供对话框展示与探针覆盖)
-/// @details 官方列表与社区来源分别给出:一方已锚定不概括另一方;社区来自
+/// @details 官方列表与社区来源分别给出:一方已锚定不概括另一方;
+///          校验不一致时带期望/实际/来源(official_error/catalog_error
+///          原文),界面状态行可见,不只给笼统结论。社区来自
 ///          自定义目录/实时搜索/未锚定缓存/本会话结果时明示未锚定,不得
 ///          显示为已锚定,也不得误报校验服务不可达(不可达只在确实取不到
 ///          官方清单时由加载器写入原因)。社区关闭/无条目时只给官方说明。

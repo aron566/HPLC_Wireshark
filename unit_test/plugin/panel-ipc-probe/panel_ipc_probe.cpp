@@ -1,5 +1,5 @@
 /// @file panel_ipc_probe.cpp
-/// @brief 3A 单实例收敛回归:面板经 PluginManager IPC 走 host 进程
+/// @brief 单实例收敛回归:面板经 PluginManager IPC 走 host 进程
 ///
 /// @details 主进程不再有进程内第二份插件(LocalPluginEngine 已删):
 ///          面板喂帧/文本/帧选中/主题/reset 经新 MsgType 61-70 下发
@@ -147,6 +147,9 @@ int fake_host_main(int argc, char** argv) {
                 append_file(log, QStringLiteral("text|%1\n")
                                      .arg(QString::fromStdString(req.function()))
                                      .toUtf8());
+                // 旧 host 模拟:不识 TextRequest,收下不回(只会超时)
+                if (m.value(QStringLiteral("fake_ignore_text")).toBool())
+                    return;
                 pb::TextResponse resp;
                 resp.set_seq(req.seq());
                 if (req.function() == "bad") {
@@ -331,6 +334,7 @@ int main(int argc, char** argv) {
     const QString a_dir = plugins + QStringLiteral("/panel-a");
     const QString b_dir = plugins + QStringLiteral("/panel-b");
     const QString c_dir = plugins + QStringLiteral("/panel-c");
+    const QString d_dir = plugins + QStringLiteral("/panel-d");
     const QString broken_dir = plugins + QStringLiteral("/broken");
     check("panel-a fixture", make_fixture(a_dir,
         R"({"api_version":1,"name":"panel-a","protocol_id":"PANEL_A","display_name":"面板 A","entry":"libpanel_a.so","runtime":"native","version":"1.0.0","has_parser":true,"graphics":true,"panel":"topo","fake_graphics":true})",
@@ -341,6 +345,11 @@ int main(int argc, char** argv) {
     check("panel-c fixture", make_fixture(c_dir,
         R"({"api_version":1,"name":"panel-c","display_name":"面板 C","entry":"report.lua","runtime":"lua","version":"1.0.0","panel":"report","panel_function":"get_report"})",
         QStringLiteral("report.lua")));
+    // panel-d:旧 host 形态——清单声明 topo 但 Hello 无 has_graphics
+    // (fake_graphics 缺省 false),且不回 TextRequest
+    check("panel-d fixture", make_fixture(d_dir,
+        R"({"api_version":1,"name":"panel-d","display_name":"面板 D","entry":"old.lua","runtime":"lua","version":"1.0.0","panel":"topo","fake_ignore_text":true})",
+        QStringLiteral("old.lua")));
     QDir().mkpath(broken_dir);
     check("broken fixture", write_file(
         broken_dir + QStringLiteral("/plugin.json"),
@@ -378,8 +387,16 @@ int main(int argc, char** argv) {
           loaded.contains(QStringLiteral("broken")) &&
               !loaded.value(QStringLiteral("broken")).ok &&
               !loaded.value(QStringLiteral("broken")).error.isEmpty());
-    check("loaded_plugins snapshot has 3 ready",
-          pm.loaded_plugins(QStringList() << plugins).size() == 3);
+    check("panel-d old-host topo without has_graphics: stats downgrade",
+          loaded.value(QStringLiteral("panel-d")).ok &&
+              loaded.value(QStringLiteral("panel-d")).panel ==
+                  QStringLiteral("stats") &&
+              !loaded.value(QStringLiteral("panel-d")).has_graphics &&
+              !pm.has_graphics(QStringLiteral("panel-d")) &&
+              pm.has_graphics(QStringLiteral("panel-a")) &&
+              !pm.has_graphics(QStringLiteral("panel-b")));
+    check("loaded_plugins snapshot has 4 ready",
+          pm.loaded_plugins(QStringList() << plugins).size() == 4);
     check("loaded_plugins dir filter excludes others",
           pm.loaded_plugins(QStringList() << tmp.path()).isEmpty());
 
@@ -481,6 +498,73 @@ int main(int argc, char** argv) {
               return texts.contains(
                   QStringLiteral("panel-c|bad|ERROR: no such function"));
           }, 10000));
+    // 文本连败退避:同 func 立即重拉不发 IPC,回同一 ERROR 不刷屏;
+    // 不同 func 不受影响;退避到期后才真正重试
+    {
+        const QString c_log_text = c_dir + QStringLiteral("/panel.txt");
+        const int bad_ipc = read_file(c_log_text)
+                                .count(QStringLiteral("text|bad"));
+        const int bad_err = texts.count(
+            QStringLiteral("panel-c|bad|ERROR: no such function"));
+        for (int i = 0; i < 3; ++i)
+            pm.request_text(QStringLiteral("panel-c"),
+                            QStringLiteral("bad"));
+        check("text failure backoff: cached ERROR, no extra IPC",
+              spin_until(
+                  [&] {
+                      return texts.count(QStringLiteral(
+                                 "panel-c|bad|ERROR: no such function")) >=
+                             bad_err + 3;
+                  },
+                  2000) &&
+                  read_file(c_log_text)
+                          .count(QStringLiteral("text|bad")) == bad_ipc);
+        spin_for(2300);  // 基础退避 2 s 到期
+        pm.request_text(QStringLiteral("panel-c"), QStringLiteral("bad"));
+        check("text failure backoff: retry reaches host after window",
+              spin_until(
+                  [&] {
+                      return read_file(c_log_text)
+                                 .count(QStringLiteral("text|bad")) ==
+                             bad_ipc + 1;
+                  },
+                  5000));
+    }
+    // 旧 host 文本超时:首拉 5 s 超时 ERROR,紧接着重拉立即回同一
+    // ERROR 且不发 IPC(不每秒刷屏/占用 host)
+    {
+        pm.request_text(QStringLiteral("panel-d"),
+                        QStringLiteral("get_report"));
+        check("old host text timeout surfaces ERROR",
+              spin_until(
+                  [&] {
+                      for (const QString& t : texts)
+                          if (t.startsWith(QStringLiteral("panel-d|")) &&
+                              t.contains(QStringLiteral("ERROR:")))
+                              return true;
+                      return false;
+                  },
+                  10000));
+        const int d_err = [&] {
+            int n = 0;
+            for (const QString& t : texts)
+                if (t.startsWith(QStringLiteral("panel-d|"))) ++n;
+            return n;
+        }();
+        pm.request_text(QStringLiteral("panel-d"),
+                        QStringLiteral("get_report"));
+        check("old host text retry in backoff: immediate ERROR, one IPC",
+              spin_until(
+                  [&] {
+                      int n = 0;
+                      for (const QString& t : texts)
+                          if (t.startsWith(QStringLiteral("panel-d|"))) ++n;
+                      return n >= d_err + 1;
+                  },
+                  2000) &&
+                  read_file(d_dir + QStringLiteral("/panel.txt"))
+                          .count(QStringLiteral("text|get_report")) == 1);
+    }
     pm.request_text(QStringLiteral("no-such"), QStringLiteral("get_report"));
     check("text for unknown plugin still answered with ERROR",
           spin_until([&] {
@@ -515,6 +599,12 @@ int main(int argc, char** argv) {
     check("render via IPC returns image",
           spin_until([&] { return render_ok; }, 10000) &&
               render_size == QSize(2, 2));
+    check("render refused without actual graphics (panel-b/panel-d)",
+          pm.request_render_async(QStringLiteral("panel-b"), 64, 64, &app,
+                                  [](quint64, bool, const QImage&) {}) == 0 &&
+              pm.request_render_async(
+                  QStringLiteral("panel-d"), 64, 64, &app,
+                  [](quint64, bool, const QImage&) {}) == 0);
     bool gfx_redraw = false;
     GraphicsEvent ge;
     ge.type = GraphicsEventType::MousePress;

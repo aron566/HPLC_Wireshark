@@ -1,7 +1,7 @@
 /// @file plugin_identity_probe.cpp
-/// @brief 1B+2A 回归:脚本解析器自带窗口告警 + protocol_id 可选/身份键=name
+/// @brief 1B+回归:脚本解析器自带窗口告警 + protocol_id 可选/身份键=name
 ///
-/// @details 2A:plugin.json 不再必填 protocol_id。纯分析/面板插件以
+/// @details plugin.json 不再必填 protocol_id。纯分析/面板插件以
 ///          manifest.name 独立身份加载、只订阅 feed,不注册解析器、
 ///          不进下拉框;manager 以 name 为身份键(m_plugins/
 ///          m_known_manifests/m_not_loaded/状态信号),同 protocol_id
@@ -10,7 +10,7 @@
 ///          protocol_id)恒接受;has_parser 无 protocol_id 无从注册,
 ///          清单无效。身份类 API 以 name 寻址,旧式 protocol_id 入参
 ///          回退解析(保现有探针语义)。
-///          1B:js/lua 解析器须声明 provides_windows 自带界面/字段树/
+///          js/lua 解析器须声明 provides_windows 自带界面/字段树/
 ///          hex(宿主字段树不渲染脚本 fields);加载时未声明明确
 ///          qWarning 告警,native 与已声明者不告警。
 ///          探针机制:自复制为 bplc-plugin-host 的 fake host,按清单
@@ -187,6 +187,12 @@ bool make_fixture(const QString& dir, const QByteArray& manifest,
                       QByteArrayLiteral("-- identity probe stub\n"));
 }
 
+bool warning_contains(const QString& a, const QString& b = QString()) {
+    for (const QString& w : g_warnings)
+        if (w.contains(a) && (b.isEmpty() || w.contains(b))) return true;
+    return false;
+}
+
 bool warning_about(const QString& name) {
     for (const QString& w : g_warnings)
         if (w.contains(name) && w.contains(QStringLiteral("provides_windows")))
@@ -235,7 +241,7 @@ int main(int argc, char** argv) {
     check("shared-b fixture written", make_fixture(shared_b_dir,
           R"({"api_version":1,"name":"id-shared-b","protocol_id":"SHARED_2024","display_name":"共享 B","display_name_en":"Shared B","entry":"parser.lua","runtime":"lua","version":"1.0.0","has_parser":true,"provides_windows":true})",
           QStringLiteral("parser.lua")));
-    // 1B:脚本解析器未声明 provides_windows
+    // 脚本解析器未声明 provides_windows
     check("script-nowin fixture written", make_fixture(nowin_dir,
           R"({"api_version":1,"name":"id-script-nowin","protocol_id":"NOWIN_2024","display_name":"无窗脚本","display_name_en":"NoWin","entry":"parser.js","runtime":"js","version":"1.0.0","has_parser":true})",
           QStringLiteral("parser.js")));
@@ -282,12 +288,12 @@ int main(int argc, char** argv) {
                      });
     pm.load_all(plugins);
 
-    // 1B 告警在加载时发出(start_plugin 同步 qWarning)
-    check("1B: script parser without provides_windows warned at load",
+    // 告警在加载时发出(start_plugin 同步 qWarning)
+    check("script parser without provides_windows warned at load",
           warning_about(QStringLiteral("id-script-nowin")));
-    check("1B: script parser with provides_windows not warned",
+    check("script parser with provides_windows not warned",
           !warning_about(QStringLiteral("id-script-win")));
-    check("1B: native parser without provides_windows not warned",
+    check("native parser without provides_windows not warned",
           !warning_about(QStringLiteral("id-native-nowin")));
 
     // 六者都 ready(状态信号以 name 为键)
@@ -382,11 +388,42 @@ int main(int argc, char** argv) {
                plugin_ipc::kCapabilityHasParser) &&
               (pm.plugin_capabilities(QStringLiteral("id-shared-b")) &
                plugin_ipc::kCapabilityHasParser));
-    check("shared: legacy protocol_id addressing still resolves",
-          pm.is_plugin_protocol(QStringLiteral("SHARED_2024")) &&
-              (pm.plugin_capabilities(QStringLiteral("SHARED_2024")) &
-               plugin_ipc::kCapabilityHasParser) &&
-              !pm.plugin_needs_restart(QStringLiteral("SHARED_2024")));
+    check("shared: is_plugin_protocol by protocol_id still resolves",
+          pm.is_plugin_protocol(QStringLiteral("SHARED_2024")));
+    // D3:同 protocol_id 多候选时旧式身份寻址一律拒绝,不撕错插件
+    check("shared: ambiguous legacy addressing refused (caps/display)",
+          pm.plugin_capabilities(QStringLiteral("SHARED_2024")) == 0 &&
+              pm.plugin_display_name(QStringLiteral("SHARED_2024")) ==
+                  QStringLiteral("SHARED_2024") &&
+              !pm.has_graphics(QStringLiteral("SHARED_2024")) &&
+              warning_contains(QStringLiteral("ambiguous"),
+                               QStringLiteral("SHARED_2024")));
+    {
+        const int a_ready = status.value(QStringLiteral("id-shared-a"))
+                                .count(QStringLiteral("ready"));
+        const int b_ready = status.value(QStringLiteral("id-shared-b"))
+                                .count(QStringLiteral("ready"));
+        check("shared: ambiguous legacy restart refused, neither restarted",
+              !pm.restart_plugin(QStringLiteral("SHARED_2024")));
+        spin_for(500);
+        check("shared: both still ready after refused restart",
+              status.value(QStringLiteral("id-shared-a"))
+                      .count(QStringLiteral("ready")) == a_ready &&
+                  status.value(QStringLiteral("id-shared-b"))
+                          .count(QStringLiteral("ready")) == b_ready &&
+                  pm.plugin_names().contains(
+                      QStringLiteral("id-shared-a")) &&
+                  pm.plugin_names().contains(
+                      QStringLiteral("id-shared-b")));
+    }
+    // D3:候选唯一的旧式 protocol_id 寻址仍可用,但告警提示改传 name
+    check("legacy: unique protocol_id addressing resolves with warning",
+          (pm.plugin_capabilities(QStringLiteral("NOWIN_2024")) &
+           plugin_ipc::kCapabilityHasParser) &&
+              pm.plugin_display_name(QStringLiteral("NOWIN_2024")) ==
+                  QStringLiteral("无窗脚本") &&
+              warning_contains(QStringLiteral("legacy protocol_id"),
+                               QStringLiteral("NOWIN_2024")));
     {
         // parse 按 protocol_id 落到注册归属者,不落到未注册的同协议插件
         BplcFrame frame;
@@ -533,6 +570,109 @@ int main(int argc, char** argv) {
                   (pm.plugin_capabilities(loser) &
                    plugin_ipc::kCapabilityHasParser) &&
                   status.value(loser).contains(QStringLiteral("ready")));
+    }
+
+    // --- D4:同 name 冲突告警(同根重名先到先得 / 运行中新目录跳过) ---
+    {
+        const QString dup_root = tmp.path() + QStringLiteral("/dup-root");
+        make_fixture(dup_root + QStringLiteral("/dup-a"),
+            R"({"api_version":1,"name":"id-dup","display_name":"重名 A","entry":"a.js","runtime":"js","version":"1.0.0"})",
+            QStringLiteral("a.js"));
+        make_fixture(dup_root + QStringLiteral("/dup-b"),
+            R"({"api_version":1,"name":"id-dup","display_name":"重名 B","entry":"b.js","runtime":"js","version":"1.0.0"})",
+            QStringLiteral("b.js"));
+        pm.load_all(dup_root);
+        check("dup: same-root duplicate name warned, first kept",
+              spin_until(
+                  [&] {
+                      return status.value(QStringLiteral("id-dup"))
+                          .contains(QStringLiteral("ready"));
+                  },
+                  20000) &&
+                  pm.plugin_display_name(QStringLiteral("id-dup")) ==
+                      QStringLiteral("重名 A") &&
+                  warning_contains(QStringLiteral("duplicate plugin name"),
+                                   QStringLiteral("id-dup")));
+        const QString conflict_root =
+            tmp.path() + QStringLiteral("/conflict-root");
+        make_fixture(conflict_root + QStringLiteral("/copy-analysis"),
+            R"({"api_version":1,"name":"id-analysis","display_name":"冒名分析","entry":"c.js","runtime":"js","version":"9.9.9","subscribe_msdu_info":true})",
+            QStringLiteral("c.js"));
+        // 后扫目录为准:扫描清单指向新目录,但运行中实例不被顶替
+        pm.load_all(QStringList() << plugins << conflict_root);
+        spin_for(500);
+        check("dup: running same-name new directory skipped with warning",
+              pm.plugin_names().contains(QStringLiteral("id-analysis")) &&
+                  pm.plugin_display_name(QStringLiteral("id-analysis")) ==
+                      QStringLiteral("纯分析") &&
+                  warning_contains(QStringLiteral("already running"),
+                                   QStringLiteral("id-analysis")));
+    }
+
+    // --- D3 撞串:入参曾是某插件 name,停用后不得回退到 protocol_id
+    //     与之相同的其他插件(旧实现会撕到 id-tear-y 头上) ---
+    {
+        const QString tear_root = tmp.path() + QStringLiteral("/tear-root");
+        const QString tear_x = tear_root + QStringLiteral("/tear-x");
+        make_fixture(tear_x,
+            R"({"api_version":1,"name":"TEAR_2024","protocol_id":"TEAR_X_2024","display_name":"撕 X","entry":"x.js","runtime":"js","version":"1.0.0"})",
+            QStringLiteral("x.js"));
+        make_fixture(tear_root + QStringLiteral("/tear-y"),
+            R"({"api_version":1,"name":"id-tear-y","protocol_id":"TEAR_2024","display_name":"撕 Y","entry":"y.js","runtime":"js","version":"1.0.0","subscribe_msdu_info":true})",
+            QStringLiteral("y.js"));
+        pm.load_all(tear_root);
+        check("tear: both ready, exact name beats other's protocol_id",
+              spin_until(
+                  [&] {
+                      return status.value(QStringLiteral("TEAR_2024"))
+                                 .contains(QStringLiteral("ready")) &&
+                             status.value(QStringLiteral("id-tear-y"))
+                                 .contains(QStringLiteral("ready"));
+                  },
+                  20000) &&
+                  pm.plugin_display_name(QStringLiteral("TEAR_2024")) ==
+                      QStringLiteral("撕 X") &&
+                  pm.plugin_capabilities(QStringLiteral("TEAR_2024")) == 0 &&
+                  pm.plugin_capabilities(QStringLiteral("id-tear-y")) ==
+                      plugin_ipc::kCapabilitySubscribeMsduInfo);
+        // 停用 X(meta.json):name 未命中后旧实现回退到 Y
+        write_file(tear_x + QStringLiteral("/meta.json"),
+                   QByteArrayLiteral("{\"enabled\": false}\n"));
+        pm.load_all(tear_root);
+        check("tear: X stopped, Y still ready",
+              spin_until(
+                  [&] {
+                      return !pm.plugin_names().contains(
+                                 QStringLiteral("TEAR_2024")) &&
+                             pm.plugin_names().contains(
+                                 QStringLiteral("id-tear-y"));
+                  },
+                  20000));
+        check("tear: stopped name does not fall back to protocol twin",
+              pm.plugin_capabilities(QStringLiteral("TEAR_2024")) == 0 &&
+                  pm.plugin_display_name(QStringLiteral("TEAR_2024")) ==
+                      QStringLiteral("TEAR_2024") &&
+                  !pm.plugin_needs_restart(QStringLiteral("TEAR_2024")) &&
+                  !pm.plugin_not_loaded(QStringLiteral("TEAR_2024")));
+        const int y_ready = status.value(QStringLiteral("id-tear-y"))
+                                .count(QStringLiteral("ready"));
+        check("tear: restart by stopped name skips (meta disabled), Y untouched",
+              pm.restart_plugin(QStringLiteral("TEAR_2024")));
+        spin_for(500);
+        check("tear: Y not restarted by X's name",
+              status.value(QStringLiteral("id-tear-y"))
+                      .count(QStringLiteral("ready")) == y_ready);
+        QFile::remove(tear_x + QStringLiteral("/meta.json"));
+        check("tear: restart by exact name revives X only",
+              pm.restart_plugin(QStringLiteral("TEAR_2024")) &&
+                  spin_until(
+                      [&] {
+                          return status.value(QStringLiteral("TEAR_2024"))
+                                     .count(QStringLiteral("ready")) >= 2;
+                      },
+                      20000) &&
+                  status.value(QStringLiteral("id-tear-y"))
+                          .count(QStringLiteral("ready")) == y_ready);
     }
 
     pm.stop_all();

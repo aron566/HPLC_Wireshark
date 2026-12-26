@@ -242,7 +242,7 @@ PluginMarketDialog::PluginMarketDialog(QWidget* parent)
                     rebuild_list();
                     return;
                 }
-                // 崩溃/超时属未加载(用户 2026-12-19 定),与协议错误等
+                // 崩溃/超时属未加载,与协议错误等
                 // “插件需要重启”区分;判定查 manager 集合,不解析状态串。
                 if (status == QLatin1String(plugin_ipc::kStatusReady)) {
                     lbl->setText(QString());
@@ -417,6 +417,9 @@ void PluginMarketDialog::setup_ui() {
     root->addWidget(split, 1);
 
     m_status = new QLabel(this);
+    // 锚定不一致时状态行带期望/实际哈希与来源,须换行完整可见
+    m_status->setWordWrap(true);
+    m_status->setTextInteractionFlags(Qt::TextSelectableByMouse);
     root->addWidget(m_status);
 
     auto* bottom = new QHBoxLayout();
@@ -453,9 +456,14 @@ void PluginMarketDialog::on_market_loaded(const MarketLoadResult& r) {
     case MarketTier::Cache:    notes << trl::L("官方列表：离线缓存"); break;
     case MarketTier::Embedded: notes << trl::L("官方列表：内置副本"); break;
     case MarketTier::None:
+        // 锚定不一致的期望/实际/来源由 anchor_status_notes 带出,
+        // 此处不重复 official_error
         notes << trl::L("官方列表：加载失败") +
-                     (r.official_error.isEmpty() ? QString()
-                                                 : QStringLiteral(" (") + r.official_error + QLatin1Char(')'));
+                     (r.official_error.isEmpty() ||
+                              r.official_anchor == MarketAnchorState::Mismatch
+                          ? QString()
+: QStringLiteral(" (") + r.official_error +
+                                QLatin1Char(')'));
         break;
     default: break;
     }
@@ -608,8 +616,8 @@ void PluginMarketDialog::rebuild_list() {
             } else if (!ip.enabled) {
                 badge = trl::L("已禁用");
             } else if (PluginManager::instance().plugin_not_loaded(
-                           ip.manifest.name)) {  // 身份键=name(2A)
-                badge = trl::L("未加载");  // 崩溃/超时后(用户 2026-12-19 定)
+                           ip.manifest.name)) {  // 身份键=name
+                badge = trl::L("未加载");  // 崩溃/超时后
             } else if (PluginManager::instance().plugin_needs_restart(
                            ip.manifest.name)) {
                 badge = trl::L("插件需要重启");
@@ -624,7 +632,7 @@ void PluginMarketDialog::rebuild_list() {
                 plugin_description(ip.manifest, en), badge, badge_update,
                 &upd_btn, &badge_lbl);
             if (badge_lbl) {
-                // 按身份 name 登记:plugin_status_changed 发 name(2A),
+                // 按身份 name 登记:plugin_status_changed 发 name,
                 // 列表行同以 manifest.name 为键。
                 m_badge_labels.insert(ip.manifest.name, badge_lbl);
             }

@@ -969,9 +969,31 @@ int main(int argc, char** argv) {
               "anchor: default manifest URL is the official verification server");
         qputenv("BPLC_MARKET_ANCHOR_URL", "off");
         check(market_discovery::anchor_url().isEmpty(), "anchor: BPLC_MARKET_ANCHOR_URL=off disables");
+        // D6:覆盖地址强制 https,http/畸形拒绝并明示,off/空除外
         qputenv("BPLC_MARKET_ANCHOR_URL", "https://anchor.example/manifest");
-        check(market_discovery::anchor_url() == "https://anchor.example/manifest",
-              "anchor: BPLC_MARKET_ANCHOR_URL overrides");
+        const bool https_ok =
+            market_discovery::anchor_url() ==
+                "https://anchor.example/manifest" &&
+            market_discovery::anchor_url_error().isEmpty();
+        qputenv("BPLC_MARKET_ANCHOR_URL", "http://anchor.example/manifest");
+        const bool http_rejected =
+            market_discovery::anchor_url().isEmpty() &&
+            market_discovery::anchor_url_error().contains(
+                QStringLiteral("https")) &&
+            market_discovery::anchor_url_error().contains(
+                QStringLiteral("http://anchor.example/manifest"));
+        qputenv("BPLC_MARKET_ANCHOR_URL", "not a url");
+        const bool malformed_rejected =
+            market_discovery::anchor_url().isEmpty() &&
+            !market_discovery::anchor_url_error().isEmpty();
+        qputenv("BPLC_MARKET_ANCHOR_URL", "");
+        const bool empty_default =
+            market_discovery::anchor_url() == kAnchor &&
+            market_discovery::anchor_url_error().isEmpty();
+        check(https_ok && http_rejected && malformed_rejected &&
+                  empty_default,
+              "anchor: https override accepted, http/malformed rejected "
+              "with reason, empty uses default");
         qunsetenv("BPLC_MARKET_ANCHOR_URL");
         check(market_discovery::sha256_hex(QByteArray()) ==
                   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -1111,8 +1133,17 @@ int main(int argc, char** argv) {
                   "anchor tamper feed: tampered entries never listed");
             check(r.official_error.contains(feed_sha) &&
                       r.official_error.contains(market_discovery::sha256_hex(tampered)) &&
-                      r.official_error.contains(mirror + kOfficialUrl),
-                  "anchor tamper feed: error names expected / actual / source");
+                      r.official_error.contains(mirror + kOfficialUrl) &&
+                      market_discovery::anchor_status_notes(r)
+                          .join(QStringLiteral(" "))
+                          .contains(feed_sha) &&
+                      market_discovery::anchor_status_notes(r)
+                          .join(QStringLiteral(" "))
+                          .contains(market_discovery::sha256_hex(tampered)) &&
+                      market_discovery::anchor_status_notes(r)
+                          .join(QStringLiteral(" "))
+                          .contains(mirror + kOfficialUrl),
+                  "anchor tamper feed: status notes show expected / actual / source");
             check(r.catalog_anchor == MarketAnchorState::Verified &&
                       find(r.plugins, "comm-a") != nullptr,
                   "anchor tamper feed: catalog still anchored and listed");
@@ -1141,8 +1172,17 @@ int main(int argc, char** argv) {
                   "anchor tamper catalog: no live-search or cache fallback");
             check(r.catalog_error.contains(cat_sha) &&
                       r.catalog_error.contains(market_discovery::sha256_hex(tampered_cat)) &&
-                      r.catalog_error.contains(mirror + kCat),
-                  "anchor tamper catalog: error names expected / actual / source");
+                      r.catalog_error.contains(mirror + kCat) &&
+                      market_discovery::anchor_status_notes(r)
+                          .join(QStringLiteral(" "))
+                          .contains(cat_sha) &&
+                      market_discovery::anchor_status_notes(r)
+                          .join(QStringLiteral(" "))
+                          .contains(market_discovery::sha256_hex(tampered_cat)) &&
+                      market_discovery::anchor_status_notes(r)
+                          .join(QStringLiteral(" "))
+                          .contains(mirror + kCat),
+                  "anchor tamper catalog: status notes show expected / actual / source");
             check(r.official_anchor == MarketAnchorState::Verified &&
                       find(r.plugins, "lua-diag") != nullptr,
                   "anchor tamper catalog: official feed unaffected");
@@ -1159,10 +1199,29 @@ int main(int argc, char** argv) {
                       r.topic_source == MarketTopicSource::Catalog &&
                       find(r.plugins, "comm-a") != nullptr,
                   "anchor down: status-quo loading still works");
-            check(r.official_anchor == MarketAnchorState::Unanchored &&
-                      r.catalog_anchor == MarketAnchorState::Unanchored &&
-                      r.anchor_error.contains(QStringLiteral("未锚定")),
-                  "anchor down: explicitly unanchored, never shown verified");
+            const bool down_unanchored =
+                r.official_anchor == MarketAnchorState::Unanchored &&
+                r.catalog_anchor == MarketAnchorState::Unanchored &&
+                r.anchor_error.contains(QStringLiteral("未锚定"));
+            // D6:http 锚定地址不拉取,状态行明示拒绝(不冒充关闭/不可达)
+            qputenv("BPLC_MARKET_ANCHOR_URL",
+                    "http://anchor.example/manifest");
+            FakeNet hnet;
+            hnet.routes[mirror + kCat] = ok_body(cat_body);
+            MarketLoader lh;
+            anchor_loader(lh, hnet, tmp.filePath("anchor-http-cache"));
+            const bool http_ok = run_load(lh, true, &r);
+            qunsetenv("BPLC_MARKET_ANCHOR_URL");
+            check(down_unanchored && http_ok &&
+                      r.official_tier == MarketTier::Remote &&
+                      !hnet.calls.contains(
+                          QStringLiteral("http://anchor.example/manifest")) &&
+                      r.official_anchor == MarketAnchorState::Unanchored &&
+                      market_discovery::anchor_status_notes(r)
+                          .join(QStringLiteral(" "))
+                          .contains(QStringLiteral("只允许 https")),
+                  "anchor down/http: explicitly unanchored, http never "
+                  "fetched and rejection shown in status notes");
         }
 
         // 未发布(sha256 null,当前服务器现状)→ 回落现状并明示未锚定

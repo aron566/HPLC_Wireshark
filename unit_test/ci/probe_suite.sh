@@ -386,7 +386,7 @@ p_plugin_hello_capabilities_probe() {   # A-5: Hello 能力位 + 注册唯一 id
     (cd "$d" && run hello-capabilities 120 ./hello_capabilities_probe) && OUT="$LOGD/hello-capabilities.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
-p_plugin_plugin_identity_probe() {   # 1B+2A:脚本解析器未声明 provides_windows 加载告警;protocol_id 可选/纯分析以 name 收 feed 不注册/同 protocol_id 两 name 共存归属唯一
+p_plugin_plugin_identity_probe() {   # 1B+脚本解析器未声明 provides_windows 加载告警;protocol_id 可选/纯分析以 name 收 feed 不注册/同 protocol_id 两 name 共存归属唯一
     build plugin/plugin-identity-probe || return 1
     local d; d=$(rundir plugin-identity)
     cp "$UT/plugin/plugin-identity-probe/build/plugin_identity_probe/plugin_identity_probe" "$d/" || return 1
@@ -455,7 +455,7 @@ p_plugin_market_discovery_probe() {   # 插件市场社区发现(聚合目录→
     local d; d=$(rundir market-discovery)
     cp "$UT/plugin/market-discovery-probe/build/market_discovery_probe/market_discovery_probe" "$d/" || return 1
     (cd "$d" && run market-discovery 120 ./market_discovery_probe) && OUT="$LOGD/market-discovery.out" \
-        && has "RESULT: ALL PASS (199 checks)" && lacks "FAIL:"
+        && has "RESULT: ALL PASS (202 checks)" && lacks "FAIL:"
 }
 p_plugin_compat_probe() {   # 统一 protobuf 阶段4:兼容口径(模拟未来宿主加载旧插件/未知能力位忽略/旧版 Hello/降级标注)
     build plugin/compat-probe || return 1
@@ -494,7 +494,7 @@ p_plugin_plugin_bus_probe() {   # 插件间通讯总线(PluginMessage,arch 移�
     (cd "$d" && run plugin-bus 120 ./plugin_bus_probe) && OUT="$LOGD/plugin-bus.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
-p_plugin_panel_ipc_probe() {   # 3A 单实例:面板喂帧/文本/选中/主题/reset 经 IPC,bus 只投一次,native 不入主进程;第二阶段真实 host:JS reset 再初始化/超限文本渲染/reset 失败禁用
+p_plugin_panel_ipc_probe() {   # 单实例:面板喂帧/文本/选中/主题/reset 经 IPC,bus 只投一次,native 不入主进程;第二阶段真实 host:JS reset 再初始化/超限文本渲染/reset 失败禁用
     build plugin/panel-ipc-probe || return 1
     local d; d=$(rundir panel-ipc)
     cp "$UT/plugin/panel-ipc-probe/build/panel_ipc_probe/panel_ipc_probe" \
