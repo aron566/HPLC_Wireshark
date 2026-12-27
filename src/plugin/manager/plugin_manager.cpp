@@ -2292,16 +2292,23 @@ quint64 PluginManager::start_async(PluginRuntime* rt, PluginAsyncRequest::Kind k
         // 登记项不会成为孤儿(兜底还有超时扫描)
         if (!rt->connected.load() || rt->disabled.load() || rt->retired.load())
             return 0;
-        // 面板请求有界:host 单线程,文本/渲染每类至多 1 条在途、总量
-        // 至多 8 条,超限直接丢弃(调用方下个周期重试),慢面板请求
-        // 不得排队拖过主解析 5s 超时。
+        // 面板请求有界:host 单线程,文本/渲染每类至多 1 条在途、面板
+        // 类总量至多 8 条,超限直接丢弃(调用方下个周期重试),慢面板
+        // 请求不得排队拖过主解析 5s 超时。图形事件是用户输入,不受
+        // 面板总量上限丢弃(host 卡死期间排队、恢复后逐条 ack),只留
+        // 大上限防无界积压(5s 超时扫描会清掉过期项)。
         int same_kind = 0;
-        for (const auto& pending : rt->async_reqs)
+        int panel_total = 0;
+        for (const auto& pending : rt->async_reqs) {
             if (pending.kind == kind) ++same_kind;
+            if (pending.kind == PluginAsyncRequest::Text ||
+                pending.kind == PluginAsyncRequest::Render)
+                ++panel_total;
+        }
         const bool panel_kind = kind == PluginAsyncRequest::Text ||
                                 kind == PluginAsyncRequest::Render;
-        if ((panel_kind && same_kind >= 1) ||
-            rt->async_reqs.size() >= 8)
+        if ((panel_kind && (same_kind >= 1 || panel_total >= 8)) ||
+            (!panel_kind && same_kind >= 2048))
             return 0;
         rt->async_reqs.insert(seq, std::move(req));
     }

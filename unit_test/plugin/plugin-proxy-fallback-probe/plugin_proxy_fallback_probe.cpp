@@ -95,8 +95,10 @@ int main(int argc, char** argv) {
     check("builtin helper returns null for unknown id",
           make_builtin_parser_by_id(QStringLiteral("PROBE_PURE_NEW")) == nullptr);
 
-    // 无运行时:代理不回退内置,好帧坏帧一律拒收点明原因。
-    PluginParserProxy proxy(QStringLiteral("GW_2022"));
+    // 无运行时:代理绑定归属但归属者不存在,不回退内置,好帧坏帧一律
+    // 拒收点明原因。
+    PluginParserProxy proxy(QStringLiteral("GW_2022"),
+                            QStringLiteral("probe-plugin"));
     const ParseResult bad = parse_once(proxy, build_frame(false));
     check("no fallback: bad frame rejected as plugin unavailable",
           !bad.accept &&
@@ -123,7 +125,14 @@ int main(int argc, char** argv) {
                                       QStringLiteral("probe-plugin")));
 
     // 无内置的新 id:同样拒收。
-    PluginParserProxy proxy2(QStringLiteral("PROBE_PURE_NEW"));
+    PluginParserProxy proxy2(QStringLiteral("PROBE_PURE_NEW"),
+                             QStringLiteral("probe-pure-new"));
+    // 未绑定归属(registration_id 为空):fail-closed,同样拒收。
+    PluginParserProxy proxy3(QStringLiteral("GW_2022"), QString());
+    const ParseResult r3 = parse_once(proxy3, build_frame(true));
+    check("unbound proxy rejected", !r3.accept);
+    check("unbound proxy reason is plugin unavailable",
+          r3.reject_reason == QStringLiteral("plugin unavailable"));
     const ParseResult r2 = parse_once(proxy2, build_frame(true));
     check("pure-new id rejected", !r2.accept);
     check("pure-new reject reason is plugin unavailable",

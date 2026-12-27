@@ -295,7 +295,14 @@ static bool make_nofont_plugin(const QString& src, const QString& dst) {
         return f.write(d) == d.size();
     };
     const bool a = patch(dst + QStringLiteral("/plugin.json"), [](QByteArray d) {
-        return d.replace("LUAGRAPH_2024", "LUAGFXNF_2024").replace("\"lua-graphics\"", "\"lua-gfx-nofont\"");
+        // 本探针直调 parse_via_plugin:须声明 has_parser 成为注册归属者
+        // (示例本身是纯图形面板,未声明;归属失效不顶替口径下无归属
+        // 即拒帧)。provides_windows 一并声明免自带窗口告警。
+        return d.replace("LUAGRAPH_2024", "LUAGFXNF_2024")
+            .replace("\"lua-graphics\"", "\"lua-gfx-nofont\"")
+            .replace("\"graphics\":true",
+                     "\"graphics\":true,\"has_parser\":true,"
+                     "\"provides_windows\":true");
     });
     const bool b = patch(dst + QStringLiteral("/graphics.lua"), [](QByteArray d) {
         QList<QByteArray> out;
@@ -410,6 +417,20 @@ int main(int argc, char** argv) {
               copy_dir(ex + QStringLiteral("/lua_graphics"), plugins + QStringLiteral("/lua_graphics")) &&
               make_nofont_plugin(ex + QStringLiteral("/lua_graphics"),
                                  plugins + QStringLiteral("/lua_gfx_nofont")));
+    // lua_graphics 副本同理声明 has_parser(见 make_nofont_plugin 注):
+    // phase2/重启段直调 parse_via_plugin 须落到注册归属者。
+    {
+        const QString mp = plugins + QStringLiteral("/lua_graphics/plugin.json");
+        QFile mf(mp);
+        QByteArray md;
+        if (mf.open(QIODevice::ReadOnly)) { md = mf.readAll(); mf.close(); }
+        md.replace("\"graphics\":true",
+                   "\"graphics\":true,\"has_parser\":true,"
+                   "\"provides_windows\":true");
+        check("lua_graphics copy declares has_parser",
+              mf.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                  mf.write(md) == md.size() && md.contains("has_parser"));
+    }
     const bool bench_only = QCoreApplication::arguments().contains(QStringLiteral("--bench-only"));
 
     // L9 心跳配置:改小(活动 500 ms / 空闲 4 s / 超时 30 s),⑤b 数 Ping 验证活动/空闲两种节奏。
