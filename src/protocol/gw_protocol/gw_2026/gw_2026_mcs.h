@@ -18,7 +18,7 @@ inline const char* gw_2026_mcs_desc(quint8 mcs) {
         "分集1次 QPSK 码率4/5", "分集1次 16QAM 码率1/2",
         "分集1次 16QAM 码率4/5",
     };
-    return (mcs <= 6) ? kDesc[mcs] : nullptr;
+    return (mcs < sizeof(kDesc) / sizeof(kDesc[0])) ? kDesc[mcs] : nullptr;
 }
 
 #endif  // BPLC_GW_2026_MCS_H

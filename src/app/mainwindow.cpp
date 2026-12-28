@@ -17,6 +17,12 @@
 #include "capturecontroller.h"
 #include "mcp_launcher.h"
 #include "frame_wrap_launcher.h"
+#include "toolbaricons.h"
+#include "pipelinewidget.h"
+#include "stattiles.h"
+#include "channeltimeline.h"
+#include "roundedpopup.h"
+#include "serialportwatcher.h"
 #include "i18n.h"
 #include "topo_window.h"
 #include "plugin_panels.h"
@@ -43,6 +49,7 @@
 #include <QStandardItemModel>
 #include <QScrollBar>
 #include <QSplitter>
+#include <QFrame>
 #include <QStatusBar>
 #include <QMenu>
 #include <QMenuBar>
@@ -50,6 +57,8 @@
 #include <QFileDialog>
 #include <QMutexLocker>
 #include <QElapsedTimer>
+#include <QFutureWatcher>
+#include <QtConcurrent>
 #include <QDateTime>
 #include <QKeySequence>
 #include <QVBoxLayout>
@@ -57,7 +66,12 @@
 #include <QCheckBox>
 #include <QPushButton>
 #include <QApplication>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QClipboard>
+#include <QPainter>
+#include <QPainterPath>
+#include <QCursor>
 #include <QRegularExpression>
 #include <QString>
 #include <QMessageBox>
@@ -69,6 +83,7 @@
 #include <QDropEvent>
 
 #include <QIcon>
+#include <QSystemTrayIcon>
 
 namespace {
 // 当前版本与仓库信息(介绍页见 kIntroPageUrl;更新检查地址见 config.ini [general] update_url)
@@ -139,10 +154,25 @@ MainWindow::MainWindow(QWidget* parent)
     // 条目构建(GUI 侧):每帧提交拓扑输入 + 喂插件
     m_entry_builder.set_topo_controller(m_topo_controller);
     m_entry_builder.set_plugin_manager(&PluginManager::instance());
+    // 拓扑帧动画:EntryBuilder 转发 anim_events 到拓扑窗口(未打开/历史/隐藏时窗口侧自弃)
+    m_entry_builder.set_anim_event_sink(
+        [this](const QVector<TopoFrameAnimEvent>& events) {
+            if (!m_topo_window) return;
+            for (const TopoFrameAnimEvent& ev : events)
+                m_topo_window->notify_frame_event(ev);
+        });
     connect(m_capture, &CaptureController::status_message,
             this,      &MainWindow::on_status_message);
     connect(m_capture, &CaptureController::error_occurred,
             this,      &MainWindow::on_error);
+    connect(m_capture, &CaptureController::serial_resource_error,
+            this,      &MainWindow::on_serial_resource_error);
+    // 常驻托盘 + 串口拔插监视(轮询枚举差集,启动快照不通知,防抖确认才报)
+    setup_tray();
+    m_serial_watcher = new SerialPortWatcher(this);
+    connect(m_serial_watcher, &SerialPortWatcher::ports_changed,
+            this, &MainWindow::on_serial_ports_changed);
+    m_serial_watcher->start();
     connect(m_capture, &CaptureController::progress_percent,
             this,      [this](int p) {
                 m_status_left->setText(trl::L("回放进度: %1%").arg(p));
@@ -192,6 +222,18 @@ MainWindow::MainWindow(QWidget* parent)
 
     // 支持拖放文件导入(按扩展名自动判定 .bin 回放 / .txt/.hex 裸 hex)
     setAcceptDrops(true);
+
+    // 恢复停靠布局(示波器/插件 dock 位置与浮动状态);无存档时
+    // 保持默认停靠。浮动单项配置与此并存,restoreState 优先
+    const QByteArray dock_state =
+        appcfg::settings().value(QStringLiteral("app/dock_state")).toByteArray();
+    if (!dock_state.isEmpty()) restoreState(dock_state);
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    // 保存停靠布局供下次启动恢复
+    appcfg::settings().setValue(QStringLiteral("app/dock_state"), saveState());
+    QMainWindow::closeEvent(event);
 }
 
 MainWindow::~MainWindow() = default;
@@ -200,22 +242,36 @@ void MainWindow::build_ui() {
     m_toolbar = addToolBar(QStringLiteral("Main"));
     m_toolbar->setMovable(false);
     m_toolbar->setIconSize(QSize(16, 16));
+    // 彩色多色字体图标 + 文字并排(固定配色,主题切换不重刷;禁用转灰)
+    m_toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    auto set_btn_icon = [](QToolButton* btn, ToolbarIcon which) {
+        btn->setIcon(toolbar_icons::icon(which));
+        btn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    };
 
-    m_btn_start = new QToolButton(m_toolbar); m_btn_start->setText(trl::L("开始"));       m_toolbar->addWidget(m_btn_start);
-    m_btn_stop  = new QToolButton(m_toolbar); m_btn_stop->setText(trl::L("停止"));        m_toolbar->addWidget(m_btn_stop);
+    m_btn_start = new QToolButton(m_toolbar); m_btn_start->setText(trl::L("开始"));       set_btn_icon(m_btn_start, ToolbarIcon::Start);    m_toolbar->addWidget(m_btn_start);
+    m_btn_stop  = new QToolButton(m_toolbar); m_btn_stop->setText(trl::L("停止"));        set_btn_icon(m_btn_stop, ToolbarIcon::Stop);      m_toolbar->addWidget(m_btn_stop);
     m_btn_pause = new QToolButton(m_toolbar); m_btn_pause->setText(trl::L("暂停"));
-    m_btn_pause->setCheckable(true);                                                                   m_toolbar->addWidget(m_btn_pause);
+    m_btn_pause->setCheckable(true);
+    set_btn_icon(m_btn_pause, ToolbarIcon::Pause);
+    // 暂停选中态:琥珀边框加淡底(深浅主题通用;图标 On 态另有琥珀描边底)
+    m_btn_pause->setStyleSheet(QStringLiteral(
+        "QToolButton:checked { border: 1px solid #f59e0b; border-radius: 8px;"
+        " background-color: rgba(245, 158, 11, 0.18); }"));
+    m_toolbar->addWidget(m_btn_pause);
     m_btn_clear = new QToolButton(m_toolbar);
     m_btn_clear->setObjectName(QStringLiteral("ClearButton"));
     m_btn_clear->setText(trl::L("清空"));
+    set_btn_icon(m_btn_clear, ToolbarIcon::Clear);
     m_toolbar->addWidget(m_btn_clear);
     m_toolbar->addSeparator();
-    m_btn_export = new QToolButton(m_toolbar);  m_btn_export->setText(trl::L("导出"));     m_toolbar->addWidget(m_btn_export);
-    m_btn_settings = new QToolButton(m_toolbar);m_btn_settings->setText(trl::L("设置"));    m_toolbar->addWidget(m_btn_settings);
-    m_btn_topo = new QToolButton(m_toolbar);    m_btn_topo->setText(trl::L("拓扑"));        m_toolbar->addWidget(m_btn_topo);
+    m_btn_export = new QToolButton(m_toolbar);  m_btn_export->setText(trl::L("导出"));     set_btn_icon(m_btn_export, ToolbarIcon::Export);  m_toolbar->addWidget(m_btn_export);
+    m_btn_settings = new QToolButton(m_toolbar);m_btn_settings->setText(trl::L("设置"));    set_btn_icon(m_btn_settings, ToolbarIcon::Settings); m_toolbar->addWidget(m_btn_settings);
+    m_btn_topo = new QToolButton(m_toolbar);    m_btn_topo->setText(trl::L("拓扑"));        set_btn_icon(m_btn_topo, ToolbarIcon::Topology);  m_toolbar->addWidget(m_btn_topo);
     // 自动调整列宽:按内容自适应各列宽度
     auto* btn_autofit = new QToolButton(m_toolbar);
     btn_autofit->setText(trl::L("自动列宽"));
+    set_btn_icon(btn_autofit, ToolbarIcon::AutoFit);
     btn_autofit->setToolTip(trl::L("按内容自动调整列表各列宽度"));
     connect(btn_autofit, &QToolButton::clicked, this, [this] {
         // 性能护栏:resizeColumnsToContents() → QTableView::sizeHintForColumn()
@@ -242,6 +298,7 @@ void MainWindow::build_ui() {
     m_toolbar->addWidget(m_edt_filter);
     m_btn_apply_filter = new QToolButton(m_toolbar);
     m_btn_apply_filter->setText(trl::L("应用"));
+    set_btn_icon(m_btn_apply_filter, ToolbarIcon::Apply);
     m_toolbar->addWidget(m_btn_apply_filter);
     // 跳转帧序号:输入序号回车/点击跳转,直接定位到该帧(应用按钮右侧)
     m_toolbar->addWidget(new QLabel(trl::L("  跳转帧:"), m_toolbar));
@@ -251,9 +308,22 @@ void MainWindow::build_ui() {
     m_toolbar->addWidget(m_edt_goto);
     m_btn_goto = new QToolButton(m_toolbar);
     m_btn_goto->setText(trl::L("跳转"));
+    set_btn_icon(m_btn_goto, ToolbarIcon::Goto);
     m_toolbar->addWidget(m_btn_goto);
 
+    // 方块圆角布局:各大面板装进圆角方块容器,块内 8px 内边距,
+    // 分割把手区 8px 即块间间隙,间隙露窗口底色与块底色分层
+    auto make_card = [](QWidget* parent) -> QFrame* {
+        auto* card = new QFrame(parent);
+        card->setProperty("cardPane", true);
+        auto* lay = new QVBoxLayout(card);
+        lay->setContentsMargins(8, 8, 8, 8);
+        lay->setSpacing(6);
+        return card;
+    };
+
     m_splitter_main = new QSplitter(Qt::Vertical, this);
+    m_splitter_main->setHandleWidth(8);
 
     m_model = new PacketListModel(this);
     // L2:条目总数达到上限后新帧被丢弃 —— 状态栏明确提示,不静默
@@ -287,18 +357,24 @@ void MainWindow::build_ui() {
     hh->resizeSection(PacketListModel::COL_MSDU_SEQ, 90);
     hh->resizeSection(PacketListModel::COL_LENGTH,   60);
 
-    m_splitter_main->addWidget(m_table_packets);
+    auto* table_card = make_card(m_splitter_main);
+    table_card->layout()->addWidget(m_table_packets);
+    m_splitter_main->addWidget(table_card);
 
     m_splitter_bottom = new QSplitter(Qt::Horizontal, m_splitter_main);
+    m_splitter_bottom->setHandleWidth(8);
 
     m_tree_protocol = new ProtocolTree(m_splitter_bottom);
     m_tree_protocol->setMinimumWidth(220);
+    auto* tree_card = make_card(m_splitter_bottom);
+    tree_card->layout()->addWidget(m_tree_protocol);
 
-    auto* hex_pane   = new QWidget(m_splitter_bottom);
-    auto* hex_layout = new QVBoxLayout(hex_pane);
-    hex_layout->setContentsMargins(0, 0, 0, 0);
+    // 字节视图整块:说明行在圆角块内顶部,下方两个文本区
+    auto* hex_pane   = make_card(m_splitter_bottom);
+    auto* hex_layout = static_cast<QVBoxLayout*>(hex_pane->layout());
     m_lbl_hex_title = new QLabel(trl::L("字节视图(十六进制,左偏移 + 中间 hex + 右侧 ASCII + RAW DATA):"),
                                  hex_pane);
+    m_lbl_hex_title->setProperty("cardTitle", true);  // 块内标题,只加粗不另套框
 
     // 原始报文列:常显(无 checkbox/复制按钮),复制经右键菜单(0x 前缀可选)
     auto* hex_toolbar = new QWidget(hex_pane);
@@ -307,6 +383,7 @@ void MainWindow::build_ui() {
     tl->addStretch(1);
 
     m_split_hex = new QSplitter(Qt::Horizontal, hex_pane);
+    m_split_hex->setHandleWidth(8);
     m_hex_view  = new HexView(hex_pane);
     m_raw_view  = new QPlainTextEdit(m_split_hex);
     m_raw_view->setObjectName(QStringLiteral("RawDataView"));
@@ -344,18 +421,73 @@ void MainWindow::build_ui() {
         QApplication::clipboard()->setText(out);
     });
 
-    m_splitter_bottom->addWidget(m_tree_protocol);
+    m_splitter_bottom->addWidget(tree_card);
     m_splitter_bottom->addWidget(hex_pane);
     m_splitter_main->addWidget(m_splitter_bottom);
 
-    setCentralWidget(m_splitter_main);
+    // 信道示波器做成容器(dock):默认停靠顶部(工具栏下方、帧列表上方),
+    // 可拖标题栏/双击独立展开为浮动窗口放大看,也可停靠四边;显隐与
+    // 独立展开状态存配置,下次启动恢复。关闭按钮不给,显隐只走分析菜单,
+    // 避免与菜单勾选不一致(同插件 dock 口径)。
+    m_timeline = new ChannelTimeline(this);
+    // 时基档位存配置:启动恢复,变化即存(控件侧落档钳制 1ms..500s/格)
+    m_timeline->set_timebase_div_us(appcfg::channel_timeline_timebase_us());
+    connect(m_timeline, &ChannelTimeline::timebase_changed, this,
+            [](qint64 div_us) {
+                appcfg::set_channel_timeline_timebase_us(div_us);
+            });
+    m_timeline_dock = new QDockWidget(trl::L("信道示波器"), this);
+    m_timeline_dock->setObjectName(QStringLiteral("ChannelTimelineDock"));
+    // 示波器内容装进圆角方块,四周留间隙与中央区块对齐;浮动时块随窗走
+    auto* timeline_wrap = new QWidget(m_timeline_dock);
+    auto* timeline_wrap_lay = new QVBoxLayout(timeline_wrap);
+    timeline_wrap_lay->setContentsMargins(8, 4, 8, 4);
+    timeline_wrap_lay->setSpacing(0);
+    auto* timeline_card = make_card(timeline_wrap);
+    timeline_card->layout()->addWidget(m_timeline);
+    timeline_wrap_lay->addWidget(timeline_card);
+    m_timeline_dock->setWidget(timeline_wrap);
+    m_timeline_dock->setAllowedAreas(Qt::AllDockWidgetAreas);
+    m_timeline_dock->setFeatures(QDockWidget::DockWidgetMovable |
+                                 QDockWidget::DockWidgetFloatable);
+    // 中央区四周留间隙露窗口底色,块与窗口边、与停靠区之间分层
+    auto* central = new QWidget(this);
+    auto* central_lay = new QVBoxLayout(central);
+    central_lay->setContentsMargins(8, 4, 8, 8);
+    central_lay->setSpacing(0);
+    central_lay->addWidget(m_splitter_main);
+    setCentralWidget(central);
+    addDockWidget(Qt::TopDockWidgetArea, m_timeline_dock);
+    m_timeline_dock->setVisible(appcfg::channel_timeline());
+    if (appcfg::channel_timeline_floating()) {
+        m_timeline_dock->setFloating(true);
+        m_timeline_dock->resize(1100, 340);  // 独立展开默认放大显示
+    }
+    connect(m_timeline_dock, &QDockWidget::topLevelChanged, this,
+            [this](bool floating) {
+                appcfg::set_channel_timeline_floating(floating);
+                if (m_act_timeline_float) {
+                    const QSignalBlocker block(m_act_timeline_float);
+                    m_act_timeline_float->setChecked(floating);
+                }
+                // 独立展开时若还是停靠条的矮高度,放大到可读尺寸
+                if (floating && m_timeline_dock->height() < 260)
+                    m_timeline_dock->resize(qMax(m_timeline_dock->width(), 1000), 340);
+            });
 
     m_status_left = new QLabel(QStringLiteral("Ready"), this);
+    // 三段文字统一垂直居中:只写水平对齐时垂直默认靠顶,
+    // 右侧计数会比左侧状态与中间流水线文字高出一截
+    m_status_left->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_status_mid = new QLabel(this);   // 状态栏中间:选中两行时间差(不干涉左侧串口状态)
     m_status_mid->setAlignment(Qt::AlignCenter);
     m_status_right = new QLabel(this);
-    m_status_right->setAlignment(Qt::AlignRight);
+    m_status_right->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_pipeline = new PipelineWidget(this);
+    statusBar()->setMinimumHeight(38);  // 容纳流水线图标加标签两行,不裁底
+    m_status_mid->setVisible(false);  // 平时流水线占中间,选中两行时时间差让位显示
     statusBar()->addWidget(m_status_left, 1);
+    statusBar()->addWidget(m_pipeline, 1);
     statusBar()->addWidget(m_status_mid, 1);
     statusBar()->addPermanentWidget(m_status_right, 2);
 
@@ -382,6 +514,25 @@ void MainWindow::build_ui() {
     auto* act_filt = menu_analyze->addAction(trl::L("应用显示过滤器"));
     act_filt->setShortcut(QKeySequence("Ctrl+F"));
     connect(act_filt, &QAction::triggered, this, &MainWindow::on_apply_filter);
+    m_act_timeline = menu_analyze->addAction(trl::L("信道时间轴"));
+    m_act_timeline->setCheckable(true);
+    m_act_timeline->setChecked(m_timeline_dock && m_timeline_dock->isVisible());
+    connect(m_act_timeline, &QAction::toggled, this, [this](bool on) {
+        if (m_timeline_dock) m_timeline_dock->setVisible(on);
+        appcfg::set_channel_timeline(on);
+    });
+    m_act_timeline_float = menu_analyze->addAction(trl::L("信道示波器独立展开"));
+    m_act_timeline_float->setCheckable(true);
+    m_act_timeline_float->setChecked(m_timeline_dock && m_timeline_dock->isFloating());
+    connect(m_act_timeline_float, &QAction::toggled, this, [this](bool on) {
+        if (!m_timeline_dock) return;
+        if (on && !m_timeline_dock->isVisible()) {
+            m_timeline_dock->setVisible(true);
+            if (m_act_timeline) m_act_timeline->setChecked(true);
+            appcfg::set_channel_timeline(true);
+        }
+        m_timeline_dock->setFloating(on);
+    });
 
     // ---- 工具菜单:报文封装;MCP 相关项单独一个 MCP 菜单 ----
     auto* menu_tools = menuBar()->addMenu(trl::L("工具(&T)"));
@@ -432,12 +583,15 @@ void MainWindow::build_ui() {
 
     // 发现新版本时在菜单栏右上角显示的"立即更新"按钮(默认隐藏;VSCode 风格蓝底)
     m_btn_update = new QToolButton(this);
-    m_btn_update->setText(QStringLiteral("● ") + trl::L("立即更新"));
+    m_btn_update->setText(trl::L("立即更新"));
+    m_btn_update->setIcon(toolbar_icons::icon(ToolbarIcon::Update));
+    m_btn_update->setIconSize(QSize(16, 16));
+    m_btn_update->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_btn_update->setCursor(Qt::PointingHandCursor);
     m_btn_update->setToolTip(trl::L("发现新版本,点击下载安装"));
     m_btn_update->setStyleSheet(QStringLiteral(
         "QToolButton { color: #ffffff; background-color: #0e639c;"
-        " border: none; border-radius: 3px; padding: 3px 10px; font-weight: bold; }"
+        " border: none; border-radius: 8px; padding: 3px 10px; font-weight: bold; }"
         "QToolButton:hover { background-color: #1177bb; }"));
     m_btn_update->setVisible(false);
     menuBar()->setCornerWidget(m_btn_update, Qt::TopRightCorner);
@@ -454,6 +608,7 @@ void MainWindow::wire_signals() {
     connect(m_btn_pause,       &QToolButton::toggled, this, &MainWindow::on_pause);
     connect(m_btn_clear,       &QToolButton::clicked, this, &MainWindow::on_clear);
     connect(m_btn_export,      &QToolButton::clicked, this, &MainWindow::on_export);
+    connect(m_btn_settings,    &QToolButton::clicked, this, &MainWindow::on_settings);
     connect(m_btn_topo,        &QToolButton::clicked, this, &MainWindow::open_topo_window);
     connect(m_btn_apply_filter, &QToolButton::clicked, this, &MainWindow::on_apply_filter);
     connect(m_edt_filter,      &QLineEdit::returnPressed, this, &MainWindow::on_apply_filter);
@@ -483,6 +638,12 @@ void MainWindow::wire_signals() {
             });
 
     connect(m_model, &PacketListModel::packet_activated, this, &MainWindow::on_row_activated);
+    if (m_timeline) {
+        connect(m_timeline, &ChannelTimeline::frame_clicked,
+                this, &MainWindow::jump_packet_to_frame);
+        connect(m_timeline, &ChannelTimeline::frame_hovered,
+                this, &MainWindow::on_timeline_hovered);
+    }
     connect(m_tree_protocol, &ProtocolTree::ranges_selected,
             this,           &MainWindow::on_ranges_selected);
 
@@ -533,6 +694,7 @@ void MainWindow::on_start() {
     ReaderConfig init = CaptureController::load_config();
     const QString old_proto = appcfg::protocol();
     CommConfigDialog dlg(this, init);
+    watch_dialog_ports(dlg);
     connect(&dlg, &CommConfigDialog::theme_changed,
             &PluginManager::instance(),
             &PluginManager::notify_theme_changed);
@@ -548,6 +710,7 @@ void MainWindow::on_start() {
 
     if (external_selection_unavailable()) return;
     m_entry_builder.restart_delta_chain();
+    m_tl_feeder.request_break();  // 新采集:信道时间轴起新段(旧帧保留回看)
     m_capture->start(cfg);
     m_status_left->setText(QString("Running: %1")
         .arg(cfg.mode == ReaderMode::SerialPort
@@ -585,6 +748,14 @@ void MainWindow::on_clear() {
     m_topo_hist_active = false;
     if (m_topo_window) m_topo_window->show_live();
     m_tree_protocol->clear();
+    if (m_timeline) m_timeline->clear();
+    reset_timeline_segment();
+    if (m_tl_hover_popup) m_tl_hover_popup->hide();
+    m_tl_hover_index = -1;
+    m_pipe_last_total = 0;
+    m_pipe_fps = 0.0;
+    m_stat_sample = stat_tiles::Sample{};
+    update_stat_title();
     m_hex_view->clear();
     // RAW DATA 与 hex/协议树同属选中帧详情,清空时一并清显示与右键复制缓存
     if (m_raw_view) m_raw_view->clear();
@@ -607,6 +778,7 @@ void MainWindow::on_settings() {
     ReaderConfig init = CaptureController::load_config();
     const QString old_proto = appcfg::protocol();
     CommConfigDialog dlg(this, init);
+    watch_dialog_ports(dlg);
     connect(&dlg, &CommConfigDialog::theme_changed,
             &PluginManager::instance(),
             &PluginManager::notify_theme_changed);
@@ -632,6 +804,7 @@ bool MainWindow::confirm_protocol_rebuild() {
 /// @brief 停止旧解析线程并重建 dispatcher(拖放导入/协议切换共用):
 ///        丢弃积压帧、重置 MSDU 重组与统计,按 config.ini 协议实例化新解析器
 void MainWindow::reset_dispatcher() {
+    m_tl_feeder.request_break();  // 协议切换/导入:信道时间轴起新段(清空路径已清轴则无操作)
     m_capture->reset_dispatcher();   // 丢弃积压帧 + 按 config.ini 新协议重建解析器
     PluginManager::instance().reset_all();        // 面板状态清零(host 内后端重初始化)
     PluginManager::instance().reset_dissectors();  // A-9:host 插件清跨帧状态
@@ -855,6 +1028,7 @@ void MainWindow::on_flush_buffer() {
     QElapsedTimer append_t;
     append_t.start();
     const int batch_size = entries.size();
+    feed_timeline(entries);
     m_model->append_packets(std::move(entries));
     const qint64 append_us = append_t.nsecsElapsed() / 1000;
 
@@ -898,6 +1072,8 @@ QString raw_frame_text(const QByteArray& w) {
 
 void MainWindow::on_row_activated(const PacketEntry& e) {
     m_tree_protocol->show_packet(e);
+    // 列表选中帧在示波器上同步标记(示波器点击跳帧后亦经此跟随)
+    if (m_timeline) m_timeline->set_selected_frame(e.index);
     m_hex_view->set_data(e.raw_bytes);
     m_hex_view->highlight_range(-1, 0);
     // 原始串口帧(0x3C...0x3E)展示,便于复制调试(无 ASCII,带偏移索引)
@@ -997,10 +1173,16 @@ void MainWindow::jump_packet_to_frame(qint64 frame_index) {
         return;
     if (frame_index > m_model->total_count())
         return;
-    // 有过滤时目标帧可能不可见:先清除(同步),保证能看到上下报文上下文
+    // 有过滤时目标帧可能不可见:先清除(同步),保证能看到上下报文
+    // 上下文;清除须明示,不悄悄改用户过滤(状态栏告知原过滤已清)
     if (m_edt_filter && !m_edt_filter->text().trimmed().isEmpty()) {
+        const QString cleared = m_edt_filter->text().trimmed();
         m_edt_filter->clear();
         m_model->set_display_filter(QString());
+        if (m_status_left)
+            m_status_left->setText(
+                trl::L("已清除显示过滤以定位帧 #%1(原过滤: %2)")
+                    .arg(frame_index).arg(cleared));
     }
     const int row = int(frame_index - 1);
     if (row < 0 || row >= m_model->rowCount())
@@ -1076,6 +1258,137 @@ void MainWindow::on_error(const QString& e) {
     m_status_left->setText(trl::L("[错误] ") + e);
 }
 
+/// @brief 捕获状态同步到窗口标题栏与托盘悬浮提示
+/// @details 标题后缀即任务栏按钮文字,任务栏悬浮缩略图标题同源;
+///          托盘图标悬浮出多行明细。500ms 刷新周期调用,
+///          文案未变不重复设置,避免任务栏闪烁。无帧(启动/清空后)
+///          恢复原标题与托盘名。
+void MainWindow::update_stat_title() {
+    const QString base =
+        QStringLiteral("BPLC STA Monitor v%1 — Wireshark style").arg(kAppVersion);
+    const stat_tiles::Sample& sample = m_stat_sample;
+    // 停止采集后不把零帧率停在标题上:恢复原标题
+    const bool running = m_capture && m_capture->is_running();
+    const QString suffix = running
+        ? stat_tiles::format_title_suffix(sample) : QString();
+    const QString title = suffix.isEmpty()
+        ? base
+        : QStringLiteral("%1 | %2").arg(base, suffix);
+    if (windowTitle() != title) setWindowTitle(title);
+    if (m_tray) {
+        const QString tip = stat_tiles::format_tray_tooltip(
+            QStringLiteral("BPLC STA Monitor"), sample);
+        if (m_tray->toolTip() != tip) m_tray->setToolTip(tip);
+    }
+}
+
+/// @brief 常驻托盘图标:系统通知载体(拔插/采集中断开),双击/菜单回主窗口
+/// @details 托盘不可用(GNOME 无扩展等)时对象照常创建但不显示,
+///          notify_user 回退状态栏;关闭主窗口行为不变(不最小化到托盘)。
+void MainWindow::setup_tray() {
+    m_tray = new QSystemTrayIcon(QIcon(QStringLiteral(":/icons/app.png")), this);
+    m_tray->setToolTip(QStringLiteral("BPLC STA Monitor"));
+    auto* menu = new QMenu(this);
+    auto* act_show = menu->addAction(trl::L("显示主窗口"));
+    connect(act_show, &QAction::triggered, this, [this]() {
+        showNormal();
+        raise();
+        activateWindow();
+    });
+    auto* act_quit = menu->addAction(trl::L("退出"));
+    connect(act_quit, &QAction::triggered, qApp, &QApplication::quit);
+    m_tray->setContextMenu(menu);
+    connect(m_tray, &QSystemTrayIcon::activated, this,
+            [this](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::DoubleClick
+            || reason == QSystemTrayIcon::Trigger) {
+            showNormal();
+            raise();
+            activateWindow();
+        }
+    });
+    if (QSystemTrayIcon::isSystemTrayAvailable())
+        m_tray->show();
+}
+
+/// @brief 系统通知:托盘 showMessage(Win 横幅/Linux 通知中心),
+///        不支持时回退状态栏;状态栏始终留痕,通知消失后仍可查。
+void MainWindow::notify_user(const QString& title, const QString& body, bool warning) {
+    if (m_status_left) {
+        m_status_left->setText(body);
+        m_status_left->setToolTip(body);
+    }
+    if (m_tray && QSystemTrayIcon::isSystemTrayAvailable()
+        && QSystemTrayIcon::supportsMessages()) {
+        m_tray->showMessage(title, body,
+                            warning ? QSystemTrayIcon::Warning
+                                    : QSystemTrayIcon::Information,
+                            6000);
+    }
+}
+
+namespace {
+/// @brief 拔插文案条目:口名 + 设备描述(描述为空只写口名)
+QString serial_port_label(const SerialPortEntry& e) {
+    return e.description.isEmpty()
+        ? e.name
+        : QStringLiteral("%1 (%2)").arg(e.name, e.description);
+}
+}  // namespace
+
+/// @brief 串口拔插防抖确认 → 系统通知(开关关时不报;文案带口名+描述)
+void MainWindow::on_serial_ports_changed(const SerialSnapshot& added,
+                                         const SerialSnapshot& removed) {
+    // 正在采集的口出现在移除列表即按断开处理:Windows 拔出可能只报
+    // 权限错误或不报错,资源错误信号不一定来;停采集并通知(去重)
+    if (m_capture && m_capture->is_running()) {
+        for (const SerialPortEntry& e : removed) {
+            if (e.name == m_capture->serial_name()) {
+                on_serial_resource_error(e.name, QString(), 0);
+                break;
+            }
+        }
+    }
+    if (!appcfg::serial_notify()) return;
+    QStringList lines;
+    for (const SerialPortEntry& e : added)
+        lines.append(trl::L("串口已插入: %1").arg(serial_port_label(e)));
+    for (const SerialPortEntry& e : removed)
+        lines.append(trl::L("串口已拔出: %1").arg(serial_port_label(e)));
+    if (lines.isEmpty()) return;
+    const QString title = (!added.isEmpty() && !removed.isEmpty())
+        ? trl::L("串口变化")
+        : (!added.isEmpty() ? trl::L("串口已插入") : trl::L("串口已拔出"));
+    notify_user(title, lines.join(QStringLiteral("\n")));
+}
+
+/// @brief 采集中串口资源错误(拔出/设备消失):停采集 + 通知 + 状态栏明示
+/// @details 不受拔插通知开关控制:这是采集失败,必须让用户知道已停。
+///          不自动重连(插回后由用户重新开始)。
+void MainWindow::on_serial_resource_error(const QString& port_name,
+                                         const QString& message,
+                                         quint64 /*session*/) {
+    if (m_capture) m_capture->stop();
+    // 同一次拔出可能先经移除列表、再经资源错误两路到达,只通知一次
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (port_name == m_last_disconnect_port
+        && now - m_last_disconnect_ms < 5000)
+        return;
+    m_last_disconnect_port = port_name;
+    m_last_disconnect_ms = now;
+    const QString body = message.isEmpty()
+        ? trl::L("串口 %1 已断开,采集已停止").arg(port_name)
+        : trl::L("串口 %1 已断开,采集已停止: %2").arg(port_name, message);
+    notify_user(trl::L("串口已断开"), body, true);
+}
+
+/// @brief 通讯设置对话框开着时,串口列表随拔插自动刷新
+void MainWindow::watch_dialog_ports(CommConfigDialog& dlg) {
+    if (!m_serial_watcher) return;
+    connect(m_serial_watcher, &SerialPortWatcher::snapshot_changed,
+            &dlg, &CommConfigDialog::refresh_ports);
+}
+
 void MainWindow::refresh_status_bar() {
     auto* stats = m_capture->statistics();
     if (!stats) return;
@@ -1093,16 +1406,217 @@ void MainWindow::refresh_status_bar() {
         .arg(v(Key::KEY_COORD_HPLC)  + v(Key::KEY_COORD_HRF))
         .arg(v(Key::KEY_DROPPED))
         .arg(v(Key::KEY_MSDU_COMPLETE)));
+
+    // 流水线采样:最新帧号取模型总数,帧率由总数差分平滑,队列为待入表深度
+    if (m_pipeline) {
+        const qint64 total_frames = m_model ? m_model->total_count() : 0;
+        const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+        if (m_pipe_last_ms > 0 && now_ms > m_pipe_last_ms) {
+            double inst = double(total_frames - m_pipe_last_total) * 1000.0
+                          / double(now_ms - m_pipe_last_ms);
+            if (inst < 0.0) inst = 0.0;  // 清空后总数回落,不产生负帧率
+            m_pipe_fps = m_pipe_fps * 0.6 + inst * 0.4;
+        }
+        m_pipe_last_total = total_frames;
+        m_pipe_last_ms = now_ms;
+        m_pipeline->set_sample(
+            total_frames > 0 ? total_frames : -1, m_pipe_fps,
+            m_pending_count.load(std::memory_order_relaxed),
+            v(Key::KEY_DROPPED),
+            m_capture && m_capture->is_running(), m_paused);
+    }
+    m_stat_sample.fps = m_pipe_fps;
+    m_stat_sample.captured = m_model ? m_model->total_count() : 0;
+    m_stat_sample.dropped = v(Key::KEY_DROPPED);
+    update_stat_title();
+}
+
+/// @brief 信道时间轴段状态归零(清空时调用;下一帧从新段相对零点计)
+void MainWindow::reset_timeline_segment() { m_tl_feeder.reset(); }
+
+/// @brief 一批帧喂信道时间轴:按帧间实际间隔的相对时间落点
+/// @details 段首帧为相对零点,后续帧位置由条目 Delta/NTB 锚点展开
+///          (见 channel_timeline::Feeder),接收墙钟与回放到达速率不
+///          参与:回放快放不压缩轴,实时捕获同样自首帧相对增长。
+///          矩形宽度为 frame_len 换算的信道占用估算,ACK 只作标记
+///          不计占用。在 on_flush_buffer 批量调用,导出暂停期间随
+///          pending 延后,与帧列表保持同步。
+void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
+    if (!m_timeline) return;
+    using namespace channel_timeline;
+    for (const PacketEntry& e : entries) {
+        bool pb_crc_bad = false;
+        for (bool ok : e.mpdu.pb_crc_oks) pb_crc_bad = pb_crc_bad || !ok;
+        for (const SofStationPb& st : e.mpdu.sof_stations)
+            for (bool ok : st.pb_crc_oks) pb_crc_bad = pb_crc_bad || !ok;
+        const bool good = e.accepted
+            && !(e.mpdu.fch_crc_checked && !e.mpdu.fch_crc_ok)
+            && !pb_crc_bad;
+        Feeder::Input in;
+        in.delta_us = e.delta_us;
+        in.is_ntb = e.meta.frame_ts_is_ntb;
+        in.timestamp = e.meta.timestamp;
+        in.seg_start = e.meta.seg_start;
+        in.good = good;
+        const Feeder::Placement pl = m_tl_feeder.place(in);
+        if (pl.break_before && !m_timeline->model().empty())
+            m_timeline->segment_break();
+
+        Frame fr;
+        fr.frame_index = e.index;
+        fr.start_us = pl.start_us;
+        fr.medium = e.meta.is_rf ? Medium::Wireless : Medium::Carrier;
+        fr.duration_us = duration_us_from_frame_len(e.mpdu.frame_len, fr.medium);
+        switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
+            case MpduFrameType::Beacon: fr.frame_type = FrameType::Beacon; break;
+            case MpduFrameType::Sof:    fr.frame_type = FrameType::Sof;    break;
+            case MpduFrameType::Ack:    fr.frame_type = FrameType::Ack;    break;
+            case MpduFrameType::Coord:  fr.frame_type = FrameType::Coord;  break;
+            case MpduFrameType::Search: fr.frame_type = FrameType::Search; break;
+            case MpduFrameType::Switch: fr.frame_type = FrameType::Switch; break;
+            default:                    fr.frame_type = FrameType::Other;  break;
+        }
+        fr.is_ack = fr.frame_type == FrameType::Ack;
+        fr.is_error = !e.accepted
+                      || (e.mpdu.fch_crc_checked && !e.mpdu.fch_crc_ok)
+                      || pb_crc_bad;
+        fr.src = e.mpdu.src_tei;
+        fr.dst = e.mpdu.dst_tei;
+        fr.nid = e.mpdu.net_id;
+        fr.epoch_ms = e.epoch_ms;  // 墙钟仅作段起始时刻标注,不决定落点
+        m_timeline->append_frame(fr);
+        // 标题/托盘状态取最近一帧:载波 Band=频段号、MCS/Option 为占位不显示;
+        // 无线 MCS/Option 有值、Band 无概念不显示;信道两媒介均取 meta.channel
+        m_stat_sample.has_frame = true;
+        m_stat_sample.is_rf = e.meta.is_rf;
+        m_stat_sample.channel = e.meta.channel;
+        m_stat_sample.band = e.meta.is_rf ? -1 : e.meta.channel;
+        m_stat_sample.mcs = e.meta.is_rf ? e.mpdu.mcs : -1;
+        m_stat_sample.option = e.meta.is_rf ? e.meta.option : -1;
+
+    }
+}
+
+/// @brief 示波器悬浮停留:出该帧字段树浮窗(摘要头 + 复用 ProtocolTree
+///        构建的字段树,限高可滚;同帧缓存不重建,控件侧 150ms 防抖)
+void MainWindow::on_timeline_hovered(qint64 frame_index) {
+    if (!m_tl_hover_popup) {
+        m_tl_hover_popup = new RoundedPopup(this);
+        auto* layout = new QVBoxLayout(m_tl_hover_popup);
+        layout->setContentsMargins(8, 8, 8, 8);
+        layout->setSpacing(4);
+        m_tl_hover_head = new QLabel(m_tl_hover_popup);
+        m_tl_hover_tree = new ProtocolTree(m_tl_hover_popup);
+        m_tl_hover_tree->setMinimumSize(460, 200);
+        m_tl_hover_tree->setMaximumSize(560, 380);  // 限高,树内滚动
+        layout->addWidget(m_tl_hover_head);
+        layout->addWidget(m_tl_hover_tree);
+        m_tl_hover_hide = new QTimer(this);
+        m_tl_hover_hide->setSingleShot(true);
+        connect(m_tl_hover_hide, &QTimer::timeout,
+                m_tl_hover_popup, &QWidget::hide);
+        // 鼠标移入浮窗可滚动看树,不自动隐藏;移出后短延时隐藏
+        m_tl_hover_popup->installEventFilter(this);
+    }
+    if (frame_index != m_tl_hover_index) {
+        m_tl_hover_index = frame_index;
+        // 摘要头加字段树:建树是 GUI 对象只能主线程;冷盘块的解压解码
+        // 移工作线程,回来时帧已变或已清空(会话号变)则丢弃不乱序上屏
+        auto show_entry = [this](const PacketEntry& e) {
+            QStringList lines;
+            lines << trl::L("帧 #%1 %2 %3")
+                         .arg(e.index)
+                         .arg(e.mpdu.frame_type_name(),
+                              trl::L(e.meta.is_rf ? "无线" : "载波"));
+            // 起始时间与表格 Time 列同源同格式,悬浮帧与列表行对得上
+            lines << trl::L("时间 %1").arg(
+                e.meta.frame_time.isValid()
+                    ? e.meta.frame_time.toString(QStringLiteral("HH:mm:ss.zzz"))
+                    : QStringLiteral("%1 s").arg(e.epoch_ms / 1000.0, 0, 'f', 6));
+            lines << trl::L("源 %1 目的 %2 网络 %3")
+                         .arg(e.mpdu.src_tei)
+                         .arg(e.mpdu.dst_tei)
+                         .arg(QString::number(e.mpdu.net_id, 16));
+            const QString summary = e.msdu.present ? e.msdu.summary
+                                                   : e.beacon.summary;
+            if (!summary.isEmpty()) lines << summary;
+            if (!e.accepted && !e.reason.isEmpty()) lines << e.reason;
+            m_tl_hover_head->setText(lines.join(QLatin1Char('\n')));
+            m_tl_hover_tree->show_packet(e);
+            m_tl_hover_popup->adjustSize();
+        };
+        const auto plan = m_model ? m_model->plan_entry_fetch(frame_index)
+                                  : PacketListModel::EntryFetchPlan{};
+        if (plan.ready) {
+            show_entry(plan.entry);
+        } else if (plan.valid && !plan.block_path.isEmpty()) {
+            m_tl_hover_head->setText(trl::L("帧 #%1").arg(frame_index));
+            m_tl_hover_tree->clear();
+            auto* watcher = new QFutureWatcher<PacketEntry>(this);
+            connect(watcher, &QFutureWatcher<PacketEntry>::finished, this,
+                    [this, watcher, plan, show_entry] {
+                        const PacketEntry e = watcher->result();
+                        watcher->deleteLater();
+                        if (m_tl_hover_index != plan.frame_index || !m_model ||
+                            m_model->session_id() != plan.session ||
+                            e.index != plan.frame_index)
+                            return;  // 过期:悬浮已移走或已清空
+                        show_entry(e);
+                    });
+            watcher->setFuture(QtConcurrent::run([plan] {
+                PacketEntry e;
+                PacketListModel::fetch_entry_from_block(plan, e);
+                return e;
+            }));
+        } else {
+            m_tl_hover_head->setText(trl::L("帧 #%1").arg(frame_index));
+            m_tl_hover_tree->clear();
+        }
+    }
+    m_tl_hover_popup->adjustSize();
+    // 浮窗定位:光标右下,超出屏幕则翻到左/上
+    QPoint pos = QCursor::pos() + QPoint(14, 18);
+    const QRect screen =
+        QGuiApplication::screenAt(QCursor::pos())
+            ? QGuiApplication::screenAt(QCursor::pos())->availableGeometry()
+            : QRect(pos, m_tl_hover_popup->size());
+    if (pos.x() + m_tl_hover_popup->width() > screen.right())
+        pos.setX(QCursor::pos().x() - m_tl_hover_popup->width() - 14);
+    if (pos.y() + m_tl_hover_popup->height() > screen.bottom())
+        pos.setY(QCursor::pos().y() - m_tl_hover_popup->height() - 18);
+    m_tl_hover_popup->move(pos);
+    m_tl_hover_popup->show();
+    m_tl_hover_hide->start(6000);
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_tl_hover_popup) {
+        if (event->type() == QEvent::Enter) {
+            m_tl_hover_hide->stop();
+            return true;
+        }
+        if (event->type() == QEvent::Leave) {
+            m_tl_hover_hide->start(600);
+            return true;
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void MainWindow::update_selection_delta() {
     if (!m_status_mid || !m_model || !m_table_packets) return;
+    // 状态栏中间互斥:选中两行显示时间差,否则恢复流水线动画
+    auto show_delta = [this](bool on) {
+        m_status_mid->setVisible(on);
+        if (m_pipeline) m_pipeline->setVisible(!on);
+        if (!on) m_status_mid->clear();
+    };
     const QModelIndexList rows = m_table_packets->selectionModel()->selectedRows();
-    if (rows.size() != 2) { m_status_mid->clear(); return; }
+    if (rows.size() != 2) { show_delta(false); return; }
     int r0 = rows[0].row(), r1 = rows[1].row();
     if (r0 > r1) { const int t = r0; r0 = r1; r1 = t; }
     PacketEntry a, b;
-    if (!m_model->entry_at(r0, a) || !m_model->entry_at(r1, b)) { m_status_mid->clear(); return; }
+    if (!m_model->entry_at(r0, a) || !m_model->entry_at(r1, b)) { show_delta(false); return; }
 
     // NTB 差(µs):帧内 NTB 为 40ns/tick → tick×40/1000 µs(qint32 差,回绕安全)
     const qint64 ntb_delta_us =
@@ -1124,6 +1638,7 @@ void MainWindow::update_selection_delta() {
     if (neg) v.prepend(QLatin1Char('-'));
     const QString src = use_ntb ? QStringLiteral("NTB") : trl::L("本地时间");
     m_status_mid->setText(QStringLiteral("ΔT: %1 (%2)").arg(v, src));
+    show_delta(true);
 }
 
 void MainWindow::open_topo_window() {
@@ -1213,6 +1728,27 @@ struct I18nRegMainWindow {
                          "External parser plugin %1 timed out; capture stopped, please re-select a protocol");
         trl::register_en("所选外置解析器插件 %1 不可用,未开始采集,请重新选择协议",
                          "Selected external parser plugin %1 is unavailable; capture not started, please re-select a protocol");
+        trl::register_en("显示主窗口", "Show Main Window");
+        trl::register_en("退出", "Quit");
+        trl::register_en("串口已插入: %1", "Serial port plugged in: %1");
+        trl::register_en("串口已拔出: %1", "Serial port unplugged: %1");
+        trl::register_en("串口已插入", "Serial port plugged in");
+        trl::register_en("串口已拔出", "Serial port unplugged");
+        trl::register_en("串口变化", "Serial ports changed");
+        trl::register_en("串口已断开", "Serial port disconnected");
+        trl::register_en("串口 %1 已断开,采集已停止",
+                         "Serial port %1 disconnected, capture stopped");
+        trl::register_en("串口 %1 已断开,采集已停止: %2",
+                         "Serial port %1 disconnected, capture stopped: %2");
+        trl::register_en("已清除显示过滤以定位帧 #%1(原过滤: %2)",
+                         "Display filter cleared to locate frame #%1 (was: %2)");
+        trl::register_en("信道时间轴", "Channel Timeline");
+        trl::register_en("信道示波器", "Channel Oscilloscope");
+        trl::register_en("信道示波器独立展开", "Float Channel Oscilloscope");
+        trl::register_en("帧 #%1 %2 %3", "Frame #%1 %2 %3");
+        trl::register_en("时间 %1", "Time %1");
+        trl::register_en("源 %1 目的 %2 网络 %3",
+                         "Source %1 Destination %2 Network %3");
     }
 };
 const I18nRegMainWindow g_i18n_reg_mainwindow;
@@ -1254,7 +1790,19 @@ void MainWindow::setup_plugin_ui() {
     m_plugin_dock = new QDockWidget(trl::L("插件"), this);
     m_plugin_dock->setObjectName(QStringLiteral("PluginDock"));
     m_plugin_tabs = new QTabWidget(m_plugin_dock);
-    m_plugin_dock->setWidget(m_plugin_tabs);
+    // 插件面板同口径装进圆角方块,四周留间隙
+    auto* plugin_wrap = new QWidget(m_plugin_dock);
+    auto* plugin_wrap_lay = new QVBoxLayout(plugin_wrap);
+    plugin_wrap_lay->setContentsMargins(4, 4, 8, 8);
+    plugin_wrap_lay->setSpacing(0);
+    auto* plugin_card = new QFrame(plugin_wrap);
+    plugin_card->setProperty("cardPane", true);
+    auto* plugin_card_lay = new QVBoxLayout(plugin_card);
+    plugin_card_lay->setContentsMargins(8, 8, 8, 8);
+    plugin_card_lay->setSpacing(6);
+    plugin_card_lay->addWidget(m_plugin_tabs);
+    plugin_wrap_lay->addWidget(plugin_card);
+    m_plugin_dock->setWidget(plugin_wrap);
     m_plugin_dock->setVisible(false);
     addDockWidget(Qt::RightDockWidgetArea, m_plugin_dock);
     // 去掉关闭按钮:面板显隐只由菜单「显示插件面板」控制,避免 dock 自带

@@ -19,6 +19,8 @@ CaptureController::CaptureController(QObject* parent) : QObject(parent) {
             this,     &CaptureController::status_message);
     connect(m_reader, &SerialReader::error_occurred,
             this,     &CaptureController::error_occurred);
+    connect(m_reader, &SerialReader::serial_resource_error,
+            this,     &CaptureController::serial_resource_error);
     connect(m_reader, &SerialReader::progress_percent,
             this,     &CaptureController::progress_percent);
 }
@@ -68,8 +70,7 @@ void CaptureController::reset_dispatcher() {
 
 ReaderConfig CaptureController::load_config() {
     ReaderConfig c;                       // 来源:config.ini [reader]
-    int mode = appcfg::reader_mode();
-    c.mode = ReaderMode(mode);
+    c.mode = ReaderMode(appcfg::reader_mode());
     c.serial_name = appcfg::reader_com();
     c.baud_rate   = appcfg::reader_baud();
     c.file_path   = appcfg::reader_file();

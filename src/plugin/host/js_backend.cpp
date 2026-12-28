@@ -499,7 +499,7 @@ ParseResult JsBackend::parse(const BplcFrame& frame, MsduState& msdu,
         }
         plugin_proto::from_proto(proto_mpdu, &r.mpdu);
     } else if (!frame.data.isEmpty()) {
-        r.mpdu.frame_type = 1;
+        r.mpdu.frame_type = quint8(MpduFrameType::Sof);  // 缺省 SOF(bplcframe.h MpduFrameType)
     }
 
     // MSDU:旧 summary/fields 形状 + 新 msdu 对象(proto MsduInfo 全字段,

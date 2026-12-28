@@ -151,7 +151,7 @@ static void assign_link_type(TopoNode& n, const TopoEvent& e) {
         n.link_type = e.is_rf ? LinkTypeRf : LinkTypeHplc;   // 回退物理媒介,不锁
     }
     if (n.link_type == LinkTypeRf) n.rf_capable = true;   // 无线链路即双模,权威/弱路径全算
-    if (e.module_type == 1) n.rf_capable = true;   // 双模认定(关联请求模块类型=1,表164/表84),入网请求时刻即可知
+    if (static_cast<ModuleType>(e.module_type) == ModuleType::DualMode) n.rf_capable = true;   // 双模认定(关联请求模块类型,BPLC 第2部分 表164/SPLC 第4部分 表84),入网请求时刻即可知
     // 注:关联请求事件走 pending 分支,不经此函数;pending 分支内另行认定,晋升时保留。
 }
 
@@ -684,9 +684,11 @@ void TopoState::apply(const TopoEvent& e) {
         // 方案②:仅首次已知介质写入并锁定(RF STA 事件不得翻转 CCO 介质;
         // 事件侧 is_rf_known 守卫仍保留,未知介质事件不覆盖)
         if (e.is_rf_known && !cco.is_rf_known) { cco.is_rf = e.is_rf; cco.is_rf_known = true; }
-        // 双模认定:CCO 自己发过 RF 帧即双模;逐帧路径
-        // (mainwindow note_rf_capable,src_tei==kTeiCco)已覆盖 CCO 发 RF 数据/信标,
-        // 这里补事件帧路径(发送方 MAC==CCO MAC 的 RF 事件帧)
+        // 双模认定与站点同一套证据:CCO 自己发过 RF 帧即双模;逐帧路径
+        // (note_rf_capable,src_tei==kTeiCco)覆盖 CCO 发 RF 数据/信标,
+        // 这里补事件帧路径(发送方 MAC==CCO MAC 的 RF 事件帧)。
+        // 模块类型证据只对站点成立:该字段仅关联请求携带(BPLC 第2部分
+        // 表164/SPLC 第4部分 表84),发送方恒为站点,CCO 不走此支。
         if (e.is_rf_known && e.is_rf && e.sender_mac && e.sender_mac == e.cco_mac)
             cco.rf_capable = true;
     }
@@ -709,7 +711,7 @@ void TopoState::apply(const TopoEvent& e) {
             if (e.is_rf_known) { n.is_rf = e.is_rf; n.is_rf_known = true; }
             // 双模认定(关联请求模块类型=1,表164/表84):入网请求时刻即可知。
             // 关联请求走 pending 分支,不经 assign_link_type,故此处直接认定。
-            if (e.module_type == 1) n.rf_capable = true;
+            if (static_cast<ModuleType>(e.module_type) == ModuleType::DualMode) n.rf_capable = true;
             pending[p.mac] = n;
             continue;
         }
@@ -807,6 +809,17 @@ void TopoState::apply(const TopoEvent& e) {
             n.link_type = pr.second;
             n.link_type_known = true;
             if (n.link_type == LinkTypeRf) n.rf_capable = true;   // 双模认定:无线链路即双模
+        }
+    }
+    // 双模认定与站点同一套证据:直属 CCO 的子节点入网链路为无线,
+    // 说明 CCO 本人参与无线链路,CCO 即双模(无线链路证据,权威/弱路径全算)。
+    // 代理下挂的无线子节点只证明代理双模,不反推 CCO。
+    if (nodes.contains(kTeiCco) && !nodes[kTeiCco].rf_capable) {
+        for (const TopoNode& n : nodes) {
+            if (n.parent_tei == kTeiCco && n.link_type == LinkTypeRf) {
+                nodes[kTeiCco].rf_capable = true;
+                break;
+            }
         }
     }
     // 载波发现列表(0x0055 表77)与代理站点通信成功率:独立于 RFDL proxy_* 与 0x005E comm_rates;

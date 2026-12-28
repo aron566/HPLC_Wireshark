@@ -80,6 +80,8 @@ inline void migrate_ini_groups(const QString& path) {
     f.close();
 
     const char kLf = 10;
+    /// @brief ini 迁移时当前行所属段类别(状态判断用枚举,不用裸数字)
+    enum class IniSection { Other, General, App };
     QList<QByteArray> lines;
     {
         int start = 0;
@@ -122,16 +124,16 @@ inline void migrate_ini_groups(const QString& path) {
     bool appSeen = false;
     {
         QByteArray name; bool isGroup = false;
-        int mode = 0;  // 0=其它 1=general 2=app
+        IniSection mode = IniSection::Other;
         for (const QByteArray& line : lines) {
             if (parse_header(line, &name, &isGroup)) {
-                if (is_named(name, "general")) mode = 1;
-                else if (!isGroup && is_named(name, "app")) { mode = 2; appSeen = true; }
-                else mode = 0;
+                if (is_named(name, "general")) mode = IniSection::General;
+                else if (!isGroup && is_named(name, "app")) { mode = IniSection::App; appSeen = true; }
+                else mode = IniSection::Other;
                 continue;
             }
-            if (mode == 1) generalBody.append(line);
-            else if (mode == 2) appBody.append(line);
+            if (mode == IniSection::General) generalBody.append(line);
+            else if (mode == IniSection::App) appBody.append(line);
         }
     }
     if (generalBody.isEmpty()) return;   // 已是 [app] 格式或无 general 段, 无需迁移(幂等)
@@ -148,7 +150,7 @@ inline void migrate_ini_groups(const QString& path) {
     bool appWritten = false;
     {
         QByteArray name; bool isGroup = false;
-        int mode = 0;
+        IniSection mode = IniSection::Other;
         for (const QByteArray& line : lines) {
             if (parse_header(line, &name, &isGroup)) {
                 if (is_named(name, "general")) {
@@ -162,7 +164,7 @@ inline void migrate_ini_groups(const QString& path) {
                         }
                         appWritten = true;
                     }
-                    mode = 1;
+                    mode = IniSection::General;
                     continue;   // 丢弃 general 段头
                 }
                 if (!isGroup && is_named(name, "app")) {
@@ -173,15 +175,15 @@ inline void migrate_ini_groups(const QString& path) {
                         out.append(l);
                     }
                     appWritten = true;
-                    mode = 2;
+                    mode = IniSection::App;
                     continue;
                 }
                 out.append(line);
-                mode = 0;
+                mode = IniSection::Other;
                 continue;
             }
-            if (mode == 1) continue;                  // 丢弃 general 段内容
-            if (mode == 2) { out.append(line); continue; }
+            if (mode == IniSection::General) continue;  // 丢弃 general 段内容
+            if (mode == IniSection::App) { out.append(line); continue; }
             out.append(line);
         }
     }
@@ -223,6 +225,12 @@ inline void ensure_default_file() {
         "theme=auto\n"
         "; 启动时自动检查更新(true=检查 / false=不检查)\n"
         "auto_check=true\n"
+        "; 串口拔插系统通知(true=托盘通知 / false=不通知;采集中断开仍提示)\n"
+        "serial_notify=true\n"
+        "; 信道时间轴(true=显示帧列表上方双泳道占用窗 / false=隐藏)\n"
+        "channel_timeline=true\n"
+        "; 信道示波器时基(微秒/格,1/2/5 档位,最细 1000=1ms/格)\n"
+        "channel_timeline_timebase_us=1000000\n"
         "; 更新下载加速:auto=按出口IP区域自动(中国IP走代理)/ native=始终原生GitHub / proxy=始终走代理\n"
         "mirror_mode=auto\n"
         "; 代理前缀列表(逗号分隔,按序探活取首个可用;留空=内置 ghfast.top/gh-proxy.com/ghproxy.net)\n"
@@ -329,6 +337,45 @@ inline QStringList mirror_list() {
 }
 inline void set_auto_check(bool v) {
     settings().setValue(QStringLiteral("app/auto_check"), v);
+}
+
+/// @brief 串口拔插是否发系统通知(config.ini app/serial_notify,默认开)
+inline bool serial_notify() {
+    ensure_default_file();
+    return settings().value(QStringLiteral("app/serial_notify"), true).toBool();
+}
+inline void set_serial_notify(bool v) {
+    settings().setValue(QStringLiteral("app/serial_notify"), v);
+}
+
+/// @brief 信道时间轴是否显示(config.ini app/channel_timeline,默认开)
+inline bool channel_timeline() {
+    ensure_default_file();
+    return settings().value(QStringLiteral("app/channel_timeline"), true).toBool();
+}
+inline void set_channel_timeline(bool v) {
+    settings().setValue(QStringLiteral("app/channel_timeline"), v);
+}
+
+/// @brief 信道示波器容器是否独立展开为浮动窗口(默认停靠顶部)
+inline bool channel_timeline_floating() {
+    ensure_default_file();
+    return settings().value(QStringLiteral("app/channel_timeline_floating"), false).toBool();
+}
+inline void set_channel_timeline_floating(bool v) {
+    settings().setValue(QStringLiteral("app/channel_timeline_floating"), v);
+}
+
+/// @brief 信道示波器时基(微秒/格;控件侧向上落 1/2/5 档并钳 1ms..5000s)
+inline qint64 channel_timeline_timebase_us() {
+    ensure_default_file();
+    return settings()
+        .value(QStringLiteral("app/channel_timeline_timebase_us"), 1000000)
+        .toLongLong();
+}
+inline void set_channel_timeline_timebase_us(qint64 v) {
+    settings().setValue(
+        QStringLiteral("app/channel_timeline_timebase_us"), v);
 }
 
 /// 协议变体:gw_2022=国网双模标准2022 / nw_2021=南网双模2021报批版

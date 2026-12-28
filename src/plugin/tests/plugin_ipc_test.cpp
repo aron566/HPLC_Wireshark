@@ -289,7 +289,7 @@ bool test_plugin(const QString& host_bin, const QString& plugin_dir,
             GraphicsEvent evt;
             evt.type = GraphicsEventType::MousePress;
             evt.x = 200; evt.y = 150;
-            evt.button = 1;
+            evt.button = Qt::LeftButton;  // GraphicsEvent::button 为 Qt::MouseButton
             evt.modifiers = 0;
             evt.delta_y = 0;
             pbmsg::GraphicsEventMsg gem;

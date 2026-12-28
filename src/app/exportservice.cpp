@@ -463,8 +463,8 @@ void ExportService::export_model(
         const QString filter =
             chk_zip->isChecked()
                 ? trl::L("ZIP 压缩文件 (*.zip)")
-                : (cmb_fmt->currentIndex() == 1 ? trl::L("裸 hex 文本 (*.txt)")
-                   : cmb_fmt->currentIndex() == 2 ? trl::L("CSV 表格 (*.csv)")
+                : (ExportFileFormat(cmb_fmt->currentData().toInt()) == ExportFileFormat::Text ? trl::L("裸 hex 文本 (*.txt)")
+                   : ExportFileFormat(cmb_fmt->currentData().toInt()) == ExportFileFormat::Csv ? trl::L("CSV 表格 (*.csv)")
                                                   : trl::L("回放文件 (*.bin)"));
         const QString picked = QFileDialog::getSaveFileName(
             &dlg, trl::L("导出为文件"), edt_path->text(), filter);

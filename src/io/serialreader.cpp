@@ -51,7 +51,7 @@ QByteArray wire_body_unescaped(const QByteArray& wire) {
 ReaderWorker::ReaderWorker(QObject* parent) : QObject(parent),
     m_serial(nullptr), m_file(nullptr),
     m_get3c(false), m_frame_rx_us(0), m_playback_base_ms(-1), m_first_frame(false),
-    m_last_ntb(0), m_last_ft(0), m_running(false), m_active(false),
+    m_last_ntb(0), m_last_ft_us(0), m_running(false), m_active(false),
     m_raw_base_ms(-1),
     m_hex_seg_first(false), m_hex_seg_base_ts(0), m_hex_seg_base_us(0),
     m_last_local_ms(0), m_pending_seg_start(false), m_file_size(0), m_last_progress(-1),
@@ -96,6 +96,7 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
     // 新会话头一秒的 DROP 会被误抑制(计数串到上一会话)。
     m_last_overlong_drop_us = 0;
     m_overlong_drop_suppressed = 0;
+    m_resource_error_reported = false;
     m_last_local_ms = 0;   // 每次启动重置断段判断基准
     m_pending_seg_start = true;   // 新采集段首帧标 seg_start(含停止→恢复)
 
@@ -113,6 +114,7 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
             return;
         }
         connect(m_serial, &QSerialPort::readyRead, this, &ReaderWorker::on_serial_ready_read);
+        connect(m_serial, &QSerialPort::errorOccurred, this, &ReaderWorker::on_serial_error);
         emit status_message(trl::L("串口 %1 @ %2 已打开").arg(cfg.serial_name).arg(cfg.baud_rate));
     } else if (cfg.mode == ReaderMode::FilePlayback) {
         QString open_err;
@@ -217,7 +219,12 @@ void ReaderWorker::stop_reading() {
     // 停止前把被抑制的计数汇入最后一条 DROP 行:否则这些帧只计入了
     // m_frame_count,用户永远看不到"另有 N 帧超长被抑制"。
     flush_suppressed_overlong_drop();
-    if (m_serial)   { m_serial->close(); m_serial->deleteLater(); m_serial = nullptr; }
+    if (m_serial) {
+        m_serial->disconnect(this);  // 主动关闭不算资源错误,先断信号
+        m_serial->close();
+        m_serial->deleteLater();
+        m_serial = nullptr;
+    }
     if (m_file)     { m_file->close(); m_file->deleteLater(); m_file = nullptr; }
     emit finished();
 }
@@ -245,10 +252,32 @@ void ReaderWorker::on_serial_ready_read() {
     // “读到第一个字符是 0x3C”即帧起始到达:缓冲无残留(上一帧已收完)且
     // 新数据首字节为 0x3C 时,此刻就是该帧起点;后续同批内的帧起点由
     // try_extract_frame 逐 0x3C 发现打点
-    if (!m_get3c && m_in_buf.isEmpty() && quint8(chunk[0]) == 0x3C)
+    if (!m_get3c && m_in_buf.isEmpty()
+        && static_cast<playback::WireByte>(quint8(chunk[0])) == playback::WireByte::FrameStart)
         m_frame_rx_us = steady_us();
     m_in_buf.append(chunk);
     try_extract_frame();
+}
+
+/// @brief 串口错误:资源错误与会话内权限错误(Windows 拔出常见形态)
+///        按断开停采集并上报;其余错误打日志留痕不打断采集。
+void ReaderWorker::on_serial_error(QSerialPort::SerialPortError error) {
+    if (error != QSerialPort::ResourceError
+        && error != QSerialPort::PermissionError) {
+        if (m_serial && sender() == m_serial)
+            qWarning("serial port %s error %d: %s",
+                     qPrintable(m_cfg.serial_name), int(error),
+                     qPrintable(m_serial->errorString()));
+        return;
+    }
+    if (!m_serial || sender() != m_serial) return;
+    if (m_resource_error_reported || aborted()) return;
+    m_resource_error_reported = true;
+    const QString port_name = m_cfg.serial_name;
+    const QString message = m_serial->errorString();
+    emit error_occurred(trl::L("串口 %1 资源错误: %2").arg(port_name, message));
+    emit serial_resource_error(port_name, message, m_run_session);
+    stop_reading();  // 设备已消失:关口停采集(finished 随之发出)
 }
 
 int ReaderWorker::last_bcd_tag_offset(const QByteArray& buf) {
@@ -321,9 +350,9 @@ void ReaderWorker::fill_overlong_wire(QByteArray& dst) const {
     // 调用方保证 m_in_buf.size() > kMaxFrameBodyBytes(两处超长判定的前提)。
     dst.resize(kMaxFrameBodyBytes + 2);
     char* p = dst.data();
-    p[0] = char(0x3C);
+    p[0] = char(playback::WireByte::FrameStart);
     std::memcpy(p + 1, m_in_buf.constData(), size_t(kMaxFrameBodyBytes));
-    p[kMaxFrameBodyBytes + 1] = char(0x3E);
+    p[kMaxFrameBodyBytes + 1] = char(playback::WireByte::FrameEnd);
 }
 
 void ReaderWorker::flush_suppressed_overlong_drop() {
@@ -385,7 +414,7 @@ void ReaderWorker::try_extract_frame() {
             if (try_consume_bcd_tag())
                 continue;
 
-            int idx = m_in_buf.indexOf(char(0x3C));
+            int idx = m_in_buf.indexOf(char(playback::WireByte::FrameStart));
             if (idx < 0) {
                 // 文件块末尾可能是下一段 BCD 的前 1~7B,留待下次 read 补齐。
                 if (m_cfg.mode == ReaderMode::FilePlayback && m_in_buf.size() < 8)
@@ -431,8 +460,8 @@ void ReaderWorker::try_extract_frame() {
             // 随后以第二个 3C 为帧头重新对齐;两 3C 紧贴(中间无数据)时不发空行。
             // 次 0x3C 本身即证明首头为假,无需等 0x3E 到达即可判 DROP;
             // 尚无次 0x3C(或 0x3E 更早)时仍按真帧头等待/成帧。
-            const int next_3c = m_in_buf.indexOf(char(0x3C), idx + 1);
-            const int next_3e = m_in_buf.indexOf(char(0x3E), idx + 1);
+            const int next_3c = m_in_buf.indexOf(char(playback::WireByte::FrameStart), idx + 1);
+            const int next_3e = m_in_buf.indexOf(char(playback::WireByte::FrameEnd), idx + 1);
             if (next_3c >= 0 && (next_3e < 0 || next_3c < next_3e)) {
                 if (next_3c > 1) {
                     BplcFrame drop;
@@ -440,7 +469,7 @@ void ReaderWorker::try_extract_frame() {
                     // wire 补一个合成 0x3E 闭合,使导出流仍成帧;中间字节本身
                     // 不含裸 0x3C/0x3E(否则次哨兵会更早),故补闭合不改语义
                     drop.raw_wire = m_in_buf.left(next_3c);
-                    drop.raw_wire.append(char(0x3E));
+                    drop.raw_wire.append(char(playback::WireByte::FrameEnd));
                     drop.meta.frame_time = QDateTime::currentDateTime();  // 垃圾无可信时间,回退本地时刻
                     drop.meta.epoch_ms = drop.meta.frame_time.toMSecsSinceEpoch();
                     drop.meta.frame_ts_is_ntb = true;
@@ -448,7 +477,7 @@ void ReaderWorker::try_extract_frame() {
                     drop.arrival_us = (m_cfg.mode == ReaderMode::SerialPort) ? steady_us() : 0;
                     drop.accepted = false;
                     drop.error_reason = trl::L("DROP:双 0x3C 成帧垃圾");
-                    // 不碰时间链(m_last_ntb/m_last_ft/m_first_frame):垃圾无可信 NTB,
+                    // 不碰时间链(m_last_ntb/m_last_ft_us/m_first_frame):垃圾无可信 NTB,
                     // 下一真帧的时间仍以前一真帧为基准(commit 3 的解析器锚点同理)
                     ++m_frame_count;
                     drop.meta.local_rx_ms = QDateTime::currentMSecsSinceEpoch();  // 收帧本地时刻(回退显示时间用)
@@ -469,8 +498,8 @@ void ReaderWorker::try_extract_frame() {
         // 转义为 0x3D 0xC3,线上不可能出现裸 0x3C)。已缓冲体 + 假头按 DROP
         // 发出,从新 0x3C 重对齐;覆盖跨 read 分片的双 0x3C(首 0x3C 到达时
         // 次 0x3C 尚无,只能先按真头等)。体为空(两 0x3C 紧贴)时不发空行。
-        const int idx3c = m_in_buf.indexOf(char(0x3C));
-        const int idx3e = m_in_buf.indexOf(char(0x3E));
+        const int idx3c = m_in_buf.indexOf(char(playback::WireByte::FrameStart));
+        const int idx3e = m_in_buf.indexOf(char(playback::WireByte::FrameEnd));
         const bool next_is_start = idx3c >= 0 && (idx3e < 0 || idx3c < idx3e);
         const int boundary = next_is_start ? idx3c : idx3e;
         if (boundary < 0) {
@@ -493,8 +522,8 @@ void ReaderWorker::try_extract_frame() {
             if (idx3c > 0) {
                 BplcFrame drop;
                 drop.data = playback::unescape_frame_data(m_in_buf.left(idx3c));
-                drop.raw_wire = QByteArray(1, char(0x3C)) + m_in_buf.left(idx3c);
-                drop.raw_wire.append(char(0x3E));
+                drop.raw_wire = QByteArray(1, char(playback::WireByte::FrameStart)) + m_in_buf.left(idx3c);
+                drop.raw_wire.append(char(playback::WireByte::FrameEnd));
                 drop.meta.frame_time = QDateTime::currentDateTime();
                 drop.meta.epoch_ms = drop.meta.frame_time.toMSecsSinceEpoch();
                 drop.meta.frame_ts_is_ntb = true;
@@ -521,7 +550,7 @@ void ReaderWorker::try_extract_frame() {
         // 裸 hex 文本无哨兵,在 process_raw_hex_line 单独处理
         QByteArray wire;
         wire.reserve(frame.size() + 2);
-        wire.append(char(0x3C)).append(frame).append(char(0x3E));
+        wire.append(char(playback::WireByte::FrameStart)).append(frame).append(char(playback::WireByte::FrameEnd));
 
         // 反转义 0x3D:非法/悬空 0x3D 当普通数据,不再 DROP;
         // 仅 warn 一条诊断(现场模块帧尾附带 ASCII 调试日志时不对 '=' 转义)。
@@ -572,19 +601,19 @@ void ReaderWorker::try_extract_frame() {
                 : 0;
             if (m_first_frame) {
                 bf.meta.frame_time = QDateTime::fromMSecsSinceEpoch(m_playback_base_ms);
-                m_last_ft = m_playback_base_ms;
+                m_last_ft_us = m_playback_base_ms * 1000;
                 m_last_ntb = ntb;
                 m_first_frame = false;
                 bf.meta.replay_time_tag = true;
             } else {
                 const qint64 dn = (qint32)(ntb - m_last_ntb);   // 回绕安全
                 if (dn >= 0 && dn <= playback::kMaxNtbGapTicks) {
-                    const qint64 ft_ms = m_last_ft + playback::ntb_to_us(quint32(dn)) / 1000;
-                    bf.meta.frame_time = QDateTime::fromMSecsSinceEpoch(ft_ms);
-                    m_last_ft = ft_ms;
+                    m_last_ft_us += playback::ntb_to_us(quint32(dn));
+                    bf.meta.frame_time =
+                        QDateTime::fromMSecsSinceEpoch(m_last_ft_us / 1000);
                 } else {
                     bf.meta.frame_time = QDateTime::currentDateTime();  // 断点:本地时刻
-                    m_last_ft = bf.meta.frame_time.toMSecsSinceEpoch();
+                    m_last_ft_us = bf.meta.frame_time.toMSecsSinceEpoch() * 1000;
                 }
                 m_last_ntb = ntb;
             }
@@ -620,13 +649,13 @@ void ReaderWorker::try_extract_frame() {
                                      && (dn >= 0 && dn <= playback::kMaxNtbGapTicks)
                                      && !bf.meta.seg_start;
                 if (advance) {
-                    const qint64 ft_ms = m_last_ft + playback::ntb_to_us(quint32(dn)) / 1000;
-                    bf.meta.frame_time = QDateTime::fromMSecsSinceEpoch(ft_ms);
-                    m_last_ft = ft_ms;
+                    m_last_ft_us += playback::ntb_to_us(quint32(dn));
+                    bf.meta.frame_time =
+                        QDateTime::fromMSecsSinceEpoch(m_last_ft_us / 1000);
                 } else {
                     bf.meta.seg_start = true;
                     bf.meta.frame_time = QDateTime::fromMSecsSinceEpoch(now_ms);
-                    m_last_ft = now_ms;
+                    m_last_ft_us = now_ms * 1000;
                 }
                 m_last_local_ms = now_ms;
                 m_last_ntb = ntb;
@@ -678,7 +707,8 @@ void ReaderWorker::process_raw_hex_line(const QByteArray& line) {
     if (raw.size() < 9) return;
 
     // 仅支持完整 0x3C 原始帧行(导出 v1.0.13+ 格式);其它行格式忽略
-    if ((quint8)raw[0] != 0x3C || (quint8)raw[raw.size() - 1] != 0x3E) return;
+    if (static_cast<playback::WireByte>(quint8(raw[0])) != playback::WireByte::FrameStart
+        || static_cast<playback::WireByte>(quint8(raw[raw.size() - 1])) != playback::WireByte::FrameEnd) return;
 
     {
         QByteArray body = raw.mid(1, raw.size() - 2);
@@ -792,6 +822,8 @@ SerialReader::SerialReader(QObject* parent) : QObject(parent), m_thread(nullptr)
     connect(m_worker, &ReaderWorker::frame_ready,    this, &SerialReader::on_frame);
     connect(m_worker, &ReaderWorker::status_message, this, &SerialReader::on_status);
     connect(m_worker, &ReaderWorker::error_occurred, this, &SerialReader::on_error);
+    connect(m_worker, &ReaderWorker::serial_resource_error,
+            this, &SerialReader::on_serial_resource_error);
     connect(m_worker, &ReaderWorker::progress_percent, this, &SerialReader::on_progress);
     connect(m_worker, &ReaderWorker::finished, this, &SerialReader::finished);
 
@@ -836,12 +868,21 @@ void SerialReader::on_frame(BplcFrame f, quint64 credit_gen) { emit frame_ready(
 void SerialReader::on_status(QString s) { emit status_message(s); }
 void SerialReader::on_error(QString e)  { emit error_occurred(e); }
 void SerialReader::on_progress(int p)   { emit progress_percent(p); }
+void SerialReader::on_serial_resource_error(QString port_name,
+                                            QString message,
+                                            quint64 session) {
+    // 旧会话排队迟到的断开信号不得停掉新会话:会话号与当前有效
+    // 会话不一致直接丢弃(拔线后马上重开的竞态)
+    if (!m_worker || session != m_worker->current_session()) return;
+    emit serial_resource_error(port_name, message, session);
+}
 namespace {
 // 中→英注册(文件级:数据源状态/错误消息)
 struct I18nRegSerialReader {
     I18nRegSerialReader() {
         trl::register_en("打开串口失败: %1", "Failed to open serial port: %1");
         trl::register_en("串口 %1 @ %2 已打开", "Serial port %1 @ %2 opened");
+        trl::register_en("串口 %1 资源错误: %2", "Serial port %1 resource error: %2");
         trl::register_en("打开文件失败: %1", "Failed to open file: %1");
         trl::register_en("文件读取失败(压缩包可能损坏或解压超限): %1",
                          "Failed to read file (archive may be corrupted or exceed the decompression limit): %1");

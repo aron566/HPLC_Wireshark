@@ -58,6 +58,7 @@ public:
     quint64 begin_session();
     /// @brief 是否正在采集/回放(线程安全;串口打开、文件/裸hex 回放期间为真)
     bool is_active() const { return m_active.load(); }
+    quint64 current_session() const { return m_current_session.load(); }
     /// @brief 设置帧流背压额度(线程启动前调用;空=不限流)
     void set_flow_credit(std::shared_ptr<FrameCredit> credit) { m_credit = std::move(credit); }
     /// @brief 文件设备工厂:按路径打开只读设备(ZIP 透明解压由注入方实现,
@@ -79,11 +80,16 @@ signals:
     void frame_ready(BplcFrame frame, quint64 credit_gen);
     void status_message(QString msg);
     void error_occurred(QString err);
+    /// @brief 采集中串口资源错误(拔出/设备消失):worker 已自停,
+    ///        界面据此停采集并系统通知+状态栏明示(每会话至多一次)
+    void serial_resource_error(QString port_name, QString message,
+                               quint64 session);
     void finished();
     void progress_percent(int percent);   ///< 文件回放进度(0-100)
 
 private slots:
     void on_serial_ready_read();
+    void on_serial_error(QSerialPort::SerialPortError error);
 
 private:
     friend class ReaderWorkerTestAccess;
@@ -123,8 +129,9 @@ private:
     qint64       m_playback_base_ms;  ///< 回放 bin 当前段 8B BCD 标注(首帧/断段本地时刻;-1=无)
     bool         m_first_frame;   ///< 回放首帧标志(首帧用标注时间)
     quint32      m_last_ntb;      ///< 上一帧帧内 NTB(回放时间轴 tick 差)
-    qint64       m_last_ft;       ///< 上一帧 frame_time(回放时间轴基准)
+    qint64       m_last_ft_us;    ///< 上一帧 frame_time(epoch us;毫秒余数保留不逐帧截断)
     bool         m_running;
+    bool         m_resource_error_reported = false;  ///< 本会话资源错误已上报(防重复通知)
     /// @brief 本次运行是否已被取消(stop() 或新的 start() 改了当前会话号)
     bool aborted() const { return m_current_session.load() != m_run_session; }
     std::atomic<quint64> m_session_gen{0};     ///< 会话号生成器
@@ -170,6 +177,9 @@ signals:
     void frame_ready(BplcFrame frame, quint64 credit_gen);
     void status_message(QString msg);
     void error_occurred(QString err);
+    /// @brief 采集中串口资源错误(转发 worker,见 ReaderWorker 同名信号)
+    void serial_resource_error(QString port_name, QString message,
+                               quint64 session);
     void progress_percent(int percent);
     void finished();   ///< 采集/回放结束(worker 完成)
 
@@ -178,6 +188,8 @@ private slots:
     void on_status(QString s);
     void on_error(QString e);
     void on_progress(int p);
+    void on_serial_resource_error(QString port_name, QString message,
+                                  quint64 session);
 
 private:
     QThread*      m_thread;

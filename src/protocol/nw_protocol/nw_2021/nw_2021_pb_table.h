@@ -10,30 +10,47 @@
 
 #include <QtGlobal>
 
+/// 载波映射表索引 TMI 触发扩展的取值(计量自动化系统双模通信技术规范第2部分
+/// 表121 e 节与 j 节:TMI=0xD 时载荷改用扩展载波映射表索引 TMI_EXT 译码;
+/// TMI 各档含义外引《低压电力线宽带载波通信规约第4部分:物理层通信协议》
+/// 5.5.4 载荷数据 ROBO 交织,扩展档外引同规约表12 ROBO 扩展模式)
+inline constexpr quint8 kNw2021TmiExtTrigger = 13;
+/// 扩展载波映射表索引 TMI_EXT 有效范围(同上表121 j 节,1-14)
+inline constexpr quint8 kNw2021TmiExtFirst = 1;
+inline constexpr quint8 kNw2021TmiExtLast  = 14;
+
+/// TMI → PB 块大小(字节),下标即 TMI(0-12 主表;13 为扩展触发值不在表内)
+inline constexpr quint16 kNw2021PbSizeByTmi[] = {
+    520, 520, 136, 136, 136, 136, 136, 520, 520, 520, 520, 264, 264,
+};
+/// TMI_EXT → PB 块大小(字节),下标即 TMI_EXT(0 与 7-9 无定义为 -1)
+inline constexpr qint16 kNw2021PbSizeByTmiExt[] = {
+    -1, 520, 520, 520, 520, 520, 520, -1, -1, -1, 136, 136, 136, 136, 136,
+};
+
+/// 南网 NW_2021 无线载荷 PB 大小码 PBLen(计量自动化系统双模通信技术规范第2部分 表130)
+enum class NW_2021_PbLenCode : quint8 {
+    PB_16 = 0, PB_40 = 1, PB_72 = 2, PB_136 = 3, PB_264 = 4, PB_520 = 5,
+};
+
 /// 南网载波路径 TMI → PB 块大小(字节)。-1 = TMI/TMI_EXT 无效
 inline int nw_2021_pb_size(quint8 tmi, quint8 tmi_ext) {
-    if (tmi == 0 || tmi == 1)                          return 520;
-    if (tmi >= 2 && tmi <= 6)                          return 136;
-    if (tmi >= 7 && tmi <= 10)                         return 520;
-    if (tmi == 11 || tmi == 12)                        return 264;
-    // TMI=0xD(13):转查扩展 TMI_EXT(表121 j)节;14 无扩展定义 → -1
-    if (tmi == 13) {
-        if (tmi_ext >= 1 && tmi_ext <= 6)              return 520;
-        if (tmi_ext >= 10 && tmi_ext <= 14)            return 136;
-        return -1;
-    }
-    return -1;
+    if (tmi < kNw2021TmiExtTrigger) return kNw2021PbSizeByTmi[tmi];
+    if (tmi == kNw2021TmiExtTrigger
+        && tmi_ext < sizeof(kNw2021PbSizeByTmiExt) / sizeof(kNw2021PbSizeByTmiExt[0]))
+        return kNw2021PbSizeByTmiExt[tmi_ext];
+    return -1;  // TMI 14 无扩展定义;TMI_EXT 越界
 }
 
 /// 南网无线路径「载荷 PB 大小」(表130)→ PB 块大小(字节)。-1 = 无效
 inline int nw_2021_rf_pb_size(quint8 pblen) {
-    switch (pblen) {
-        case 0: return 16;
-        case 1: return 40;
-        case 2: return 72;
-        case 3: return 136;
-        case 4: return 264;
-        case 5: return 520;
+    switch (static_cast<NW_2021_PbLenCode>(pblen)) {
+        case NW_2021_PbLenCode::PB_16: return 16;
+        case NW_2021_PbLenCode::PB_40: return 40;
+        case NW_2021_PbLenCode::PB_72: return 72;
+        case NW_2021_PbLenCode::PB_136: return 136;
+        case NW_2021_PbLenCode::PB_264: return 264;
+        case NW_2021_PbLenCode::PB_520: return 520;
         default: return -1;
     }
 }
@@ -58,9 +75,11 @@ inline int nw_2021_max_pb_num(quint8 band, quint8 tmi, quint8 tmi_ext) {
     constexpr int kRows = sizeof(nw_2021_pb_num_table) / sizeof(nw_2021_pb_num_table[0]);
     if (band >= kRows) return -1;                    // 频段越界(表行数即有效频段数)
     int col;
-    if (tmi <= 12) {
+    if (tmi < kNw2021TmiExtTrigger) {
         col = tmi;                                   // TMI 主列(0-12)
-    } else if (tmi == 13 && tmi_ext >= 1 && tmi_ext <= 14) {
+    } else if (tmi == kNw2021TmiExtTrigger
+               && tmi_ext >= kNw2021TmiExtFirst
+               && tmi_ext <= kNw2021TmiExtLast) {
         col = 14 + (tmi_ext - 1);                    // TMI=13 触发扩展 → TMI_EXT 列
     } else {
         return -1;                                   // TMI 14+(无主列/未定义扩展)或 TMI=13 无有效 TMI_EXT

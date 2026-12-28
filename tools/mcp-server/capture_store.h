@@ -66,7 +66,7 @@ struct FrameIndex {
     quint8 frame_type = 0;
     quint8 protocol = 0;            ///< PacketEntry::protocol 原值
     quint8 ack_rx_res = 0;
-    quint8 route_hops_left = 0xFF;
+    quint8 route_hops_left = kRouteHopsUnknown;
     quint8 max_severity = 0;        ///< MSDU+信标字段树最高 severity(解析期算定)
     bool accepted = false;
     bool red = false;               ///< frame_crc_red 判据(解析期算定)

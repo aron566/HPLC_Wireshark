@@ -4,6 +4,8 @@
 #include <QTreeWidget>   // 实现 TU 恒带 Widgets:完整类型(头文件无 Widgets 时仅前置声明)
 #include <QColor>
 #include "nw_2021_beacon_parser.h"
+#include "nw_2021_msdu_parser.h"   // kNw2021AppLidPriorityLast
+#include "nw_2021_pb_table.h"      // NW_2021_PbLenCode
 #include "i18n.h"
 
 namespace {
@@ -55,7 +57,7 @@ QString nw_mcs_text(quint8 mcs) {
         "分集1次 QPSK 码率4/5", "分集1次 16QAM 码率1/2",
         "分集1次 16QAM 码率4/5",
     };
-    const QString desc = (mcs <= 6) ? trl::L(kDesc[mcs]) : trl::L("保留");
+    const QString desc = (mcs < sizeof(kDesc) / sizeof(kDesc[0])) ? trl::L(kDesc[mcs]) : trl::L("保留");
     return QStringLiteral("%1 - %2").arg(mcs).arg(desc);
 }
 
@@ -69,7 +71,7 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         0, 0, 3);
     {
         // 接入指示(表12):0=保留 1=MPDU 在宽带载波通信接入网络中传输
-        QString conind = (e.mpdu.net_type == 1)
+        QString conind = (e.mpdu.net_type == static_cast<quint8>(NW_2021_ConInd::CARRIER_ACCESS))
             ? QStringLiteral("1 - %1").arg(trl::L("载波接入网络传输"))
             : QStringLiteral("0 - %1").arg(trl::L("保留"));
         tree_add_bit_field(mpdu_base, "ConInd", conind, 0, 3, 1);
@@ -79,7 +81,7 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
     {
         // 标准版本号(表13):0=保留 1=本标准版本号(2=SPLC 帧由 NW_2026 会话解析;
         // NW_2021 会话下 version=2 帧按默认解析展示,"2 - 保留"为预期行为,用户决策)
-        QString ver = (e.mpdu.version == 1)
+        QString ver = (e.mpdu.version == static_cast<quint8>(NW_2021_StdVersion::BPLC))
             ? QStringLiteral("1 - %1").arg(trl::L("本标准版本号"))
             : QStringLiteral("%1 - %2").arg(e.mpdu.version).arg(trl::L("保留"));
         tree_add_bit_field(mpdu_base, "Version", ver, 12, 4, 4);
@@ -103,20 +105,18 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             const quint8 rsv_hi = (e.raw_bytes.size() > 11)
                 ? (quint8)(((quint8)e.raw_bytes[11] >> 4) & 0x0F) : 0;
             tree_add_bit_field(bcn, "RSV", QStringLiteral("0x%1").arg(rsv_hi, 1, 16, QChar('0')), 11, 4, 4);
-            // 无线信标 FCH:短网络标识高位(12,0,1)+保留(12,1,3)
-            const quint8 snid_hi = (e.raw_bytes.size() > 12) ? ((quint8)e.raw_bytes[12] & 0x01) : 0;
-            tree_add_bit_field(bcn, "SNID High", QString::number(snid_hi), 12, 0, 1);
+            // 保留(双模通信技术规范第2部分 表128:(12,0,4)整段保留,无短网络标识高位)
             const quint8 rsv_lo = (e.raw_bytes.size() > 12)
-                ? (quint8)(((quint8)e.raw_bytes[12] >> 1) & 0x07) : 0;
-            tree_add_bit_field(bcn, "RSV", QStringLiteral("0x%1").arg(rsv_lo, 1, 16, QChar('0')), 12, 1, 3);
+                ? (quint8)((quint8)e.raw_bytes[12] & 0x0F) : 0;
+            tree_add_bit_field(bcn, "RSV", QStringLiteral("0x%1").arg(rsv_lo, 1, 16, QChar('0')), 12, 0, 4);
         } else {
-            // 载波:TMI(10,4,4) SymbolNum(11,0,9) 短网络标识高位(12,1,1) 相线(12,2,2)
+            // 载波:TMI(10,4,4) SymbolNum(11,0,9) 保留(12,1,1) 相线(12,2,2);BPLC 无短网络标识高位
             tree_add_bit_field(bcn, "TMI", QString::number(e.mpdu.tmi), 10, 4, 4);
             tree_add_bit_field(bcn, "Symbol Num", QString::number(e.mpdu.symbol_num), 11, 0, 9);
             {
                 const quint8 b12 = (e.raw_bytes.size() > 12) ? (quint8)e.raw_bytes[12] : 0;
-                const quint8 snid_hi = (b12 >> 1) & 0x01;
-                tree_add_bit_field(bcn, "SNID High", QString::number(snid_hi), 12, 1, 1);
+                const quint8 rsv_b12 = (b12 >> 1) & 0x01;
+                tree_add_bit_field(bcn, "RSV", QString::number(rsv_b12), 12, 1, 1);
             }
             // 相线(表15):0=未知 1=A 2=B 3=C
             QString line;
@@ -152,7 +152,7 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         // 链路标识符(LID)= 优先级/业务分类(表98/8.2.13):应用报文 LID 0-3,网络管理 LID 0-255 自定义
         tree_add_bit_field(sof, "Link ID",
             QStringLiteral("%1 - %2").arg(e.mpdu.link_id)
-                .arg(e.mpdu.link_id <= 3 ? trl::L("应用报文 LID(优先级)")
+                .arg(e.mpdu.link_id <= kNw2021AppLidPriorityLast ? trl::L("应用报文 LID(优先级)")
                                          : trl::L("网络管理 LID(自定义 0-255)")),
             4, 0, 8);
         // SOF 可变域按介质分表独立渲染:载波走第5部分表16、无线走第2部分表131
@@ -168,7 +168,7 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 // 载荷 PB 大小(第2部分表130):0-5 = 16/40/72/136/264/520 字节,其他保留
                 static const int kRfPbSize[] = {16, 40, 72, 136, 264, 520};
                 const quint8 code = e.mpdu.pblen;   // 载荷 PB 大小索引(表130)
-                const QString desc = (code <= 5)
+                const QString desc = (code <= static_cast<quint8>(NW_2021_PbLenCode::PB_520))
                     ? QStringLiteral("%1B").arg(kRfPbSize[code]) : trl::L("保留");
                 tree_add_bit_field(sof, "PBLen",
                     QStringLiteral("%1 - %2").arg(code).arg(desc), 6, 4, 4);
@@ -190,15 +190,12 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv32, 8, 16, QChar('0')), 8, 0, 32);
             tree_add_bit_field(sof, "RSV", QString::number(e.mpdu.tmi_ext), 12, 0, 4);
         } else {
-            // 载波 SOF(表20):短网络标识高位(5,0,1)+保留15b(5,1,15) + PBNum(7,0,4)/TMI(7,4,4)/FrameLen(8,0,12)
+            // 载波 SOF(BPLC 表20):保留16b(5,0,16) + PBNum(7,0,4)/TMI(7,4,4)/FrameLen(8,0,12)
             //   + 保留9b(9,4,9) + TEI过滤(10,5,1)/重传(10,6,1)/符号数(10,7,9) + TMI_EXT(12,0,4)
-            // 短网络标识高位(表20:SNID 5bit 的高1bit,与 FCH 低位共同构成 SNID)
-            const quint8 snid_hi = (raw_sz > 5) ? (d[5] & 0x01) : 0;
-            tree_add_bit_field(sof, "SNID High", QString::number(snid_hi), 5, 0, 1);
-            // 保留 15b(字节5 bit1-7 + 字节6)
+            // BPLC SNID 仅 4bit,字节5 bit0 为保留,无短网络标识高位
             const quint16 rsv0 = (raw_sz > 6)
-                ? (quint16)(((quint8)d[5] >> 1) | ((quint16)(quint8)d[6] << 7)) : 0;
-            tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv0, 4, 16, QChar('0')), 5, 1, 15);
+                ? (quint16)((quint8)d[5] | ((quint16)(quint8)d[6] << 8)) : 0;
+            tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv0, 4, 16, QChar('0')), 5, 0, 16);
             // 位段节点显示线值(归一门前留存的原始 PBNum);采用块数由下方 PB 块节点数体现。
             tree_add_bit_field(sof, "PB Num", QString::number(e.mpdu.pb_num_field), 7, 0, 4);
             tree_add_bit_field(sof, "TMI", QString::number(e.mpdu.tmi), 7, 4, 4);
@@ -343,9 +340,9 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 const quint8* d = reinterpret_cast<const quint8*>(e.raw_bytes.constData());
                 const int raw_sz = e.raw_bytes.size();
                 const quint8 rsv0 = (raw_sz > 8) ? (quint8)((d[8] >> 4) & 0x0F) : 0;
-                tree_add_bit_field(ack, "Reserved", QStringLiteral("0x%1").arg(rsv0, 1, 16, QChar('0')), 8, 4, 4);
+                tree_add_bit_field(ack, "RSV0", QStringLiteral("0x%1").arg(rsv0, 1, 16, QChar('0')), 8, 4, 4);
                 const quint16 rsv1 = (raw_sz > 10) ? (quint16)(d[9] | (d[10] << 8)) : 0;
-                tree_add_bit_field(ack, "Reserved", QStringLiteral("0x%1").arg(rsv1, 4, 16, QChar('0')), 9, 0, 16);
+                tree_add_bit_field(ack, "RSV1", QStringLiteral("0x%1").arg(rsv1, 4, 16, QChar('0')), 9, 0, 16);
                 const quint8 seq = (raw_sz > 11) ? (quint8)d[11] : 0;
                 tree_add_bit_field(ack, "SeqNum", QString::number(seq), 11, 0, 8);
             }
@@ -360,10 +357,10 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 const quint8* d = reinterpret_cast<const quint8*>(e.raw_bytes.constData());
                 const int raw_sz = e.raw_bytes.size();
                 const quint8 rsv0 = (raw_sz > 6) ? (quint8)((d[6] >> 4) & 0x0F) : 0;
-                tree_add_bit_field(ack, "Reserved", QStringLiteral("0x%1").arg(rsv0, 1, 16, QChar('0')), 6, 4, 4);
+                tree_add_bit_field(ack, "RSV0", QStringLiteral("0x%1").arg(rsv0, 1, 16, QChar('0')), 6, 4, 4);
                 const quint32 rsv1 = (raw_sz > 10)
                     ? (quint32)d[7] | ((quint32)d[8] << 8) | ((quint32)d[9] << 16) | ((quint32)d[10] << 24) : 0;
-                tree_add_bit_field(ack, "Reserved", QStringLiteral("0x%1").arg(rsv1, 8, 16, QChar('0')), 7, 0, 32);
+                tree_add_bit_field(ack, "RSV1", QStringLiteral("0x%1").arg(rsv1, 8, 16, QChar('0')), 7, 0, 32);
                 const quint8 seq = (raw_sz > 11) ? (quint8)d[11] : 0;
                 tree_add_bit_field(ack, "SeqNum", QString::number(seq), 11, 0, 8);
             }
@@ -371,11 +368,42 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             break;
         case NW_2021_AckExtType::Normal:
         default: {
+            if (e.meta.is_rf) {
+                // 无线选择确认(双模通信技术规范 第2部分 表132):
+                // 字节1低半字节接收结果,高半字节全保留;目的 TEI
+                // 字节2至字节3低半字节;其余保留。无接收状态与
+                // 接收块数字段。
+                const quint8* d = reinterpret_cast<const quint8*>(
+                    e.raw_bytes.constData());
+                const int raw_sz = e.raw_bytes.size();
+                const quint8 r = e.mpdu.ack_rx_res;
+                QString rv;
+                if (static_cast<AckRxRes>(r) == AckRxRes::AllOk) rv = QStringLiteral("0 - %1").arg(trl::L("SOF帧全部接收成功"));
+                else if (static_cast<AckRxRes>(r) == AckRxRes::PbCrcFailed) rv = QStringLiteral("1 - %1").arg(trl::L("物理块存在CRC校验失败"));
+                else rv = QStringLiteral("%1 - %2").arg(r).arg(trl::L("保留"));
+                tree_add_bit_field(ack, "RxRes", rv, 1, 0, 4);
+                tree_add_bit_field(ack, "RSV0",
+                    QStringLiteral("0x%1").arg(raw_sz > 1 ? ((d[1] >> 4) & 0x0F) : 0,
+                                               1, 16, QChar('0')), 1, 4, 4);
+                tree_add_bit_field(ack, "Destination TEI",
+                    QString::number(e.mpdu.dst_tei), 2, 0, 12);
+                tree_add_bit_field(ack, "RSV1",
+                    QStringLiteral("0x%1").arg(raw_sz > 3 ? ((d[3] >> 4) & 0x0F) : 0,
+                                               1, 16, QChar('0')), 3, 4, 4);
+                quint64 rsv = 0;
+                for (int i = 0; i < 8 && 4 + i < raw_sz; ++i)
+                    rsv = (rsv << 8) | d[4 + i];
+                tree_add_bit_field(ack, "RSV2",
+                    QStringLiteral("0x%1").arg(rsv, 16, 16, QChar('0')),
+                    4, 0, 64);
+                tree_add_bit_field(ack, "ExtType", ext_ev, 12, 0, 4);
+                break;
+            }
             // 选择确认帧(表19);未知扩展帧类型默认按选择确认帧解析
             const quint8 r = e.mpdu.ack_rx_res;
             QString rv;
-            if (r == 0) rv = QStringLiteral("0 - %1").arg(trl::L("SOF帧全部接收成功"));
-            else if (r == 1) rv = QStringLiteral("1 - %1").arg(trl::L("物理块存在CRC校验失败"));
+            if (static_cast<AckRxRes>(r) == AckRxRes::AllOk) rv = QStringLiteral("0 - %1").arg(trl::L("SOF帧全部接收成功"));
+            else if (static_cast<AckRxRes>(r) == AckRxRes::PbCrcFailed) rv = QStringLiteral("1 - %1").arg(trl::L("物理块存在CRC校验失败"));
             else rv = QStringLiteral("%1 - %2").arg(r).arg(trl::L("保留"));
             tree_add_bit_field(ack, "RxRes", rv, 1, 0, 4);
             {
@@ -400,7 +428,7 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 const int avail = e.raw_bytes.size() - 4;
                 for (int i = 0; i < 8 && i < avail; ++i)
                     rsv = (rsv << 8) | (quint8)e.raw_bytes[4 + i];
-                tree_add_bit_field(ack, "Reserved",
+                tree_add_bit_field(ack, "RSV0",
                     QStringLiteral("0x%1").arg(rsv, 16, 16, QChar('0')), 4, 0, 64);
             }
             // 扩展帧类型(表19:byte12 bit0-3)
@@ -439,7 +467,7 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         tree_add_bit_field(coord, "RSV2", QString::number(e.mpdu.coord_rsv2), 7, 0, 1);
         {
             // 带宽结束标志位(表22):1=上个带宽时隙已结束 0=未结束
-            QString flag = (e.mpdu.coord_band_end_flag == 1)
+            QString flag = (e.mpdu.coord_band_end_flag == static_cast<quint8>(NW_2021_BandSlotEndFlag::ENDED))
                 ? QStringLiteral("1 - %1").arg(trl::L("上个带宽时隙已结束"))
                 : QStringLiteral("0 - %1").arg(trl::L("上个带宽时隙未结束"));
             tree_add_bit_field(coord, "BandSlotEndFlag", flag, 7, 1, 1);

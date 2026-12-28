@@ -154,31 +154,10 @@ NW_2021_Parser::Result NW_2021_Parser::parse_inner(const BplcFrame& in, MsduStat
         return r;
     }
 
-    // SNID 共 5bit(试行规约 §5.1.2.2.1/表16):低位在 FCH(0,4,4),高位按帧型坐标合并:
-    //   SOF 载波 BPLC(表20)=(5,0,1) / 信标 载波(12,1,1) 无线(12,0,1) /
-    //   ACK(表19/21)=(4,0,1) / COORD(表41)=(12,0,1);无线 SOF(表131)byte12 为保留,无高位。
-    // 列显示统一用合并后的 5bit SNID(有效取值 1-31)。
-    {
-        const quint8* fch = reinterpret_cast<const quint8*>(r.payload_for_log.constData());
-        quint8 snid_high = 0;
-        switch (static_cast<NW_2021_FrameType>(r.mpdu.frame_type)) {
-            case NW_2021_FrameType::BEACON:  // 信标帧:载波(12,1,1) 无线(12,0,1)
-                snid_high = (r.meta.is_rf ? ((fch[12] >> 0) & 0x01) : ((fch[12] >> 1) & 0x01));
-                break;
-            case NW_2021_FrameType::SOF:  // SOF:BPLC 载波(5,0,1);无线 SOF 无 SNID 高位
-                if (!r.meta.is_rf) snid_high = (fch[5] & 0x01);
-                break;
-            case NW_2021_FrameType::ACK:  // ACK(4,0,1)
-                snid_high = (fch[4] & 0x01);
-                break;
-            case NW_2021_FrameType::COORD:  // COORD(12,0,1)
-                snid_high = (fch[12] & 0x01);
-                break;
-            default: break;
-        }
-        r.mpdu.net_id |= (quint32(snid_high) << 4);
-    }
-
+    // SNID 仅 4bit:低位在 FCH(0,4,4),有效取值 1-15(双模通信技术规范第2部分
+    // SNID 取值范围条款;全文无短网络标识高位,5bit 扩展为 SPLC 第4部分才有)。
+    // 信标字节12、载波 SOF 字节5、载波 ACK 字节4、COORD 字节12 的对应比特在
+    // BPLC 均为保留位,不得并入 net_id。
     const NW_2021_FrameType ftype = static_cast<NW_2021_FrameType>(r.mpdu.frame_type);
 
 
@@ -260,7 +239,7 @@ NW_2021_Parser::Result NW_2021_Parser::parse_inner(const BplcFrame& in, MsduStat
                 // (BPLC §8.1.2.4/表113;SPLC 第4部分 5.1.2.4/表12 同结论);
                 // 载波信道收到属异常(排查信道/串口错配)。例外测试见
                 // samples/gen_nw_bplc_frames.py build_singlehop_rfdl(载波外壳+is_rf=0)。
-                if (!r.meta.is_rf && (((quint8)msdu_body[0] >> 1) & 0x03) == 2)
+                if (!r.meta.is_rf && (((quint8)msdu_body[0] >> 1) & 0x03) == static_cast<quint8>(NW_2021_MacVersion::SINGLE_HOP))
                     qWarning("NW_2021: single-hop MAC version=2 on PLC channel (isRF=0)");
                 // (原话):「DROP 只有在 fc crc 就失败时标记,否则应先解析,
                 // 存在 CRC 失败即标记红色」「MSDU CRC 正确即解析」「MSDU CRC32 FAIL 也标红」。
@@ -316,9 +295,17 @@ NW_2021_Parser::Result NW_2021_Parser::parse_inner(const BplcFrame& in, MsduStat
             default:
                 // 选择确认帧(表19);未知扩展帧类型(表21"其他")默认按选择确认帧解析
                 r.mpdu.ack_rx_res    = (quint8) get_bits_unchecked(p, 1, 0, 4);
-                r.mpdu.ack_rx_status = (quint8) get_bits_unchecked(p, 1, 4, 4);
                 r.mpdu.dst_tei       = (quint16)get_bits_unchecked(p, 2, 0, 12);
-                r.mpdu.ack_rx_pb_num = (quint8) get_bits_unchecked(p, 3, 4, 4);
+                if (r.meta.is_rf) {
+                    // 无线选择确认(双模通信技术规范 第2部分 表132):字节1高半字节
+                    // 全保留(无短网络标识高位),字节3高半字节起保留,无接收状态与
+                    // 接收块数字段,不按载波坐标误读保留位
+                    r.mpdu.ack_rx_status = 0;
+                    r.mpdu.ack_rx_pb_num = 0;
+                } else {
+                    r.mpdu.ack_rx_status = (quint8) get_bits_unchecked(p, 1, 4, 4);
+                    r.mpdu.ack_rx_pb_num = (quint8) get_bits_unchecked(p, 3, 4, 4);
+                }
                 break;
         }
     } else if (ftype == NW_2021_FrameType::COORD) {

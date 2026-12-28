@@ -10,6 +10,10 @@
 
 namespace pbmsg = ::bplc::plugin::ipc;
 
+// MpduInfo.frame_type 取值(plugin_wire.proto):1 = SOF。纯标准库示例
+// 不引 bplcframe.h 的 MpduFrameType 枚举,以本地常量承接,禁止裸数字。
+constexpr uint32_t kMpduFrameTypeSof = 1;
+
 namespace {
 
 class EchoParser : public bplc_plugin::IParserInstance {
@@ -32,7 +36,7 @@ public:
         r->set_arrival_us(in.arrival_us());
         r->set_payload_for_log(in.data());
         r->set_accept(true);
-        r->mutable_mpdu()->set_frame_type(1);  // SOF
+        r->mutable_mpdu()->set_frame_type(kMpduFrameTypeSof);
         if (!in.data().empty())
             r->mutable_mpdu()->set_frame_len(
                 uint32_t(in.data().size()));

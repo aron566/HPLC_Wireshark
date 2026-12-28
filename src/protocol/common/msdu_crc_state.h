@@ -152,7 +152,7 @@ inline bool msdu_crc_allows_learning(const MsduInfo& msdu, bool pb_fallback_ok) 
 /// @brief 子树内是否有标红字段(severity >= 3)
 inline bool app_subtree_has_error(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes)
-        if (n.severity >= 3 || app_subtree_has_error(n.children)) return true;
+        if (n.severity >= quint8(FieldSeverity::Error) || app_subtree_has_error(n.children)) return true;
     return false;
 }
 
@@ -167,7 +167,7 @@ inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes) {
         if (!in_app && n.name.startsWith(QLatin1String("Channel Control Info"))) in_app = true;
         if (in_app) {
-            if (n.severity >= 3 || app_subtree_has_error(n.children)) return true;
+            if (n.severity >= quint8(FieldSeverity::Error) || app_subtree_has_error(n.children)) return true;
         } else if (app_check_failed_scan(n.children)) {
             return true;
         }
@@ -179,7 +179,7 @@ inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
 inline bool beacon_pb_crc_failed(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes) {
         if (n.name == QLatin1String("PB CRC24")
-            && (n.severity >= 3 || n.value.contains(QLatin1String("FAIL")))) return true;
+            && (n.severity >= quint8(FieldSeverity::Error) || n.value.contains(QLatin1String("FAIL")))) return true;
         if (beacon_pb_crc_failed(n.children)) return true;
     }
     return false;

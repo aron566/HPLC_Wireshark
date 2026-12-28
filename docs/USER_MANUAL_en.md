@@ -1,6 +1,6 @@
 # BPLC STA Monitor User Manual
 
-Applies to: `v1.3.0`  
+Applies to: `v2.6.0`  
 Platform: Windows
 
 ## 1. Overview
@@ -143,7 +143,9 @@ Requirements and notes:
 | Topology | Opens the TOPO topology window (per-NID topology, route-change log) |
 | Display filter | Applies a filter expression to the frame list |
 
-Note: in the current `v1.3.0` source state, the toolbar `Settings` button is not connected to the settings dialog. Language, theme, and serial parameters can still be changed in the `Start` dialog or by editing `config.ini`.
+Toolbar buttons show colorful multi-color font icons beside their labels (Start/Stop/Pause/Clear/Export/Settings/Topology/Auto fit/Apply/Goto, and the Update Now button when a new version is available); Pause shows an amber border and tint while active, disabled icons turn gray, and icon colors stay the same in dark and light themes.
+
+Serial port plug/unplug events raise a system notification through the system tray (with port name and device description; falls back to the status bar when the tray is unavailable). Turn it off with "System notification on serial port plug/unplug" in the settings dialog (`app/serial_notify` in `config.ini`). The port list refreshes automatically while the settings dialog is open. If the port is unplugged during capture, capture stops with a notification and a status-bar message; there is no auto-reconnect — click Start again after re-plugging.
 
 ### 4.2 Frame List
 
@@ -175,6 +177,12 @@ Row colors are grouped by message category to separate management messages from 
 The list follows the newest frame by default. Scrolling upward suspends automatic following; scrolling back to the bottom resumes it.
 
 Selecting two rows (hold Ctrl or Shift) shows the time difference between the two frames in the center of the status bar (frame-internal NTB difference preferred, falling back to local time when the deviation is too large).
+
+### 4.2.1 Channel Timeline
+
+Capture status takes no main-window space: Band / MCS / Option (from the latest frame; MCS/Option on carrier and Band on wireless do not apply and show —), Listening Channel (CH index on wireless, PLC band number on carrier), Captured Frames/s (e.g. 15.2K), and Capture Completeness (e.g. 99.8%, captured divided by captured plus dropped) appear in the window title suffix (the taskbar button and its hover thumbnail share that title), and hovering the tray icon shows the values in detail; the plain title returns when no frame has been captured or after clearing.
+
+Above the frame list sits the channel oscilloscope: carrier and wireless swimlanes where each solid block is a frame's channel occupancy window converted from its frame length, colored by frame type (beacon/SOF/ACK/coord/search/switch). Error frames get a red edge, overlapping occupancy deepens, and ACKs are small markers that do not double-count occupancy. The horizontal axis has a fixed 10 major divisions; the timebase steps in 1/2/5 increments from a finest 1 ms/div to a coarsest 5000 s/div, each major division subdivided into 5 minor ticks. The header shows the current timebase, total span, and per-medium occupancy over the last 1 s and 10 s; the timebase is stored in the configuration and restored on next launch. Frames are placed relatively by their actual inter-frame interval (Delta) from each segment's first frame, with block width the channel-occupancy estimate converted from frame length; playback speed never decides placement, so fast playback does not compress the axis. Axis labels, the hover readout, and the measure A/B readout show absolute time from the same source and in the same format (HH:mm:ss.zzz) as the frame list Time column: a frame's start position on the oscilloscope converts to exactly that frame's Time value, and the header also annotates the segment start time. While following live traffic the axis scrolls continuously and smoothly, new frames are drawn as they arrive, and the right edge advances with absolute time; dragging to view history or entering measure mode pauses following, and Back to Live resumes scrolling. The full history from the first frame stays browsable (compact records on disk with a sparse index, only the visible window loaded, bounded memory); dragging, zooming, and Fit All can all reach the first frame, and clearing or starting a new capture drops the stored history. Ctrl+wheel zooms step by step around the cursor (trackpad pixel scrolling accumulates into steps), the wheel or dragging pans (the right edge is clamped to one division past the latest frame), Shift+drag box-zooms to the nearest step not smaller than the box, double-click resets to the default timebase and returns to live, arrow keys pan, plus/minus zoom, Fit All fits the whole history, and Back to Live resumes following. In measure mode (the Measure button or the M key) cursors A and B can be dragged and snap to frame occupancy edges; the readout shows the A/B times, the time difference, the frame count in the interval (non-ACK frames starting inside it), and per-medium occupancy (union of occupancy windows divided by the time difference); Esc or right-click clears the cursors. Hovering shows a crosshair with a time readout and outlines the frame (pixel-column hit testing at far zoom); dwelling shows that frame's field-tree popup (height-limited and scrollable). Pixel-column aggregation, occupancy and measure statistics, and cold-block decompression for hover run on a worker thread while the main thread only draws and handles interaction, so Fit All over a large history and continuous scrolling do not stall the interface; stale computation results are discarded automatically. Clicking a block jumps to that frame on release, dragging to pan never mis-jumps, and the frame selected in the list is marked on the oscilloscope. Clearing, starting a new capture, or switching protocol breaks the segment (marked on the axis; occupancy never connects across segments). The oscilloscope lives in a dockable container: docked at the top by default, drag its title bar or double-click to float it as an independent enlarged window (or toggle Analyze > Float Channel Oscilloscope), and drag it back to re-dock on any side. Toggle Analyze > Channel Timeline to collapse or expand it; visibility, floating state, and timebase are stored as `app/channel_timeline`, `app/channel_timeline_floating`, and `app/channel_timeline_timebase_us` in `config.ini` and restored on next launch.
 
 ### 4.3 Protocol Tree
 
@@ -218,12 +226,14 @@ The left side shows current status, source, replay progress, or errors. The righ
 
 `MSDU` counts reassembled MSDUs. `Total` is the sum of statistics categories and is not necessarily equal to the number of rows in the frame list.
 
+The center of the status bar is a receive-pipeline animation: Receive, Parse, Dispatch, and Table nodes with token particles whose speed follows the frame rate, plus the latest frame index, frames per second, pending queue depth, and dropped count on the right. The Table node flashes red when the dropped count grows; the animation stops and grays out when idle or paused. Selecting two rows replaces it with the time difference between the frames; clearing the selection restores the pipeline.
+
 ### 4.6 TOPO Topology Window
 
 Click the toolbar `Topology` button to open a standalone window that visualizes the network structure:
 
 - Switch networks via the NID drop-down; the CCO and each STA are drawn as a tree topology. Each drop-down item shows the NID, the CCO's MAC address, and when the network was first seen (timestamp of the first frame carrying that NID), making it easy to tell old and new networks apart when they share the same CCO MAC.
-- Node icons distinguish four states: CCO router, STA online, STA joining, STA offline.
+- Node icons distinguish four states: CCO router, STA online, STA joining, STA offline. The CCO is single-mode or dual-mode just like a STA, with the same detection: sending an RF frame or an RF link marks it dual-mode (module-type evidence is carried only by a STA association request); with no evidence it reads No RF seen rather than asserting single-mode; the CCO icon does not distinguish single/dual mode and its third label line reads dual-mode or No RF seen, while a dual-mode STA uses the dual-mode meter icon.
 - Three-line node label: node title (CCO/STA-N), MAC address, and access method (carrier PLC / wireless RF).
 - Mouse-drag to pan and the mouse wheel to zoom.
 - Hover over a node to see its TEI, MAC, parent TEI, status, uplink/downlink success rate, and access method.
@@ -233,6 +243,8 @@ Click the toolbar `Topology` button to open a standalone window that visualizes 
 - When a device powers back on and sends an association request again, the old node state for the same MAC is removed first, avoiding duplicate "online" and "joining" states for one device.
 - The right-hand `TEI-to-MAC` table lists the TEI and MAC mapping of each node.
 - Topology data refreshes with incoming frames (throttled to ~200 ms to avoid lag during high-rate replay).
+- Frame animation: in live mode data frames fly as a bee along an arc toward the destination node; relay (proxy) forwarded frames play too, with the bee departing the relay node with a purple trail and an R badge (same relay criteria as the R in the list Dir column); broadcast or management frames get a megaphone marker (relay broadcasts also carry the R badge), and failed ACKs get a red cross; NW selective ACKs carry no sender TEI, so the sender is inferred by pairing with a data frame on the same link (same NID, medium and channel/band, reversed station pair) within its frame-length reservation window (at least 10 ms for short frames) — a green bee flies back on success, a red bee plus red cross on PB failure, and on timeout no return bee appears and the outbound bee simply disappears at the destination; the return bee departs only after the outbound bee reaches the destination, and if the outbound bee was not actually played (sampled out or destination off-graph) the ACK does not fly back alone; at high frame rates same-kind events are sampled and merged instead of playing every frame, with a count badge beside the bee or megaphone when more than one frame is merged. Nothing plays during history replay, pause, or while the window is hidden.
+- Star layout: with many nodes, children are arranged in a star around their parent to reduce edge crossings; drag to pan and wheel to zoom as usual. For large topologies (hundreds to a thousand nodes) layout runs on a background thread and the static layer is cached, so animation, panning and zooming stay smooth; when zoomed far out the three-line node labels hide automatically, leaving icons and edges, and return when zooming in.
 
 ### 4.7 TOPO History Replay Debugging
 

@@ -37,6 +37,10 @@ constexpr quint16 kTeiInvalid   = 0xFFFF; ///< 无效/未分配(⚠️ 本机哨
 constexpr quint8  kRestartCountInvalid = 0xFF;
 /// 非管理消息(non-MMe)的 mme_type 标记(本机约定;MMe 类型域 16bit)
 constexpr quint16 kMMeTypeNone         = 0xFFFF;
+/// 非应用层报文的 business_id 标记(本机约定;BID 域低 12bit,见 MsduInfo::business_id)
+constexpr quint16 kBusinessIdNone      = 0xFF;
+/// 路由剩余跳数未知标记(本机哨兵;跳数域 4bit,协议只可能 0-15)
+constexpr quint8  kRouteHopsUnknown    = 0xFF;
 /// 应用层 PacketID 低 12bit 业务 ID 掩码(HDC2.0-4.3 表2/§5.1.2:高 4bit 为安全机制)
 constexpr quint16 kAppBusinessIdMask   = 0x0FFF;
 
@@ -101,6 +105,64 @@ enum class MpduFrameType : quint8 {
     Coord  = 3,  ///< 网间协调帧
     Search = 5,  ///< 搜索帧
     Switch = 6,  ///< 切换帧
+};
+
+/// @brief 选择确认接收结果(MpduInfo::ack_rx_res 取值)
+/// @note 南网 SPLC 第4部分 表31 / 双模通信技术规范第2部分 表125(NW_2021 用,
+///       两表取值一致:0 全部成功 / 1 物理块 CRC 失败 / 其余保留);
+///       类型判断一律用本枚举,禁止裸数字
+enum class AckRxRes : quint8 {
+    AllOk       = 0,  ///< SOF 帧全部接收成功
+    PbCrcFailed = 1,  ///< 物理块存在 CRC 校验失败
+};
+
+/// @brief 字段树节点严重度(MsduFieldNode/DissectField::severity 取值,本机约定)
+/// @note 类型判断一律用本枚举,禁止裸数字
+enum class FieldSeverity : quint8 {
+    None    = 0,  ///< 无
+    Hint    = 1,  ///< 提示
+    Warning = 2,  ///< 警告
+    Error   = 3,  ///< 错误(标红,仅影响前景色)
+};
+
+/// @brief 广播方向(MsduInfo::broadcast_direction 取值)
+/// @note 国网 HDC1.0 第4-2部分 表7:0=双向广播 1=下行广播 2=上行广播;
+///       南网 BPLC 第2部分 表110 / SPLC 第4部分 表9:0=保留 1=下行 2=上行;
+///       0xFF=未知/无此字段(本机哨兵,非协议值);类型判断用本枚举
+enum class BroadcastDirection : quint8 {
+    BidirectionalOrReserved = 0,  ///< 国网双向 / 南网保留(按协议区分)
+    Downlink                = 1,  ///< 下行广播
+    Uplink                  = 2,  ///< 上行广播
+    Unknown                 = 0xFF,  ///< 未知/漏填(本机哨兵)
+};
+
+/// @brief 应用层传输方向(MsduInfo::trans_direction_flag 取值)
+/// @note 南网 SPLC 第5部分 表8(业务报文头 TransDirectionFlag):0=下行 1=上行;
+///       0xFF=非 APP/无此字段(本机哨兵);类型判断用本枚举
+enum class TransDirection : quint8 {
+    Downlink = 0,  ///< 下行
+    Uplink   = 1,  ///< 上行
+    Unknown  = 0xFF,  ///< 非 APP/无此字段(本机哨兵)
+};
+
+/// @brief MSDU 发送类型(MsduInfo::msdu_send_type 取值,仅单播判据共用)
+/// @note 国网 HDC1.0 第4-2部分 表5:0=单播 1=全网广播 2=本地广播 3=代理广播;
+///       南网 SPLC 第4部分 表10:0=单播(需确认) 1..4=广播类;-1=无(本机哨兵)。
+///       两家广播类细分取值不同,故本枚举只钉共用的单播值,广播判定用 != Unicast
+enum class MsduSendType : int {
+    Unknown = -1,  ///< 无此字段(本机哨兵)
+    Unicast = 0,   ///< 单播
+};
+
+/// @brief 模块类型(TopoEvent::module_type 取值,关联请求)
+/// @note 南网 BPLC 第2部分 表164 / SPLC 第4部分 表84:
+///       0=HPLC 单模 1=双模 HPLC+RF 2=无线单模;0xFF=无(本机哨兵);
+///       类型判断用本枚举
+enum class ModuleType : quint8 {
+    HplcSingle = 0,  ///< HPLC 单模
+    DualMode   = 1,  ///< 双模 HPLC+RF
+    RfSingle   = 2,  ///< 无线单模
+    Unknown    = 0xFF,  ///< 无此字段(本机哨兵)
 };
 
 /// @brief MPDU 控制头解析结果(展示层使用)
@@ -624,6 +686,39 @@ enum NwCcoInitiatedMme : quint16 {
     NwCcoInitMmeChangeProxyCnf = 0x0037,  ///< 代理变更确认(表108)
 };
 
+/// @brief 合并帧中继:帧级无原始 TEI 且 orig_srcs 非空时,任一有效原始源
+///        ≠ 本跳发送方即中继(发送方为 0 不比较;空源项 tei==0 跳过)
+inline bool merged_relay_frame(const PacketEntry& e) {
+    if (!e.accepted || e.msdu.simple_head || e.msdu.msdu_src_tei > 0
+        || e.msdu.orig_srcs.isEmpty() || e.mpdu.src_tei == 0)
+        return false;
+    for (const auto& p : e.msdu.orig_srcs)
+        if (p.tei != 0 && p.tei != e.mpdu.src_tei) return true;
+    return false;
+}
+
+/// @brief 本跳发送方是否为中继(转发)者:与 Dir 列 R 标记同一口径,
+///        拓扑帧动画据此给中继发的帧单独标记,不另立判据。
+/// @details 中继 = MSDU 头源 TEI≠本跳 TEI,或合并帧任一有效原始源≠本跳
+///          发送方,或 MMe 主体≠本跳发送方且非 CCO 发起类消息(南网关联
+///          确认/关联指示/代理变更确认 CCO 直发不算中继;CCO 当转发者仍算)。
+inline bool is_relay_frame(const PacketEntry& e) {
+    const bool merged_relay = merged_relay_frame(e);
+    if (!e.accepted || !e.msdu.present || e.msdu.simple_head)
+        return merged_relay;
+    const bool relay_orig = (e.mpdu.src_tei != 0)
+                    && (e.msdu.msdu_src_tei > 0)
+                    && (quint16(e.msdu.msdu_src_tei) != e.mpdu.src_tei);
+    const bool cco_initiated = (e.mpdu.src_tei == kTeiCco)
+                    && (e.msdu.mme_type == NwCcoInitMmeAssocCnf
+                        || e.msdu.mme_type == NwCcoInitMmeAssocInd
+                        || e.msdu.mme_type == NwCcoInitMmeChangeProxyCnf);
+    return relay_orig || merged_relay
+        || (e.msdu.sta_mac != 0 && e.msdu.msdu_src_mac != 0
+            && e.msdu.sta_mac != e.msdu.msdu_src_mac
+            && !cco_initiated);
+}
+
 /// @brief Dir 列显示(界面列表 COL_DIR 与 CSV 导出共用):
 ///        广播报文(目的 TEI=0xFFF 且发送类型非单播)按 广播方向+剩余跳数 指示
 ///        ↓[R]N→ / ↑[R]N→ / [R]N→,方向未知/保留→*(中继→*R;广播中继且剩余跳数已知>1→RN→)
@@ -638,13 +733,7 @@ inline QString dir_display(const PacketEntry& e) {
     // 发送方即中继。发送方为 0 不比较(不算不一致);空源项 tei==0 跳过。
     // CCO 专支在后先行返回,故 CCO-only 合并帧可直接判定下行；若发送方
     // 非 0 且不是 CCO，仍由 merged_relay 追加 R。
-    bool merged_relay = false;
-    if (e.accepted && !e.msdu.simple_head && e.msdu.msdu_src_tei <= 0
-        && !e.msdu.orig_srcs.isEmpty() && e.mpdu.src_tei != 0) {
-        for (const auto& p : e.msdu.orig_srcs) {
-            if (p.tei != 0 && p.tei != e.mpdu.src_tei) { merged_relay = true; break; }
-        }
-    }
+    const bool merged_relay = merged_relay_frame(e);
     // 聚合/合并帧且原始源只有 CCO:整帧为 CCO 下行,Dir 显示下行标志。
     // (与 Orig Src 多源分支同门:帧级无原始 TEI 且 orig_srcs 非空;
     //  合并帧 present=false,故此分支须在 present 门之前。tei==0 的
@@ -665,52 +754,39 @@ inline QString dir_display(const PacketEntry& e) {
     }
     if (!e.accepted || !e.msdu.present || e.msdu.simple_head)
         return merged_relay ? QStringLiteral("*R") : QStringLiteral("*");
-    const bool relay_orig = (e.mpdu.src_tei != 0)
-                    && (e.msdu.msdu_src_tei > 0)
-                    && (quint16(e.msdu.msdu_src_tei) != e.mpdu.src_tei);
-    // 中继扩展:MMe 主体(sta_mac)≠ 本跳发送方(msdu_src_mac)的管理帧(代理转发)。
-    // 排除 CCO 作为发起者/回应者直发的消息(不算中继):关联确认(表92)、关联指示(表99)、
-    // 代理变更确认(表108);其余消息(站点间数据帧 mme_type=0xFFFF、CCO 转发的关联请求
-    // 0x0030 等)CCO 当转发者仍标 R。枚举见 NwCcoInitiatedMme(dir_display 跨协议通用)。
-    const bool cco_initiated = (e.mpdu.src_tei == kTeiCco)
-                    && (e.msdu.mme_type == NwCcoInitMmeAssocCnf
-                        || e.msdu.mme_type == NwCcoInitMmeAssocInd
-                        || e.msdu.mme_type == NwCcoInitMmeChangeProxyCnf);
-    const bool relay = relay_orig || merged_relay
-                    || (e.msdu.sta_mac != 0 && e.msdu.msdu_src_mac != 0
-                        && e.msdu.sta_mac != e.msdu.msdu_src_mac
-                        && !cco_initiated);
-    const quint8 bdir  = e.msdu.broadcast_direction;
+    // 中继判定与拓扑动画共用 is_relay_frame(口径见其注释)
+    const bool relay = is_relay_frame(e);
+    const auto bdir = static_cast<BroadcastDirection>(e.msdu.broadcast_direction);
     const quint8 hops  = e.msdu.route_hops_left;
     const bool   bcast = (e.msdu.msdu_dst_tei == kTeiBroadcast)
-                      && (e.msdu.msdu_send_type != 0);  // 广播 = 广播目的地址 + 发送类型非单播
+                      && (static_cast<MsduSendType>(e.msdu.msdu_send_type) != MsduSendType::Unicast);  // 广播 = 广播目的地址 + 发送类型非单播
     // 广播方向未知时的中继显示:剩余跳数已知且>1 表示还要继续转发,用右箭头 RN→;
     // 否则中继仅标 *R;不中继为 *。(0xFF 未知、保留值、南网保留 0 三处共用;
     // 0xFF 为剩余跳数未知哨兵,不满足 >1。)
-    const QString unknown_bcast_dir = (relay && hops != 0xFF && hops > 1)
+    const QString unknown_bcast_dir = (relay && hops != kRouteHopsUnknown && hops > 1)
         ? QStringLiteral("R") + QString::number(hops) + QStringLiteral("\u2192")
         : (relay ? QStringLiteral("*R") : QStringLiteral("*"));
-    if (bcast && bdir == 1)       // 下行广播:↓[R]N→
+    if (bcast && bdir == BroadcastDirection::Downlink)  // 下行广播:↓[R]N→
         return QStringLiteral("\u2193") + (relay ? QStringLiteral("R") : QString())
                + QString::number(hops) + QStringLiteral("\u2192");
-    if (bcast && bdir == 2)       // 上行广播:↑[R]N→
+    if (bcast && bdir == BroadcastDirection::Uplink)    // 上行广播:↑[R]N→
         return QStringLiteral("\u2191") + (relay ? QStringLiteral("R") : QString())
                + QString::number(hops) + QStringLiteral("\u2192");
-    if (bcast && bdir == 0) {       // 双向/保留:国网表7 0=双向 / 南网表7 0=保留(非上下行)
-        if ((e.protocol & 0x7F) == kProtocolNw2021 || (e.protocol & 0x7F) == kProtocolNw2026)   // 南网:0=保留 → 未知方向中继显示(见 unknown_bcast_dir,掩掉插件位后比较)
+    if (bcast && bdir == BroadcastDirection::BidirectionalOrReserved) {  // 双向/保留:HDC1.0 第4-2部分 表7 0=双向 / BPLC 第2部分 表110·SPLC 第4部分 表9 0=保留
+        if ((e.protocol & ~kProtocolPluginBit) == kProtocolNw2021 || (e.protocol & ~kProtocolPluginBit) == kProtocolNw2026)   // 南网:0=保留 → 未知方向中继显示(见 unknown_bcast_dir,掩掉插件位后比较)
             return unknown_bcast_dir;
         return (relay ? QStringLiteral("R") : QString())
                + QString::number(hops) + QStringLiteral("\u2192");  // 国网:0=双向 → [R]N→
     }
-    if (bcast && bdir == 0xFF)    // 未知/漏填(解析器未填广播方向)
+    if (bcast && bdir == BroadcastDirection::Unknown)  // 未知/漏填(解析器未填广播方向)
         return unknown_bcast_dir;
     if (bcast)                    // 保留值(3-15)
         return unknown_bcast_dir;
     if (e.msdu.msdu_dst_tei == kTeiCco) return relay ? QStringLiteral("\u2191R") : QStringLiteral("\u2191");
     if (e.msdu.msdu_src_tei == kTeiCco) return relay ? QStringLiteral("\u2193R") : QStringLiteral("\u2193");
-    // 站点间通讯 P2P(非 CCO):用应用层报文 TransDirectionFlag(表8 0=下行 1=上行)
-    if (e.msdu.trans_direction_flag == 1) return relay ? QStringLiteral("\u2191R") : QStringLiteral("\u2191");
-    if (e.msdu.trans_direction_flag == 0) return relay ? QStringLiteral("\u2193R") : QStringLiteral("\u2193");
+    // 站点间通讯 P2P(非 CCO):用应用层报文 TransDirectionFlag(SPLC 第5部分 表8:0=下行 1=上行)
+    if (static_cast<TransDirection>(e.msdu.trans_direction_flag) == TransDirection::Uplink) return relay ? QStringLiteral("\u2191R") : QStringLiteral("\u2191");
+    if (static_cast<TransDirection>(e.msdu.trans_direction_flag) == TransDirection::Downlink) return relay ? QStringLiteral("\u2193R") : QStringLiteral("\u2193");
     return relay ? QStringLiteral("*R") : QStringLiteral("*");  // 方向未知(标志未填/保留):中继仅标 R
 }
 Q_DECLARE_METATYPE(PacketEntry)

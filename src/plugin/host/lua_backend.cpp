@@ -1184,7 +1184,7 @@ ParseResult LuaBackend::parse_impl(const BplcFrame& frame, MsduState& msdu,
         plugin_proto::from_proto(proto_mpdu, &r.mpdu);
     } else {
         lua_pop(m_lua, 1);
-        if (!frame.data.isEmpty()) r.mpdu.frame_type = 1;
+        if (!frame.data.isEmpty()) r.mpdu.frame_type = quint8(MpduFrameType::Sof);  // 缺省 SOF
     }
 
     // MSDU:旧 summary/fields 形状 + 新 msdu 表(proto MsduInfo 全字段,

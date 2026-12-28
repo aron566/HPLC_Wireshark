@@ -271,11 +271,12 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
     // 启用无冲突。因此仅 SOF 判断标准版本号(新旧 PB/TMI 布局差异大):
     //   1) SOF:version!=2 → 整帧委托旧解析器 NW_2021_Parser(BPLC);
     //   2) BEACON/ACK/COORD:不判版本号,默认走 SPLC 解析(BPLC 旧帧的保留位在 SPLC
-    //      布局下解析为启用的 SNID高位/SNR类型 等字段,展示无害);
+    //      布局下解析为启用的 SNR类型 等字段;SNID 高位合并与字段树高位节点按
+    //      标准版本号门控,版本≠2 不合并、按保留展示);
     //   3) 非 SOF 帧 SPLC 结构性失败(信标载荷区不完整等,见各分支回退点)→ 回退 m_legacy
     //      BPLC 解析。ACK/COORD 为固定字段解析,FCH 解析成功后字段必然在界内,无失败路径。
     const bool is_sof = (r.mpdu.frame_type == quint8(MpduFrameType::Sof));
-    if (is_sof && r.mpdu.version != 2) {
+    if (is_sof && r.mpdu.version != static_cast<quint8>(NW_2026_StdVersion::SPLC)) {
         // 聚合 BPLC 帧例外(用户需求 2026-10):载波 SOF version=1 但 PB 头聚合标志=1
         // (表47 byte2 bit0)→ nw_2021 无聚合拆分能力,留在本解析器本地解析——走下方
         // BPLC 表20 兜底分支 + 公共 pb_assembler 级联拆分(字段树含 AggregationFlag/
@@ -303,16 +304,17 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             // 重解释,保持原委托 NW_2021_Parser。
             bool splc_ext_mme = false;
             const QByteArray& pl = r.payload_for_log;
-            if (r.mpdu.version == 1 && pl.size() >= 20 + 32 + 16 + 5) {
+            if (r.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::BPLC) && pl.size() >= 20 + 32 + 16 + 5) {
                 const quint8* body = reinterpret_cast<const quint8*>(pl.constData()) + 20;
                 // MACHeadFlag(体[0] bit0):0=长头 32B / 1=短头 12B
                 // (nw_2021_msdu_parser.h LONG_HEAD=0x0/SHORT_HEAD=0x1,实帧 7 验证)
-                const bool long_head = (body[0] & 0x01) == 0;
+                const bool long_head = (body[0] & 0x01) == static_cast<quint8>(NW_2026_MacHeadFlag::LONG_HEAD);
                 const int mac_len = long_head ? 32 : 12;
                 const int type_off = 20 + mac_len + (long_head ? 16 : 0);
                 if (pl.size() >= type_off + 5
-                    && quint8(pl.at(type_off)) == 0xE1
-                    && quint8(pl.at(type_off + 1)) == 0x88) {
+                    && (quint16(quint8(pl.at(type_off)))
+                        | (quint16(quint8(pl.at(type_off + 1))) << 8))
+                           == static_cast<quint16>(NW_2026_MsduType::MANAGEMENT_MESSAGE)) {
                     const quint16 mme = quint16(quint8(pl.at(type_off + 3)))
                                       | (quint16(quint8(pl.at(type_off + 4))) << 8);
                     splc_ext_mme = NW_2026_MsduParser::is_splc_only_mme(mme);   // 0x0080-0x0085
@@ -323,36 +325,27 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
         }
     }
 
-    // SNID 共 5bit(试行规约 §5.1.2.2.1/表16):低位在 FCH(0,4,4),高位按帧型坐标合并:
-    //   SOF 载波(SPLC-4 表23)=(12,0,1) / SOF 无线(SPLC-4 表45)=(12,0,1) /
-    //   信标 载波(12,1,1) 无线(12,0,1) / ACK(表19/21)=(4,0,1) / COORD(表41)=(12,0,1)。
-    //   注意 BPLC 版坐标不同:载波 SOF(表20)高位在 (5,0,1)、无线(BPLC-2 表131)无高位——
-    //   SPLC(版本 2)SOF 走 SPLC-4 表23/表45,两种都在 (12,0,1);BPLC(版本≠2)SOF 本地到达
-    //   (聚合帧 / BPLC 帧承载 SPLC 扩展 MMe)时按 BPLC 坐标取(载波 (5,0,1),无线无高位)。
-    // 列显示统一用合并后的 5bit SNID(有效取值 1-31)。
-    {
+    // SNID 5bit 仅标准版本号=2(SPLC 第4部分 §5.1.2.2.1/表16)合并:低位在
+    // FCH(0,4,4),高位按帧型坐标:信标载波(12,1,1)/无线(12,0,1)、SOF 载波
+    // SPLC-4 表23 与无线 SPLC-4 表45 均(12,0,1)、ACK 载波 SPLC-4 表30(4,0,1)/
+    // 无线 SPLC-4 表46(1,4,1)、COORD SPLC-4 表41(12,0,1)。
+    // 版本≠2(BPLC,双模通信技术规范第2部分)SNID 仅 4bit、取值 1-15,无高位:
+    // 本地到达的聚合帧/扩展 MMe 帧与不判版本号的信标/ACK/COORD 旧帧,对应比特
+    // 均为保留,不得并入 net_id。列显示用合并后的 SNID(版本2 取值 1-31)。
+    if (r.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC)) {
         const quint8* fch = reinterpret_cast<const quint8*>(r.payload_for_log.constData());
         quint8 snid_high = 0;
         switch (static_cast<NW_2026_FrameType>(r.mpdu.frame_type)) {
-            case NW_2026_FrameType::BEACON:  // 信标帧:载波(12,1,1) 无线(12,0,1)
+            case NW_2026_FrameType::BEACON:
                 snid_high = (r.meta.is_rf ? ((fch[12] >> 0) & 0x01) : ((fch[12] >> 1) & 0x01));
                 break;
-            case NW_2026_FrameType::SOF: {  // SOF:SPLC(载波 SPLC-4 表23 / 无线 SPLC-4 表45)高位均在 (12,0,1);
-                       // BPLC 载波(表20)高位在 (5,0,1);BPLC 无线(BPLC-2 表131)byte12 bit0-3 整段保留、
-                       // 无 SNID 高位——无线聚合 BPLC 帧与 BPLC 版 SPLC 扩展 MMe 帧均可本地到达此处,
-                       // 不得把保留位当高位并入 net_id
-                if (r.mpdu.version == 2)
-                    snid_high = (fch[12] & 0x01);
-                else if (!r.meta.is_rf)
-                    snid_high = (fch[5] & 0x01);
-                else
-                    snid_high = 0;
+            case NW_2026_FrameType::SOF:
+                snid_high = (fch[12] & 0x01);
                 break;
-            }
-            case NW_2026_FrameType::ACK:  // ACK(4,0,1)
-                snid_high = (fch[4] & 0x01);
+            case NW_2026_FrameType::ACK:
+                snid_high = r.meta.is_rf ? ((fch[1] >> 4) & 0x01) : (fch[4] & 0x01);
                 break;
-            case NW_2026_FrameType::COORD:  // COORD(12,0,1)
+            case NW_2026_FrameType::COORD:
                 snid_high = (fch[12] & 0x01);
                 break;
             default: break;
@@ -390,7 +383,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             r.mpdu.re_send_flag = (get_bits_unchecked(p, 7, 5, 1) != 0);    // 重传标志位(表131)
             r.mpdu.symbol_num   = 0;                              // 无线无符号数字段
             r.mpdu.tmi_ext      = (quint8) get_bits_unchecked(p, 12, 0, 4); // 整段原样存:SPLC-4 表45 (12,0,1)=SNID 高位、(12,1,3)=保留;BPLC-2 表131 (12,0,4) 整段保留;高位仅版本 2 由下方合并块并入 net_id
-        } else if (r.mpdu.version == 2) {   // 标准版本号(非类型):2=SPLC 版
+        } else if (r.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC)) {   // 标准版本号(非类型):2=SPLC 版
             // SPLC 版载波 SOF(表23-26):先判多站点帧标识(4,0,1),再在单站点分支内判训练帧标识(4,1,1)
             // (byte4 bit1 在多站点帧里是 OFDMA 帧类型 bit0,不是训练帧标识!)
             const bool multi = (get_bits_unchecked(p, 4, 0, 1) != 0);
@@ -500,7 +493,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
         // PB头4B 表47 + 块体 + 保留1B + CRC24 3B,聚合标志 byte2 bit0,§5.1.3.2.1)
         // SPLC 单站点载波:PBNum 上限按频段×TMI 编号查 nw_2026_max_pb_num
         // (band=PL频段标识(5,3,3),物理层表17;超限拒收,与国网 gw_2026 门限同口径)
-        if (!r.meta.is_rf && r.mpdu.version == 2 && r.mpdu.pb_size > 8 && r.mpdu.pb_num > 0) {
+        if (!r.meta.is_rf && r.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC) && r.mpdu.pb_size > 8 && r.mpdu.pb_num > 0) {
             const int max_n = nw_2026_max_pb_num(r.mpdu.sof_band,
                 (quint8)get_bits_unchecked(p, 6, 1, 5));
             if (max_n >= 0 && r.mpdu.pb_num > max_n) {
@@ -606,7 +599,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             } else if (!res.msdu_body.isEmpty()) {
                 r.msdu_body = res.msdu_body;
                 // 表6:单跳帧协议(版本=2)仅无线信道支持;载波信道收到属异常(排查信道/串口错配)
-                if (!r.meta.is_rf && (((quint8)res.msdu_body[0] >> 1) & 0x03) == 2)
+                if (!r.meta.is_rf && (((quint8)res.msdu_body[0] >> 1) & 0x03) == static_cast<quint8>(NW_2026_MacVersion::SINGLE_HOP))
                     qWarning("NW_2026: single-hop MAC version=2 on PLC channel (isRF=0)");
                 // (原话):「DROP 只有在 fc crc 就失败时标记,否则应先解析,
                 // 存在 CRC 失败即标记红色」「MSDU CRC 正确即解析」「MSDU CRC32 FAIL 也标红」。
@@ -744,9 +737,17 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             default:
                 // 选择确认帧(表19);未知扩展帧类型(表21"其他")默认按选择确认帧解析
                 r.mpdu.ack_rx_res    = (quint8) get_bits_unchecked(p, 1, 0, 4);
-                r.mpdu.ack_rx_status = (quint8) get_bits_unchecked(p, 1, 4, 4);
                 r.mpdu.dst_tei       = (quint16)get_bits_unchecked(p, 2, 0, 12);
-                r.mpdu.ack_rx_pb_num = (quint8) get_bits_unchecked(p, 3, 4, 4);
+                if (r.meta.is_rf) {
+                    // 无线选择确认(SPLC 第4部分 表46):字节1 bit4 短网络标识
+                    // 高位,bit5-7 保留,字节3高半字节起保留,无接收状态与
+                    // 接收块数字段,不按载波坐标误读保留位
+                    r.mpdu.ack_rx_status = 0;
+                    r.mpdu.ack_rx_pb_num = 0;
+                } else {
+                    r.mpdu.ack_rx_status = (quint8) get_bits_unchecked(p, 1, 4, 4);
+                    r.mpdu.ack_rx_pb_num = (quint8) get_bits_unchecked(p, 3, 4, 4);
+                }
                 break;
         }
     } else if (ftype == NW_2026_FrameType::COORD) {
@@ -821,7 +822,7 @@ void NW_2026_Parser::parse_ofdma_type1(Result& r, const quint8* p, int raw_sz) {
         const quint8* blk = p + 16;                  // PB @16, 16B(固定 TMI 26)
         const quint32 calc = crc24_lsb(blk, 16);
         const quint32 rx   = (quint32)blk[13] | ((quint32)blk[14] << 8) | ((quint32)blk[15] << 16);
-        if (calc == rx && (p[20] & 0x0F) == 0)       // 体首低 nibble=MsgID(0=DL-OFDMA SACK)
+        if (calc == rx && (p[20] & 0x0F) == static_cast<quint8>(NW_2026_PbMsgId::DL_OFDMA_SACK))       // 体首低 nibble=MsgID(0=DL-OFDMA SACK)
             dl_sack = true;
     }
 

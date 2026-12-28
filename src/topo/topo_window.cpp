@@ -2,21 +2,26 @@
 /// @brief 拓扑独立窗口实现(层次拓扑图 + 路由变更表 + TEI→MAC 表)
 #include "topo_window.h"
 #include <climits>
+#include "appconfig.h"
 #include "i18n.h"
+#include "toolbaricons.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QColor>
 #include <QDateTime>
 #include "QsLog.h"
 #include <QDialog>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPixmap>
 #include <QPushButton>
 #include <QSplitter>
@@ -27,13 +32,19 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolTip>
+#include <QPointer>
+#include <QThreadPool>
 #include <QVBoxLayout>
 #include <QWheelEvent>
+#include <QHideEvent>
 #include <QLabel>
+#include <QMap>
+#include <QShowEvent>
 #include <QStyledItemDelegate>
 #include <QTextDocument>
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -170,6 +181,118 @@ QString format_time(qint64 epoch_ms) {
         .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"));
 }
 
+/// @brief 矢量自绘蜜蜂(黄身黑纹+半透明翅,翅随时间扇动;不用 emoji/字体)
+/// @param angle 朝向(弧度,飞行方向);size 身长(世界坐标)
+void draw_bee(QPainter& p, const QPointF& pos, qreal angle, qreal size,
+              qint64 now_ms, const QColor& body_color = QColor(250, 197, 46)) {
+    p.save();
+    p.translate(pos);
+    p.rotate(angle * 180.0 / 3.14159265358979323846);
+    // 翅扇动:宽度系数下限抬高,扇到最窄时翅仍成形,不缩成一条线
+    const qreal flap = 0.72 + 0.28 * std::sin(now_ms / 28.0);
+    // 翅膀浅蓝半透明填充加蓝灰描边:纯近白填充无描边在浅色背景上会
+    // 消失,饱和蓝填充与深描边在深浅背景上都可见。描边宽按身长比例,
+    // 随视图缩放同步增减。
+    p.setPen(QPen(QColor(62, 102, 156, 235), size * 0.045));
+    p.setBrush(QColor(110, 182, 252, 188));
+    // 双翅以胸部为根、关于身体轴(x 轴)镜像后掠:翅长轴与身体轴夹角
+    // 两侧大小相等符号相反,扇动只同步改变夹角与翅宽,不会一侧歪。
+    const qreal spread = 42.0 + 20.0 * flap;  // 后掠张角(度)
+    for (int side = -1; side <= 1; side += 2) {
+        p.save();
+        p.translate(size * 0.08, side * size * 0.07);  // 翅根(胸部)
+        p.rotate(side * (180.0 - spread));  // 翅尖朝后外侧
+        p.drawEllipse(QRectF(0, -size * 0.18 * flap,
+                             size * 0.68, size * 0.36 * flap));
+        p.restore();
+    }
+    p.setPen(Qt::NoPen);
+    // 身体:黄椭圆 + 两道黑纹(裁剪在身体内)+ 头
+    QPainterPath body;
+    body.addEllipse(QRectF(-size / 2, -size * 0.30, size, size * 0.60));
+    p.setBrush(body_color);
+    p.drawPath(body);
+    p.setClipPath(body);
+    p.setBrush(QColor(40, 36, 30));
+    p.drawRect(QRectF(-size * 0.34, -size * 0.32, size * 0.16, size * 0.64));
+    p.drawRect(QRectF(-size * 0.02, -size * 0.32, size * 0.16, size * 0.64));
+    p.setClipping(false);
+    p.drawEllipse(QRectF(size * 0.34, -size * 0.20, size * 0.40, size * 0.40));
+    p.restore();
+}
+
+/// @brief 矢量自绘喇叭 + 声波脉冲(广播帧发送方)
+/// @param phase 0..1 动画进度;三道弧依次外扩并淡出
+/// @param size 喇叭本体宽(世界坐标,与蜜蜂同为节点宽一半,随视图缩放)
+void draw_megaphone(QPainter& p, const QPointF& pos, qreal phase,
+                    qreal size) {
+    p.save();
+    p.translate(pos);
+    const qreal s = size / 25.0;  // 原造型宽 25,整体等比放大
+    // 喇叭本体:橙色锥体 + 深色握把,开口朝右上
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(249, 115, 22));
+    QPainterPath cone;
+    cone.moveTo(-6 * s, -5 * s);
+    cone.lineTo(14 * s, -16 * s);
+    cone.lineTo(14 * s, 16 * s);
+    cone.lineTo(-6 * s, 5 * s);
+    cone.closeSubpath();
+    p.drawPath(cone);
+    p.setBrush(QColor(120, 53, 15));
+    p.drawRoundedRect(QRectF(-11 * s, -6 * s, 7 * s, 12 * s), 2 * s, 2 * s);
+    p.drawRect(QRectF(-8 * s, 5 * s, 5 * s, 11 * s));
+    // 声波:三道弧随进度外扩淡出,半径随本体等比
+    for (int i = 0; i < 3; ++i) {
+        const qreal t = phase * 1.4 - i * 0.22;
+        if (t < 0.0 || t > 1.0) continue;
+        const qreal r = (20.0 + t * 46.0) * s;
+        QColor c(249, 115, 22, int(220 * (1.0 - t)));
+        p.setPen(QPen(c, 3.0 * s));
+        p.setBrush(Qt::NoBrush);
+        p.drawArc(QRectF(10 * s - r, -r, 2 * r, 2 * r), -55 * 16, 110 * 16);
+    }
+    p.restore();
+}
+
+/// @brief 中继 R 徽标(紫底白字,与 Dir 列 R 同义):中继发的帧动画标识
+void draw_relay_badge(QPainter& p, const QPointF& c, qreal r) {
+    p.save();
+    p.setPen(QPen(QColor(255, 255, 255), qMax(1.5, r * 0.14)));
+    p.setBrush(QColor(147, 51, 234));
+    p.drawEllipse(c, r, r);
+    QFont f = p.font();
+    f.setBold(true);
+    f.setPixelSize(qMax(9, int(r * 1.15)));
+    p.setFont(f);
+    p.setPen(QColor(255, 255, 255));
+    p.drawText(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r),
+               Qt::AlignCenter, QStringLiteral("R"));
+    p.restore();
+}
+
+/// @brief 合并计数徽标(深底白字白描边,深浅背景都看得清;世界坐标
+///        绘制随视图缩放)。合并帧数大于一才画,数字为并入总帧数。
+void draw_merged_badge(QPainter& p, const QPointF& c, int merged_count,
+                       qreal r) {
+    const QString text = topo_anim::merged_badge_text(merged_count);
+    if (text.isEmpty()) return;
+    p.save();
+    QFont f = p.font();
+    f.setBold(true);
+    f.setPixelSize(qMax(9, int(r * 1.05)));
+    p.setFont(f);
+    const qreal w = qMax(2.0 * r, p.fontMetrics().horizontalAdvance(text)
+                                      + r * 0.9);
+    const QRectF box(c.x() - w / 2.0, c.y() - r, w, 2.0 * r);
+    p.setPen(QPen(QColor(255, 255, 255), qMax(1.5, r * 0.14)));
+    p.setBrush(QColor(31, 41, 55, 235));
+    p.drawRoundedRect(box, r, r);
+    p.setPen(QColor(255, 255, 255));
+    p.drawText(box, Qt::AlignCenter, text);
+    p.restore();
+}
+
 QString event_kind_name(TopoEventKind k) {
     switch (k) {
         // 可读英文标签,不走共用词典键(parser 侧同键英文为 MMe 标识符)
@@ -202,10 +325,23 @@ QString anomaly_kind_name(TopoAnomalyKind k) {
     return trl::L("其他");
 }
 
-/// @brief 异常/冲突表列号:双击行为按列区分(首次帧/首次时间 → 首次,其余 → 最近一次)
-enum {
-    kAnomColFirstFrame = 0,   ///< 首次帧
-    kAnomColFirstTime  = 7,   ///< 首次时间
+/// @brief 异常/冲突表列类别:双击行为按列区分(首次帧/首次时间 → 首次,其余 → 最近一次)
+enum class AnomColumn {
+    FirstFrame = 0,   ///< 首次帧
+    FirstTime  = 7,   ///< 首次时间
+};
+
+/// @brief TEI→MAC 表列类别(列身份判断用枚举,不用裸数字)
+enum class TeiMacColumn {
+    Tei = 0, Mac, Link, DualMode, Status, Level, ProxyTei, Neighbors,
+};
+
+/// @brief 历史追溯数据角色(异常/路由表首列 item 的 data 角色)
+enum class HistoryRole {
+    LastFrame  = Qt::UserRole,      ///< 最近一次帧序号(路由表:该行帧序号)
+    LastMs     = Qt::UserRole + 1,  ///< 最近一次时间 ms(路由表:该行时间)
+    FirstFrame = Qt::UserRole + 2,  ///< 首次帧序号(仅异常表)
+    FirstMs    = Qt::UserRole + 3,  ///< 首次时间 ms(仅异常表)
 };
 
 /// @brief 中→英注册(文件级,仅新增条目;重复注册无害)
@@ -263,6 +399,10 @@ struct I18nRegTopoWindow {
         // 在网节点数汇总（主数仅 Online 的 STA,不含 CCO）
         trl::register_en("在网节点：%1（入网中 %2 / 离线 %3）", "Online Nodes: %1 (Joining %2 / Offline %3)");
         trl::register_en("在网节点：—", "Online Nodes: —");
+        trl::register_en("层级节点数：—", "Nodes by Level: —");
+        trl::register_en("层级节点数：%1", "Nodes by Level: %1");
+        trl::register_en("入网中 %1", "Joining %1");
+        trl::register_en("层级未知 %1", "Unknown Level %1");
         // 事件类型名(发现列表/关联请求等)与 parser 共用中文键,而 parser 侧
         // 英文是 MMe 标识符;拓扑窗口要可读英文,故 event_kind_name 不走词典,
         // 此处不注册,避免同键冲突覆盖。
@@ -276,13 +416,13 @@ struct I18nRegTopoWindow {
         trl::register_en("通讯成功率: 暂无上报", "Comm success rate: no report");
         trl::register_en("入网链路", "Link Type");
         trl::register_en("双模", "Dual-mode");
+        trl::register_en("未见RF", "No RF seen");
         // Unk = Undetermined 的缩写。用缩写是因为节点标签第三行宽仅 140px，
         // 全称 "Undetermined|Carrier" 约 120px 接近上限，高 DPI 下可能贴边被裁。
         // 语义:link_type==LinkTypeUnknown(SPLC-4 表79 / BPLC-2 表160 未定义该值) ⇒ 按载波兜底显示。
         trl::register_en("未定|载波", "Unk|Carrier");
         trl::register_en("无线", "RF");
         trl::register_en("是", "Yes");
-        trl::register_en("否", "No");
         trl::register_en("信号强度", "Signal Strength");
         trl::register_en("载波", "PLC");
         trl::register_en("实时", "Live");
@@ -290,6 +430,11 @@ struct I18nRegTopoWindow {
         trl::register_en("回到实时", "Back to Live");
         trl::register_en("已暂停", "Paused");
         trl::register_en("适应视图", "Fit view");
+        trl::register_en("布局:", "Layout:");
+        trl::register_en("层次布局", "Hierarchy");
+        trl::register_en("星形布局", "Star");
+        trl::register_en("帧动画", "Frame animation");
+        trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts, red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning as a green or red bee");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
         trl::register_en("信号强度 (dBm)", "Signal Strength (dBm)");
@@ -325,18 +470,233 @@ TopoGraphWidget::TopoGraphWidget(QWidget* parent) : QWidget(parent) {
     m_icon_online_hplcrf = new QPixmap(QStringLiteral(":/icons/electric-meter_hplcrf_online.png"));
     m_icon_online_going = new QPixmap(QStringLiteral(":/icons/electric-meter _online_going.png"));
     m_icon_offline = new QPixmap(QStringLiteral(":/icons/electric-meter _offline.png"));
+    // 帧动画定时器:约 30fps,仅有在播动画/徽标且控件可见时运行
+    m_static_timer = new QTimer(this);
+    m_static_timer->setSingleShot(true);
+    m_static_timer->setInterval(150);
+    connect(m_static_timer, &QTimer::timeout, this, [this] {
+        m_static_force = true;
+        update();
+    });
+    m_anim_timer = new QTimer(this);
+    m_anim_timer->setInterval(33);
+    connect(m_anim_timer, &QTimer::timeout, this, [this] {
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        m_sampler.prune(now);
+        m_badges.prune(now);
+        sync_anim_timer();
+        update();
+    });
 }
 
-void TopoGraphWidget::set_state(const TopoState* state) {
-    m_state = state;
+void TopoGraphWidget::set_layout_style(TopoLayoutStyle style) {
+    if (m_layout_style == style) return;
+    m_layout_style = style;
+    m_layout_valid = false;
     relayout();
     update();
 }
 
-void TopoGraphWidget::relayout() {
+void TopoGraphWidget::set_anim_enabled(bool enabled) {
+    m_anim_enabled = enabled;
+    if (!enabled) clear_animations();
+}
+
+void TopoGraphWidget::clear_animations() {
+    m_sampler.clear();
+    m_badges.clear();
+    m_nw_ack_pairer.clear();
+    m_played_bees.clear();
+    sync_anim_timer();
+    update();
+}
+
+void TopoGraphWidget::sync_anim_timer() {
+    const bool want = m_anim_enabled && isVisible()
+        && (!m_sampler.empty() || !m_badges.empty());
+    if (want && !m_anim_timer->isActive()) m_anim_timer->start();
+    if (!want && m_anim_timer->isActive()) m_anim_timer->stop();
+}
+
+void TopoGraphWidget::showEvent(QShowEvent* e) {
+    QWidget::showEvent(e);
+    sync_anim_timer();
+}
+
+void TopoGraphWidget::hideEvent(QHideEvent* e) {
+    // 隐藏即清动画:回来时不补播积压帧,定时器随之停
+    m_sampler.clear();
+    m_badges.clear();
+    m_nw_ack_pairer.clear();
+    m_played_bees.clear();
+    sync_anim_timer();
+    QWidget::hideEvent(e);
+}
+
+void TopoGraphWidget::notify_frame_event(const TopoFrameAnimEvent& in_event) {
+    if (!m_anim_enabled || !isVisible() || !m_state) return;
+    TopoFrameAnimEvent event = in_event;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    // 南网发送方未知的 ACK 先配对推断发送方;配不上(超时/无同链路
+    // 已播放数据)不飞回程蜜蜂,去程蜜蜂到目的即消失。
+    if (event.ack_sender_unknown
+        && !m_nw_ack_pairer.resolve_ack(event))
+        return;
+    if (event.kind != TopoFrameAnimKind::Data)
+        m_nw_ack_pairer.prune_expired(event);
+    // 节点不在当前图上不播(广播只要求发送方在图上)。去程目的不在
+    // 图上时不登记配对/已播放表,其确认不单独飞回。
+    const bool on_graph = m_pos.contains(event.src_tei)
+        && (event.kind == TopoFrameAnimKind::Broadcast
+            || m_pos.contains(event.dst_tei));
+    if (!on_graph) return;
+    qint64 duration = 900;  // 广播喇叭
+    if (event.kind != TopoFrameAnimKind::Broadcast) {
+        const qreal dist = QLineF(m_pos.value(event.src_tei),
+                                  m_pos.value(event.dst_tei)).length();
+        duration = qBound<qint64>(qint64(450), qint64(dist * 1.6), qint64(950));
+    }
+    if (event.kind == TopoFrameAnimKind::Ack) {
+        // 回程门控与衔接(国网南网同口径):只认已实际播放的去程,
+        // 起飞不早于去程蜜蜂到达时刻。确认帧在抓包里只比数据帧
+        // 晚几毫秒,按当前时间起飞会与去程几乎同时出发、因果丢失;
+        // 去程被丢弃/不在图上时取不到登记,确认不单独飞(红叉徽标
+        // 是失败证据,仍按下面逻辑显示)。
+        qint64 arrival_ms = 0;
+        quint64 waits_for = 0;
+        if (m_played_bees.take_return(event, now, arrival_ms, waits_for)) {
+            const auto outcome = m_sampler.offer_at(
+                event, arrival_ms, now, duration, waits_for);
+            for (quint64 cid : outcome.cancelled_ids)
+                m_badges.cancel_bee(cid, now);
+            if (topo_anim::AnimSampler::is_failure(event)
+                && outcome.played())
+                add_fail_badge(event, qMax(now, arrival_ms), outcome.id, now);
+        } else if (topo_anim::AnimSampler::is_failure(event)) {
+            add_fail_badge(event, now, 0, now);
+        }
+        sync_anim_timer();
+        update();
+        return;
+    }
+    const auto outcome = m_sampler.offer_at(event, now, now, duration);
+    // 本帧挤掉去程连带取消排队回程:其未来红叉一并取消
+    for (quint64 cid : outcome.cancelled_ids)
+        m_badges.cancel_bee(cid, now);
+    if (event.kind == TopoFrameAnimKind::Data && outcome.played()) {
+        // 已播放(新起或合并)才登记:合并帧登记并入条目的到达时刻,
+        // 回程与那只蜂衔接;被同屏上限丢弃的不登记。
+        event.playback_played = true;
+        event.playback_arrival_ms = outcome.arrival_ms;
+        event.playback_id = outcome.id;
+        m_played_bees.record_data(event, outcome, now);
+        m_nw_ack_pairer.observe_data(event);
+    }
+    sync_anim_timer();
+    update();
+}
+
+void TopoGraphWidget::add_fail_badge(const TopoFrameAnimEvent& event,
+                                     qint64 start_ms, quint64 bee_id,
+                                     qint64 now_ms) {
+    // ACK 没收对:接收节点红叉徽标停留约 1.5s,失败证据不丢。
+    // 回程排队时徽标随回程起飞出现并关联回程号,回程被取消时
+    // 连带取消;同节点未来徽标排队,不改写当前徽标起始时刻。
+    m_badges.add(event.src_tei, event.failed_pb_mask,
+                 event.pb_index_base, start_ms, bee_id, now_ms);
+}
+
+namespace {
+/// @brief FNV-1a 混入一个 64 位值(签名计算用)
+inline quint64 sig_mix(quint64 h, quint64 v) {
+    for (int i = 0; i < 8; ++i) {
+        h ^= (v >> (8 * i)) & 0xFF;
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+}  // namespace
+
+void TopoGraphWidget::set_state(const TopoState* state) {
+    m_state = state;
+    // 签名:结构签名决定是否重排布局,外观签名决定静态层缓存是否失效。
+    // 每 200ms 刷新都全量重排+重绘是千节点卡顿根源(星形布局实测
+    // 约 294ms),签名未变时布局与静态层直接复用。
+    quint64 lsig = 1469598103934665603ULL;
+    quint64 psig = lsig;
+    if (state) {
+        lsig = sig_mix(lsig, quint64(m_layout_style));
+        QVector<quint16> teis;
+        teis.reserve(state->nodes.size());
+        for (auto it = state->nodes.begin(); it != state->nodes.end(); ++it)
+            teis.append(it.key());
+        std::sort(teis.begin(), teis.end());
+        for (quint16 tei : teis) {
+            const TopoNode& nd = state->nodes.value(tei);
+            lsig = sig_mix(lsig, tei);
+            lsig = sig_mix(lsig, nd.parent_tei);
+            psig = sig_mix(psig, tei);
+            psig = sig_mix(psig, nd.mac);
+            psig = sig_mix(psig, quint64(nd.status));
+            psig = sig_mix(psig, nd.link_type);
+            psig = sig_mix(psig, nd.rf_capable ? 1 : 0);
+            psig = sig_mix(psig, nd.is_rf ? 1 : 0);
+        }
+        QVector<quint64> pmacs;
+        for (auto it = state->pending.begin(); it != state->pending.end(); ++it)
+            pmacs.append(it.key());
+        std::sort(pmacs.begin(), pmacs.end());
+        for (quint64 mac : pmacs) {
+            lsig = sig_mix(lsig, mac);
+            const TopoNode& nd = state->pending.value(mac);
+            psig = sig_mix(psig, mac);
+            psig = sig_mix(psig, quint64(nd.status));
+            psig = sig_mix(psig, nd.link_type);
+            psig = sig_mix(psig, nd.is_rf ? 1 : 0);
+        }
+    }
+    m_paint_sig = psig;
+    if (!m_layout_valid || lsig != m_layout_sig) {
+        m_layout_sig = lsig;
+        relayout();
+    }
+    update();
+}
+
+void TopoGraphWidget::apply_star_layout(const QVector<quint16>& teis,
+                                        const QVector<quint64>& macs,
+                                        const QVector<int>& lvls,
+                                        const QVector<QPointF>& centers,
+                                        qreal canvas_w, qreal canvas_h) {
+    const qreal node_w = 140.0, node_h = 118.0;
     m_layout.clear();
     m_pos.clear();
-    if (!m_state) return;
+    for (int i = 0; i < teis.size(); ++i) {
+        m_layout.append({teis[i], macs[i], lvls[i],
+                         QPointF(centers[i].x() - node_w / 2,
+                                 centers[i].y() - node_h / 2)});
+        if (teis[i] != 0) m_pos[teis[i]] = centers[i];
+    }
+    m_canvas_w = canvas_w;
+    m_canvas_h = canvas_h;
+    m_layout_valid = true;
+    ++m_layout_applied_gen;  // 坐标已换:混入缓存键令静态层重建
+    if (m_fit_pending && !m_layout_gate.dirty()) {
+        m_fit_pending = false;
+        fit_view();
+    }  // 有补算在后时适配等补算结果,不按旧布局适配
+    update();
+}
+
+void TopoGraphWidget::relayout() {
+    if (!m_state) {
+        m_layout.clear();
+        m_pos.clear();
+        m_layout_valid = false;
+        ++m_layout_gen;  // 在飞的异步布局结果作废
+        m_layout_gate.invalidate();
+        return;
+    }
 
     const QHash<quint16, int> levels = m_state->compute_levels();
     // 按层级分组(仅记录有层级的节点)
@@ -354,6 +714,103 @@ void TopoGraphWidget::relayout() {
     const qreal icon_h = 64.0;    // 图标高
     const qreal label_h = 54.0;   // 标签区高(TEI + MAC 两行)
     const qreal node_h = icon_h + label_h;
+
+    if (m_layout_style == TopoLayoutStyle::Star) {
+        // 星形:CCO 居中,子节点围绕各自父节点成簇环绕(径向树扇区),
+        // 正在入网节点作为 CCO 的子节点环绕 CCO。快照在主线程取
+        // (纯值拷贝),坐标计算(径向树+碰撞分离,千节点实测约
+        // 294ms)移工作线程;旧布局先顶着,过期结果按代次丢弃。
+        QVector<quint16> teis;
+        QVector<quint64> macs;
+        QVector<int> lvls;
+        QHash<quint16, int> index_of;
+        for (int lv = 0; lv <= max_level; ++lv) {
+            QVector<quint16> tier = by_level.value(lv);
+            std::sort(tier.begin(), tier.end());
+            for (quint16 tei : tier) {
+                index_of[tei] = teis.size();
+                teis.append(tei); macs.append(0); lvls.append(lv);
+            }
+        }
+        const int root_index = index_of.value(kTeiCco, teis.isEmpty() ? -1 : 0);
+        QVector<int> parents;
+        for (int i = 0; i < teis.size(); ++i) {
+            if (i == root_index) { parents.append(-1); continue; }
+            const quint16 par = m_state->nodes.value(teis[i]).parent_tei;
+            parents.append(index_of.value(par, root_index));
+        }
+        for (auto it = m_state->pending.begin(); it != m_state->pending.end(); ++it) {
+            teis.append(0); macs.append(it.key());
+            lvls.append(1);
+            parents.append(root_index);
+        }
+        auto compute = [parents, root_index, node_w, node_h](
+                           QVector<QPointF>& centers,
+                           qreal& canvas_w, qreal& canvas_h) {
+            centers = topo_anim::star_tree_positions(parents, 170.0,
+                                                     node_w + 16.0);
+            for (QPointF& c : centers) c.setY(c.y() * 0.8);
+            if (!topo_anim::separate_node_overlaps(
+                    centers, node_w + 12.0, node_h + 12.0, root_index)) {
+                const QPointF root_c = root_index >= 0
+                    ? centers[root_index] : QPointF(0, 0);
+                for (int i = 0; i < centers.size(); ++i)
+                    if (i != root_index)
+                        centers[i] = root_c + (centers[i] - root_c) * 1.5;
+                topo_anim::separate_node_overlaps(
+                    centers, node_w + 12.0, node_h + 12.0, root_index);
+            }
+            qreal min_x = 0, min_y = 0, max_x = 0, max_y = 0;
+            for (const QPointF& c : centers) {
+                min_x = qMin(min_x, c.x()); max_x = qMax(max_x, c.x());
+                min_y = qMin(min_y, c.y()); max_y = qMax(max_y, c.y());
+            }
+            const qreal margin = 40.0;
+            const QPointF shift(margin + node_w / 2 - min_x,
+                                margin + node_h / 2 - min_y);
+            for (QPointF& c : centers) c += shift;
+            canvas_w = (max_x - min_x) + node_w + 2 * margin;
+            canvas_h = (max_y - min_y) + node_h + 2 * margin;
+        };
+        constexpr int kAsyncStarThreshold = 200;  // 小图同步算,免闪烁
+        if (teis.size() <= kAsyncStarThreshold) {
+            ++m_layout_gen;  // 同步结果为准,在飞旧结果作废
+            m_layout_gate.invalidate();
+            QVector<QPointF> centers;
+            qreal cw = 0, ch = 0;
+            compute(centers, cw, ch);
+            apply_star_layout(teis, macs, lvls, centers, cw, ch);
+            return;
+        }
+        // 在飞不另起:入网期签名每 200ms 变,作废在飞结果会让
+        // 千节点布局永远落不了地;只记脏,当前结果先应用再补算
+        if (!m_layout_gate.request()) return;
+        const quint64 gen = ++m_layout_gen;
+        QPointer<TopoGraphWidget> self(this);
+        QThreadPool::globalInstance()->start(
+            [self, gen, teis, macs, lvls, compute] {
+                QVector<QPointF> centers;
+                qreal cw = 0, ch = 0;
+                compute(centers, cw, ch);
+                if (!self) return;
+                QMetaObject::invokeMethod(
+                    self.data(),
+                    [self, gen, teis, macs, lvls, centers, cw, ch] {
+                        if (!self || gen != self->m_layout_gen) return;
+                        self->apply_star_layout(teis, macs, lvls,
+                                                centers, cw, ch);
+                        if (self->m_layout_gate.finish())
+                            self->relayout();  // 按最新签名补算一次
+                    },
+                    Qt::QueuedConnection);
+            });
+        return;
+    }
+
+    ++m_layout_gen;  // 层次同步布局为准,在飞星形旧结果作废
+    m_layout_gate.invalidate();
+    m_layout.clear();
+    m_pos.clear();
     const qreal hgap = 28.0;      // 同层水平间距
     const qreal vgap = 140.0;     // 层间垂直间距
     const qreal margin = 40.0;
@@ -391,14 +848,112 @@ void TopoGraphWidget::relayout() {
         }
     }
     m_canvas_h = margin * 2 + (max_level + 1) * vgap;
+    m_layout_valid = true;
+    ++m_layout_applied_gen;  // 坐标已换:混入缓存键令静态层重建
 }
 
 void TopoGraphWidget::paintEvent(QPaintEvent*) {
+    // 静态层(连线+节点)离屏缓存:动画约 30fps 时每帧全量重绘
+    // 千节点实测 47-69ms,超 33ms 预算;缓存命中时只贴图+画蜜蜂。
+    // 键含外观签名/视图变换/主题色/尺寸/聚焦,任一变化重建静态层。
+    if (m_state && !m_layout.isEmpty()) {
+        // 缓存签名混布局签名+应用代次:换代理/星形回填后必重建,
+        // 否则连线节点停旧位置而蜜蜂按新坐标飞向无节点处
+        const quint64 cache_sig = topo_anim::static_cache_sig(
+            m_paint_sig, m_layout_sig, m_layout_applied_gen);
+        quint64 key = cache_sig;
+        auto mix = [&key](quint64 v) {
+            for (int i = 0; i < 8; ++i) {
+                key ^= (v >> (8 * i)) & 0xFF;
+                key *= 1099511628211ULL;
+            }
+        };
+        mix(quint64(m_layout_style));
+        mix(quint64(qRound64(m_scale * 1e6)));
+        mix(quint64(qRound64(m_offset.x() * 100)));
+        mix(quint64(qRound64(m_offset.y() * 100)));
+        mix(quint64(width())); mix(quint64(height()));
+        mix(quint64(qRound64(devicePixelRatioF() * 100)));
+        quint64 misc = 1469598103934665603ULL;
+        auto mix_misc = [&misc](quint64 v) {
+            for (int i = 0; i < 8; ++i) {
+                misc ^= (v >> (8 * i)) & 0xFF;
+                misc *= 1099511628211ULL;
+            }
+        };
+        mix_misc(m_focus_tei);
+        mix_misc(quint64(palette().base().color().rgba()));
+        mix_misc(quint64(palette().text().color().rgba()));
+        mix_misc(quint64(palette().highlight().color().rgba()));
+        mix_misc(quint64(qHash(font().key())));
+        mix(misc);
+        const bool cache_usable = !m_static_cache.isNull()
+            && m_cache_sig == cache_sig && m_cache_misc == misc
+            && m_static_cache.size() == size() * devicePixelRatioF();
+        const bool view_only_change = cache_usable && key != m_static_key
+            && !m_static_force;
+        if (key != m_static_key && !view_only_change) {
+            m_static_cache = QPixmap(size() * devicePixelRatioF());
+            m_static_cache.setDevicePixelRatio(devicePixelRatioF());
+            m_static_cache.fill(Qt::transparent);
+            QPainter sp(&m_static_cache);
+            paint_static(sp);
+            m_static_key = key;
+            m_cache_sig = cache_sig;
+            m_cache_misc = misc;
+            m_cache_scale = m_scale;
+            m_cache_offset = m_offset;
+            m_static_force = false;
+        }
+        QPainter p(this);
+        if (view_only_change) {
+            // 平移/缩放进行中:旧静态图移位/缩放贴图顶着(边缘露
+            // 背景),停稳 150ms 后防抖重建。千节点平移逐帧重建
+            // 实测 21-37ms,贴图约 1ms。
+            p.fillRect(rect(), palette().base());
+            p.save();
+            p.translate(m_offset);
+            p.scale(m_scale / m_cache_scale, m_scale / m_cache_scale);
+            p.translate(-m_cache_offset);
+            p.drawPixmap(0, 0, m_static_cache);
+            p.restore();
+            m_static_timer->start();
+        } else {
+            p.drawPixmap(0, 0, m_static_cache);
+        }
+        if (m_anim_enabled && (!m_sampler.empty() || !m_badges.empty())) {
+            p.setRenderHint(QPainter::Antialiasing, true);
+            QPainterPath frame_path;
+            frame_path.addRoundedRect(
+                QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
+            p.setClipPath(frame_path);
+            p.translate(m_offset);
+            p.scale(m_scale, m_scale);
+            paint_animations(p, QDateTime::currentMSecsSinceEpoch());
+        }
+        return;
+    }
     QPainter p(this);
-    p.fillRect(rect(), palette().base());
+    paint_static(p);
+}
+
+void TopoGraphWidget::paint_static(QPainter& p) {
+    // 画布圆角外框(与相邻圆角表格一致):底色填圆角矩形,内容裁进圆角,
+    // 边框最后描一圈;内边距由节点布局边距保证,内容不贴角被裁
+    p.setRenderHint(QPainter::Antialiasing, true);
+    const QRectF frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    QPainterPath frame_path;
+    frame_path.addRoundedRect(frame, 10, 10);
+    p.fillPath(frame_path, palette().base());
+    p.save();
+    p.setClipPath(frame_path);
     if (!m_state || m_layout.isEmpty()) {
         p.setPen(palette().placeholderText().color());
         p.drawText(rect(), Qt::AlignCenter, trl::L("(无拓扑数据)"));
+        p.restore();
+        p.setPen(palette().mid().color());
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(frame_path);
         return;
     }
 
@@ -408,6 +963,14 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
     p.scale(m_scale, m_scale);
     const qreal node_w = 140.0, icon_h = 64.0, label_h = 54.0;
     const qreal node_h = icon_h + label_h;
+    // 可见世界矩形(外扩一节点):缩放平移时只画可见节点与连线
+    const QRectF visible_world =
+        QRectF(to_world(QPointF(0, 0)), to_world(QPointF(width(), height())))
+            .normalized()
+            .adjusted(-node_w, -node_h, node_w, node_h);
+    // 缩得太小标签已不可读:跳过三行文字(千节点适配全图时文字
+    // 是绘制大头),图标与连线保留,放大后自动恢复
+    const bool draw_labels = m_scale >= 0.30;
 
     // 1) 连线:正式节点父→子;正在入网节点连到 CCO
     //    连线颜色按子节点接入方式区分,从 palette 派生以适配深浅主题:
@@ -417,6 +980,10 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
     QColor edge_rf = hl;
     const int hue = hl.hue() >= 0 ? hl.hue() : 220;   // 无色相(灰)时按蓝
     edge_rf.setHsv((hue + 180) % 360, 210, 225);      // 蓝→琥珀(互补色),固定饱和度/明度保证两主题清晰
+    QColor edge_plc_a = edge_plc; edge_plc_a.setAlpha(200);
+    QColor edge_rf_a = edge_rf;   edge_rf_a.setAlpha(200);
+    const QPen pen_plc(edge_plc_a, 1.2);
+    const QPen pen_rf(edge_rf_a, 1.2);
     for (const NodePos& np : m_layout) {
         QPointF parent_center;
         bool child_is_rf = false;
@@ -437,16 +1004,26 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
             if (pit == m_pos.constEnd()) continue;
             parent_center = pit.value();
         }
-        const QPointF child_top(np.pos.x() + node_w / 2, np.pos.y());
-        const QPointF parent_bot(parent_center.x(), parent_center.y() + node_h / 2);
-        QColor edge = child_is_rf ? edge_rf : edge_plc;
-        edge.setAlpha(200);
-        p.setPen(QPen(edge, 1.2));
-        p.drawLine(parent_bot, child_top);
+        const QPointF child_center(np.pos.x() + node_w / 2,
+                                   np.pos.y() + node_h / 2);
+        const QPointF seg_a = (m_layout_style == TopoLayoutStyle::Star)
+            ? parent_center
+            : QPointF(parent_center.x(), parent_center.y() + node_h / 2);
+        const QPointF seg_b = (m_layout_style == TopoLayoutStyle::Star)
+            ? child_center
+            : QPointF(np.pos.x() + node_w / 2, np.pos.y());
+        // 线段包围盒剔除:两端视口外但横穿屏幕的长连线保留
+        if (!topo_anim::segment_visible(seg_a, seg_b, visible_world))
+            continue;
+        p.setPen(child_is_rf ? pen_rf : pen_plc);
+        p.drawLine(seg_a, seg_b);
     }
 
     // 2) 节点(CCO 路由器 / STA 电表三态 图标 + TEI/MAC 标签)
     for (const NodePos& np : m_layout) {
+        if (!visible_world.intersects(
+                QRectF(np.pos.x(), np.pos.y(), node_w, node_h)))
+            continue;
         const TopoNode* node = nullptr;
         if (np.tei == 0) {
             // 正在入网(关联请求)节点,按 MAC 查 pending
@@ -485,8 +1062,10 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
             const qreal ix = np.pos.x() + (node_w - icon_h) / 2;
             p.drawPixmap(QRectF(ix, np.pos.y(), icon_h, icon_h), *icon,
                          QRectF(0, 0, icon_h, icon_h));
+            // CCO 图标不分单双模(单双模只在标签第三行文字区分)
         }
 
+        if (!draw_labels) continue;
         // 标签区:第一行标题,第二行 MAC,第三行入网链路(载波/无线/未定)
         const QRectF label_rect(np.pos.x(), np.pos.y() + icon_h, node_w, label_h);
         const QColor tc = node->online()
@@ -506,10 +1085,119 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
         p.drawText(label_rect.adjusted(0, row_h, 0, -row_h), Qt::AlignCenter,
                    node->mac ? format_mac(node->mac) : QStringLiteral("MAC ?"));
         // 入网链路(表79/表160):读 link_type 而非 is_rf —— is_rf 是首次帧介质,不是入网链路
-        const QString link_txt = (node->link_type == LinkTypeUnknown)
+        // CCO 无入网链路,第三行显双模证据;无证据只说未见RF,
+        // 不断言单模(证据未到不等于单模);站点显入网链路同口径
+        const QString link_txt = is_cco
+                                   ? (node->rf_capable ? trl::L("双模") : trl::L("未见RF"))
+                                   : (node->link_type == LinkTypeUnknown)
                                    ? trl::L("未定|载波")
                                    : (node->link_type == LinkTypeRf ? trl::L("无线") : trl::L("载波"));
         p.drawText(label_rect.adjusted(0, 2 * row_h, 0, 0), Qt::AlignCenter, link_txt);
+    }
+
+    p.restore();
+    p.setPen(palette().mid().color());
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(frame_path);
+}
+
+void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
+    const qreal node_w = 140.0, node_h = 118.0;
+    for (const topo_anim::AnimSampler::Active& a : m_sampler.active()) {
+        if (!a.visible_at(now_ms)) continue;  // 排队等去程到达,未起飞不画
+        const TopoFrameAnimEvent& ev = a.event;
+        const qreal t = qBound(0.0, qreal(now_ms - a.start_ms)
+                                         / qreal(qMax<qint64>(1, a.duration_ms)),
+                               1.0);
+        auto sit = m_pos.constFind(ev.src_tei);
+        if (sit == m_pos.constEnd()) continue;
+        // 中继出发光环:中继节点先亮一圈紫环再出发,表明本跳由它转发
+        if (ev.is_relay && t < 0.45) {
+            const qreal rt = t / 0.45;
+            QColor ring(147, 51, 234, int(210 * (1.0 - rt)));
+            p.setPen(QPen(ring, 3.5));
+            p.setBrush(Qt::NoBrush);
+            const qreal rr = node_w * (0.30 + 0.42 * rt);
+            p.drawEllipse(sit.value(), rr, rr * node_h / node_w);
+        }
+        if (ev.kind == TopoFrameAnimKind::Broadcast) {
+            draw_megaphone(p, sit.value() + QPointF(node_w * 0.32, -node_h * 0.34),
+                           t, node_w * 0.5);
+            if (ev.is_relay)
+                draw_relay_badge(p, sit.value() + QPointF(-node_w * 0.36, -node_h * 0.38),
+                                 node_w * 0.11);
+            draw_merged_badge(p, sit.value() + QPointF(node_w * 0.40, -node_h * 0.44),
+                              a.merged_count, node_w * 0.11);
+            continue;
+        }
+        auto dit = m_pos.constFind(ev.dst_tei);
+        if (dit == m_pos.constEnd()) continue;
+        const QPointF from = sit.value(), to = dit.value();
+        // 拖尾:沿弧线回溯采样,越旧越淡越小
+        for (int k = 6; k >= 1; --k) {
+            const qreal tt = t - k * 0.035;
+            if (tt < 0.0) continue;
+            QColor c = (ev.kind == TopoFrameAnimKind::Ack)
+                ? (ev.ack_outcome == TopoAckOutcome::PbFailed
+                       ? QColor(220, 38, 38)          // 没收对:红拖尾
+                       : QColor(34, 197, 94))         // 接受 OK:绿拖尾
+                : ev.is_relay ? QColor(168, 85, 247)   // 中继紫色拖尾
+                              : QColor(250, 197, 46);
+            c.setAlpha(150 - k * 20);
+            p.setPen(Qt::NoPen);
+            p.setBrush(c);
+            const qreal r = node_w * 0.07 - k * node_w * 0.008;
+            p.drawEllipse(topo_anim::arc_point(from, to, tt), r, r);
+        }
+        const QPointF pos = topo_anim::arc_point(from, to, t);
+        const QPointF ahead = topo_anim::arc_point(from, to, qMin(1.0, t + 0.02));
+        const qreal angle = std::atan2(ahead.y() - pos.y(), ahead.x() - pos.x());
+        // 蜜蜂身长为节点宽一半,世界坐标绘制随视图缩放同步放大缩小;
+        // ACK 回程蜜蜂按结果着色:接受 OK 绿色、没收对红色,其余黄色
+        const QColor bee_color =
+            (ev.kind == TopoFrameAnimKind::Ack
+             && ev.ack_outcome == TopoAckOutcome::AllOk)
+                ? QColor(34, 197, 94)
+            : (ev.kind == TopoFrameAnimKind::Ack
+               && ev.ack_outcome == TopoAckOutcome::PbFailed)
+                ? QColor(239, 68, 68)
+                : QColor(250, 197, 46);
+        draw_bee(p, pos, angle, node_w * 0.5, now_ms, bee_color);
+        if (ev.is_relay)
+            draw_relay_badge(p, pos + QPointF(node_w * 0.20, -node_w * 0.20),
+                             node_w * 0.11);
+        draw_merged_badge(p, pos + QPointF(-node_w * 0.22, -node_w * 0.22),
+                          a.merged_count, node_w * 0.11);
+    }
+    // ACK 没收对红叉徽标:接收节点右上角,停留约 1.5s 后段淡出
+    for (const auto& b : m_badges.visible(now_ms)) {
+        auto it = m_pos.constFind(b.tei);
+        if (it == m_pos.constEnd()) continue;
+        const qreal age = qreal(now_ms - b.start_ms);
+        if (age < 0.0) continue;  // 随排队回程出现,不早于去程到达
+        const int alpha = age < 1100.0 ? 255
+                        : qMax(0, int(255 * (1500.0 - age) / 400.0));
+        if (alpha <= 0) continue;
+        const QPointF c = it.value() + QPointF(node_w * 0.36, -node_h * 0.38);
+        p.setPen(QPen(QColor(255, 255, 255, alpha), 2.5));
+        p.setBrush(QColor(220, 38, 38, alpha));
+        p.drawEllipse(c, 15.0, 15.0);
+        p.setPen(QPen(QColor(255, 255, 255, alpha), 4.0, Qt::SolidLine,
+                      Qt::RoundCap));
+        p.drawLine(c + QPointF(-7, -7), c + QPointF(7, 7));
+        p.drawLine(c + QPointF(7, -7), c + QPointF(-7, 7));
+        if (b.failed_pb_mask) {
+            QStringList pbs;
+            for (int i = 0; i < 4; ++i)
+                if (b.failed_pb_mask & (1u << i))
+                    pbs << QStringLiteral("PB%1").arg(i + b.pb_index_base);
+            QFont f = p.font();
+            f.setBold(true);
+            p.setFont(f);
+            p.setPen(QColor(220, 38, 38, alpha));
+            p.drawText(QRectF(c.x() - 60, c.y() + 16, 120, 20),
+                       Qt::AlignCenter, pbs.join(QLatin1Char(',')));
+        }
     }
 }
 
@@ -554,7 +1242,7 @@ void TopoGraphWidget::show_node_tip(const QPoint& global_pos, quint16 tei, quint
         node->link_type == LinkTypeUnknown ? trl::L("未定|载波")
         : (node->link_type == LinkTypeRf ? trl::L("无线") : trl::L("载波")));
     lines << QStringLiteral("%1: %2").arg(trl::L("双模"),
-        node->rf_capable ? trl::L("是") : trl::L("否"));
+        node->rf_capable ? trl::L("是") : trl::L("未见RF"));
     // 无线信号强度(仅 RF 帧携带过信号强度时显示;dBm 为档位下限估计)
     if (node->rssi_known)
         lines << QStringLiteral("%1: %2 dBm").arg(trl::L("信号强度")).arg(node->rssi_dbm);
@@ -635,19 +1323,21 @@ void TopoGraphWidget::wheelEvent(QWheelEvent* e) {
     // 以鼠标位置为锚点缩放:先用「旧 scale」反算鼠标下的世界坐标,
     // 再更新 scale 并重算偏移,使缩放前后鼠标下内容不动
     const QPointF world = to_world(e->position());
-    m_scale = qBound(0.2, m_scale * factor, 8.0);
+    // 下限与 fit_view 一致(0.05):fit 后外滚不反跳放大
+    m_scale = qBound(0.05, m_scale * factor, 8.0);
     m_offset = e->position() - world * m_scale;
     update();
     e->accept();
 }
 
 void TopoGraphWidget::fit_view() {
+    if (m_layout_gate.inflight()) m_fit_pending = true;  // 算完补适配
     if (m_canvas_w <= 0.0 || m_canvas_h <= 0.0)
         return;
     const qreal margin = 20.0;
     const qreal avail_w = qMax(1.0, (qreal)width() - 2.0 * margin);
     const qreal avail_h = qMax(1.0, (qreal)height() - 2.0 * margin);
-    m_scale = qBound(0.2, qMin(avail_w / m_canvas_w, avail_h / m_canvas_h), 8.0);
+    m_scale = qBound(0.05, qMin(avail_w / m_canvas_w, avail_h / m_canvas_h), 8.0);  // 下限须低于大画布 fit 所需,否则 fit 不满、内容漂移出界
     // 居中:缩放后的世界内容在控件内居中
     m_offset = QPointF(((qreal)width() - m_canvas_w * m_scale) / 2.0,
                        ((qreal)height() - m_canvas_h * m_scale) / 2.0);
@@ -702,7 +1392,7 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_teimac_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_teimac_table->verticalHeader()->setVisible(false);
     // 邻居表列(索引 7)用 HTML 代理渲染多色 TEI
-    m_teimac_table->setItemDelegateForColumn(7, new NeighborHtmlDelegate(this));
+    m_teimac_table->setItemDelegateForColumn(int(TeiMacColumn::Neighbors), new NeighborHtmlDelegate(this));
     // 双击邻居表单元格 → 弹出独立窗口显示邻居 TEI/MAC/层级
     connect(m_teimac_table, &QTableView::doubleClicked,
             this, &TopoWindow::on_teimac_double_clicked);
@@ -738,17 +1428,28 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
                     (value >= m_routes_table->verticalScrollBar()->maximum());
             });
 
-    // 右侧面板(TEI→MAC)
-    auto* teimac_panel = new QWidget(this);
+    // 右侧面板(TEI→MAC):方块圆角布局,整块装进圆角方块容器
+    auto* teimac_panel = new QFrame(this);
+    teimac_panel->setProperty("cardPane", true);
     auto* teimac_lay = new QVBoxLayout(teimac_panel);
-    teimac_lay->setContentsMargins(0, 0, 0, 0);
-    teimac_lay->addWidget(new QLabel(trl::L("TEI → MAC 映射"), teimac_panel));
+    teimac_lay->setContentsMargins(8, 8, 8, 8);
+    teimac_lay->setSpacing(6);
+    auto* teimac_title = new QLabel(trl::L("TEI → MAC 映射"), teimac_panel);
+    teimac_title->setProperty("cardTitle", true);
+    teimac_lay->addWidget(teimac_title);
     teimac_lay->addWidget(m_teimac_search);
     teimac_lay->addWidget(m_teimac_table, 1);
 
-    // 中央:图 + 右侧表
+    // 中央:图 + 右侧表,各为圆角方块,分割把手区即块间间隙
+    auto* graph_card = new QFrame(this);
+    graph_card->setProperty("cardPane", true);
+    auto* graph_lay = new QVBoxLayout(graph_card);
+    graph_lay->setContentsMargins(8, 8, 8, 8);
+    graph_lay->setSpacing(6);
+    graph_lay->addWidget(m_graph);
     auto* mid_split = new QSplitter(Qt::Horizontal, this);
-    mid_split->addWidget(m_graph);
+    mid_split->setHandleWidth(8);
+    mid_split->addWidget(graph_card);
     mid_split->addWidget(teimac_panel);
     mid_split->setStretchFactor(0, 3);
     mid_split->setStretchFactor(1, 2);
@@ -756,8 +1457,12 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     // 底部面板(路由变更)
     auto* routes_panel = new QWidget(this);
     auto* routes_lay = new QVBoxLayout(routes_panel);
-    routes_lay->setContentsMargins(0, 0, 0, 0);
-    routes_lay->addWidget(new QLabel(trl::L("路由变更记录(关联确认/关联指示/关联汇总指示/代理变更请求/代理变更/发现列表/离线指示/CCO重启/STA重启/断电事件/上电事件)"), routes_panel));
+    routes_lay->setContentsMargins(6, 6, 6, 6);
+    routes_lay->setSpacing(6);
+    auto* routes_title = new QLabel(trl::L("路由变更记录(关联确认/关联指示/关联汇总指示/代理变更请求/代理变更/发现列表/离线指示/CCO重启/STA重启/断电事件/上电事件)"), routes_panel);
+    routes_title->setProperty("cardTitle", true);
+    routes_title->setWordWrap(true);
+    routes_lay->addWidget(routes_title);
     routes_lay->addWidget(m_routes_filter);
     routes_lay->addWidget(m_routes_table, 1);
 
@@ -775,21 +1480,25 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     // 双击 → 追溯到帧:双击「首次帧」列跳首次出现的帧,双击「最近帧」(或其它列)跳最近一次的帧
     connect(m_anom_table, &QTableView::doubleClicked, this, [this](const QModelIndex& idx) {
         if (!idx.isValid() || !m_anom_model) return;
-        auto* it = m_anom_model->item(idx.row(), kAnomColFirstFrame);
+        auto* it = m_anom_model->item(idx.row(), int(AnomColumn::FirstFrame));
         if (!it) return;
         // 首次:第 0 列「首次帧」或第 7 列「首次时间」;其余列一律按"最近一次"处理
-        const bool to_first = (idx.column() == kAnomColFirstFrame
-                            || idx.column() == kAnomColFirstTime);
-        const qint64 frame = to_first ? it->data(Qt::UserRole + 2).toLongLong()
-                                      : it->data(Qt::UserRole).toLongLong();
-        const qint64 ms = to_first ? it->data(Qt::UserRole + 3).toLongLong()
-                                   : it->data(Qt::UserRole + 1).toLongLong();
+        const bool to_first = (AnomColumn(idx.column()) == AnomColumn::FirstFrame
+                            || AnomColumn(idx.column()) == AnomColumn::FirstTime);
+        const qint64 frame = to_first ? it->data(int(HistoryRole::FirstFrame)).toLongLong()
+                                      : it->data(int(HistoryRole::LastFrame)).toLongLong();
+        const qint64 ms = to_first ? it->data(int(HistoryRole::FirstMs)).toLongLong()
+                                   : it->data(int(HistoryRole::LastMs)).toLongLong();
         if (frame >= 0) emit request_history(frame, ms);
     });
     auto* anom_panel = new QWidget(this);
     auto* anom_lay = new QVBoxLayout(anom_panel);
-    anom_lay->setContentsMargins(0, 0, 0, 0);
-    anom_lay->addWidget(new QLabel(trl::L("异常/冲突记录(同一 MAC 多 TEI / 同一 TEI 多 MAC / 重启次数振荡 / NID 冲突)"), anom_panel));
+    anom_lay->setContentsMargins(6, 6, 6, 6);
+    anom_lay->setSpacing(6);
+    auto* anom_title = new QLabel(trl::L("异常/冲突记录(同一 MAC 多 TEI / 同一 TEI 多 MAC / 重启次数振荡 / NID 冲突)"), anom_panel);
+    anom_title->setProperty("cardTitle", true);
+    anom_title->setWordWrap(true);
+    anom_lay->addWidget(anom_title);
     anom_lay->addWidget(m_anom_table, 1);
 
     auto* bottom_tabs = new QTabWidget(this);
@@ -811,7 +1520,8 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_count_label = new QLabel(trl::L("在网节点：—"), this);
     m_count_label->setStyleSheet(QStringLiteral("QLabel { font-weight: bold; }"));
     top_lay->addWidget(m_count_label);
-    m_btn_live = new QPushButton(trl::L("回到实时"), this);
+    m_btn_live = new QPushButton(toolbar_icons::icon(ToolbarIcon::Goto),
+                                 trl::L("回到实时"), this);
     m_btn_live->setVisible(false);
     connect(m_btn_live, &QPushButton::clicked, this, [this] {
         m_pause_live = false;      // 恢复 TEI-MAC 交互暂停
@@ -820,19 +1530,69 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     top_lay->addWidget(m_btn_live);
     // 一键适应视图:缩小/拖拽后找回整张拓扑图;同时让本窗口各表列宽按内容重排一次
-    auto* btn_fit = new QPushButton(trl::L("适应视图"), this);
+    auto* btn_fit = new QPushButton(toolbar_icons::icon(ToolbarIcon::AutoFit),
+                                    trl::L("适应视图"), this);
     btn_fit->setToolTip(trl::L("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配"));
     connect(btn_fit, &QPushButton::clicked, this, [this] {
         m_graph->fit_view();
         fit_tables_once();
     });
     top_lay->addWidget(btn_fit);
+    // 布局风格选择(层次/星形)与帧动画开关,写入 config.ini [topo] 段
+    top_lay->addWidget(new QLabel(trl::L("布局:"), this));
+    m_layout_combo = new QComboBox(this);
+    m_layout_combo->addItem(toolbar_icons::icon(ToolbarIcon::Topology),
+                            trl::L("层次布局"),
+                            int(TopoLayoutStyle::Hierarchy));
+    m_layout_combo->addItem(toolbar_icons::icon(ToolbarIcon::StarLayout),
+                            trl::L("星形布局"),
+                            int(TopoLayoutStyle::Star));
+    {
+        const QString saved = appcfg::settings()
+            .value(QStringLiteral("topo/layout_style"),
+                   QStringLiteral("hierarchy")).toString();
+        const TopoLayoutStyle style = (saved == QLatin1String("star"))
+            ? TopoLayoutStyle::Star : TopoLayoutStyle::Hierarchy;
+        m_graph->set_layout_style(style);
+        m_layout_combo->setCurrentIndex(
+            m_layout_combo->findData(int(style)));
+    }
+    connect(m_layout_combo, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this](int idx) {
+        const auto style = TopoLayoutStyle(
+            m_layout_combo->itemData(idx).toInt());
+        m_graph->set_layout_style(style);
+        appcfg::settings().setValue(
+            QStringLiteral("topo/layout_style"),
+            style == TopoLayoutStyle::Star ? QStringLiteral("star")
+                                           : QStringLiteral("hierarchy"));
+        m_graph->fit_view();
+    });
+    top_lay->addWidget(m_layout_combo);
+    m_anim_check = new QCheckBox(trl::L("帧动画"), this);
+    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回"));
+    m_anim_check->setChecked(appcfg::settings()
+        .value(QStringLiteral("topo/frame_anim"), true).toBool());
+    m_graph->set_anim_enabled(m_anim_check->isChecked());
+    connect(m_anim_check, &QCheckBox::toggled, this, [this](bool on) {
+        m_graph->set_anim_enabled(on);
+        appcfg::settings().setValue(QStringLiteral("topo/frame_anim"), on);
+    });
+    top_lay->addWidget(m_anim_check);
+
+    // 底部状态栏:各层级节点数(与在网汇总同源刷新,见 update_count_label)
+    m_level_label = new QLabel(trl::L("层级节点数：—"), this);
+    m_level_label->setObjectName(QStringLiteral("topoLevelStatus"));
+    m_level_label->setStyleSheet(QStringLiteral(
+        "QLabel { border-top: 1px solid palette(mid); padding: 3px 6px; }"));
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(6, 6, 6, 6);
+    root->setContentsMargins(8, 8, 8, 8);
+    root->setSpacing(8);
     root->addLayout(top_lay);
     root->addWidget(mid_split, 1);
     root->addWidget(bottom_tabs, 1);
+    root->addWidget(m_level_label);
 
     // 节流刷新:高频拓扑事件只置脏标志,定时器批量刷新(防回放/采集卡顿)
     m_refresh_timer = new QTimer(this);
@@ -961,6 +1721,7 @@ void TopoWindow::set_current_nid(quint32 nid) {
         return;                     // 逻辑值未变 ⇒ 不重建内容（保持原有性能特性）
 
     m_current_nid = nid;
+    m_graph->clear_animations();
     setWindowTitle(QStringLiteral("NID:0x%1 TOPO").arg(nid, 0, 16));
     rebuild_all();
 }
@@ -1013,9 +1774,9 @@ void TopoWindow::fit_tables_once() {
         // 手动适配时改 Interactive 量一次内容宽并记住宽度,
         // 后续重建保持定宽,下次手动适配再重测(只随手动点击调整一次,
         // 不跟随刷新自适应;不还原回 Stretch,否则量出的宽度当场作废)。
-        const bool is_teimac_col7 = (view == m_teimac_table && cols > 7);
+        const bool is_teimac_col7 = (view == m_teimac_table && cols > int(TeiMacColumn::Neighbors));
         if (is_teimac_col7)
-            hh->setSectionResizeMode(7, QHeaderView::Interactive);
+            hh->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Interactive);
         // 只处理"固定宽度(Interactive)"的列:ResizeToContents 的列本来就随内容自适应,
         // 其余 Stretch 的列随窗口伸缩,不在此处理。
         QVector<int> fixed_cols;
@@ -1029,7 +1790,7 @@ void TopoWindow::fit_tables_once() {
             else if (hh->sectionSize(c) > kMaxColWidth) hh->resizeSection(c, kMaxColWidth);
         }
         if (is_teimac_col7)
-            m_teimac_col7_fit_width = hh->sectionSize(7);
+            m_teimac_col7_fit_width = hh->sectionSize(int(TeiMacColumn::Neighbors));
     }
 }
 
@@ -1094,10 +1855,10 @@ void TopoWindow::rebuild_anomaly_table() {
             auto* c0 = new QStandardItem(QString::number(a.first_frame));
             // 双击追溯:UserRole 存最近一次(帧/时间),UserRole+2/+3 存首次(帧/时间),
             // 由双击列号选择(首次帧列 → 首次;最近帧列/其它列 → 最近)
-            c0->setData(QVariant::fromValue(a.last_frame), Qt::UserRole);
-            c0->setData(QVariant::fromValue(a.last_ms), Qt::UserRole + 1);
-            c0->setData(QVariant::fromValue(a.first_frame), Qt::UserRole + 2);
-            c0->setData(QVariant::fromValue(a.first_ms), Qt::UserRole + 3);
+            c0->setData(QVariant::fromValue(a.last_frame), int(HistoryRole::LastFrame));
+            c0->setData(QVariant::fromValue(a.last_ms), int(HistoryRole::LastMs));
+            c0->setData(QVariant::fromValue(a.first_frame), int(HistoryRole::FirstFrame));
+            c0->setData(QVariant::fromValue(a.first_ms), int(HistoryRole::FirstMs));
             // "次数"列在各类里含义不同(A/B/NID 冲突次数、C 往返次数、D 差异组合数):
             // 逐类给文本与说明,避免把"往返 20 次"误读成"重启 20 次"
             QString trips_txt = QString::number(a.trips);
@@ -1153,10 +1914,18 @@ void TopoWindow::rebuild_all() {
     update_count_label();
 }
 
+void TopoWindow::notify_frame_event(const TopoFrameAnimEvent& event) {
+    // 历史回放/暂停/隐藏时不飞;非当前 NID 不播(0=帧无网络号,放行)
+    if (m_hist_mode || m_pause_live || !isVisible()) return;
+    if (event.nid != 0 && event.nid != m_current_nid) return;
+    m_graph->notify_frame_event(event);
+}
+
 void TopoWindow::show_history(const QHash<quint32, TopoState>& hist, bool active,
                               qint64 frame_index, qint64 frame_ms) {
     m_hist_states = hist;
     m_hist_mode = active;
+    m_graph->clear_animations();  // 回放冻结,不播动画
     m_hist_frame = active ? frame_index : -1;
     if (active) {
         m_mode_label->setText(
@@ -1170,6 +1939,7 @@ void TopoWindow::show_history(const QHash<quint32, TopoState>& hist, bool active
 }
 
 void TopoWindow::show_live() {
+    m_graph->clear_animations();
     m_hist_mode = false;
     m_pause_live = false;   // 恢复 TEI-MAC 交互暂停
     m_hist_states.clear();
@@ -1200,6 +1970,7 @@ void TopoWindow::update_count_label() {
     // 避免把"没抓到网络"误读成"0 个在线节点"。
     if (!st || !st->has_topology_content()) {
         m_count_label->setText(trl::L("在网节点：—"));
+        if (m_level_label) m_level_label->setText(trl::L("层级节点数：—"));
         return;
     }
     const TopoOnlineCounts counts = st->online_counts();
@@ -1207,6 +1978,26 @@ void TopoWindow::update_count_label() {
                                .arg(counts.online)
                                .arg(counts.online_going)
                                .arg(counts.offline));
+    if (m_level_label) {
+        const QHash<quint16, int> levels = st->compute_levels();
+        QMap<int, int> by_level;
+        int unknown = 0;
+        for (auto it = st->nodes.constBegin(); it != st->nodes.constEnd(); ++it) {
+            const auto lv = levels.constFind(it.key());
+            if (lv == levels.constEnd()) ++unknown;
+            else ++by_level[lv.value()];
+        }
+        QStringList parts;
+        for (auto it = by_level.constBegin(); it != by_level.constEnd(); ++it)
+            parts.append(QStringLiteral("L%1 %2").arg(it.key()).arg(it.value()));
+        if (!st->pending.isEmpty())
+            parts.append(trl::L("入网中 %1").arg(st->pending.size()));
+        if (unknown > 0)
+            parts.append(trl::L("层级未知 %1").arg(unknown));
+        m_level_label->setText(parts.isEmpty()
+            ? trl::L("层级节点数：—")
+            : trl::L("层级节点数：%1").arg(parts.join(QStringLiteral(" · "))));
+    }
 }
 
 void TopoWindow::pause_live() {
@@ -1349,8 +2140,8 @@ void TopoWindow::append_routes_rows(const TopoState* st, const QString& filter,
         // 首列序号:对应主界面帧列表的帧序号;UserRole 存帧序号/时间点供双击追溯
         // (过滤可能跳过行,不能用行号反推事件下标)
         QStandardItem* seq_item = new QStandardItem(QString::number(e.frame_index));
-        seq_item->setData(e.frame_index, Qt::UserRole);
-        seq_item->setData(e.epoch_ms, Qt::UserRole + 1);
+        seq_item->setData(e.frame_index, int(HistoryRole::LastFrame));
+        seq_item->setData(e.epoch_ms, int(HistoryRole::LastMs));
         row << seq_item
             << new QStandardItem(time)
             << new QStandardItem(kind)
@@ -1366,8 +2157,8 @@ void TopoWindow::on_routes_double_clicked(const QModelIndex& idx) {
     if (!idx.isValid() || !m_routes_model) return;
     const QStandardItem* seq_item = m_routes_model->item(idx.row(), 0);
     if (!seq_item) return;
-    const qint64 frame = seq_item->data(Qt::UserRole).toLongLong();
-    const qint64 ms = seq_item->data(Qt::UserRole + 1).toLongLong();
+    const qint64 frame = seq_item->data(int(HistoryRole::LastFrame)).toLongLong();
+    const qint64 ms = seq_item->data(int(HistoryRole::LastMs)).toLongLong();
     if (frame < 0) return;
     emit request_history(frame, ms);
 }
@@ -1381,7 +2172,7 @@ void TopoWindow::on_teimac_double_clicked(const QModelIndex& idx) {
     const quint16 sta_tei = (quint16)tei_item->data(Qt::UserRole).toUInt();
 
     // 非邻居表列(TEI/MAC/入网链路/双模/状态/层级/代理 TEI)双击 → 跳转到 TOPO 图对应 STA
-    if (idx.column() != 7) {
+    if (TeiMacColumn(idx.column()) != TeiMacColumn::Neighbors) {
         if (sta_tei != 0)
             m_graph->focus_node(sta_tei);
         return;
@@ -1480,7 +2271,7 @@ void TopoWindow::on_teimac_double_clicked(const QModelIndex& idx) {
         const QString s_link = node.link_type == LinkTypeUnknown
             ? trl::L("未定|载波")
             : (node.link_type == LinkTypeRf ? trl::L("无线") : trl::L("载波"));
-        const QString s_dual = node.rf_capable ? trl::L("是") : trl::L("否");
+        const QString s_dual = node.rf_capable ? trl::L("是") : trl::L("未见RF");
         const QString s_snr = snrs_me.contains(nb) ? QString::number(snrs_me.value(nb)) : QStringLiteral("—");
         const QString s_rssi = node.rssi_known ? QString::number(node.rssi_dbm) : QStringLiteral("—");
         const bool up_p = rates_me.contains(nb);
@@ -1528,6 +2319,7 @@ void TopoWindow::on_teimac_double_clicked(const QModelIndex& idx) {
         trl::L("上行 = 对方发给我的成功率（数据来自我的发现列表报文）") + QStringLiteral("\n")
         + trl::L("下行 = 我发给对方的成功率（数据来自邻居的发现列表报文）"), dlg);
     legend->setWordWrap(true);
+    legend->setProperty("panelNote", true);
     lay->addWidget(legend);
     auto* view = new QTableView(dlg);
     view->setModel(model);
@@ -1548,7 +2340,7 @@ void TopoWindow::highlight_history_row() {
     // 首列 UserRole 存帧序号(过滤可能跳行,不能按行号反推)
     for (int r = 0; r < m_routes_model->rowCount(); ++r) {
         const QStandardItem* seq_item = m_routes_model->item(r, 0);
-        if (seq_item && seq_item->data(Qt::UserRole).toLongLong() == m_hist_frame) {
+        if (seq_item && seq_item->data(int(HistoryRole::LastFrame)).toLongLong() == m_hist_frame) {
             m_routes_table->selectRow(r);  // 该行双击时本就可见,不强制滚动
             return;
         }
@@ -1617,12 +2409,12 @@ void TopoWindow::rebuild_teimac_table() {
     // 重新设置一次,保证列宽策略始终生效。
     // 例外:手动适配过(m_teimac_col7_fit_width >= 0)时保持 Interactive
     // 定宽,不回 Stretch,宽度只随下次手动适配重测。
-    if (m_teimac_table->horizontalHeader()->count() > 7) {
+    if (m_teimac_table->horizontalHeader()->count() > int(TeiMacColumn::Neighbors)) {
         if (m_teimac_col7_fit_width >= 0) {
-            m_teimac_table->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Interactive);
-            m_teimac_table->horizontalHeader()->resizeSection(7, m_teimac_col7_fit_width);
+            m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Interactive);
+            m_teimac_table->horizontalHeader()->resizeSection(int(TeiMacColumn::Neighbors), m_teimac_col7_fit_width);
         } else {
-            m_teimac_table->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
+            m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Stretch);
         }
     }
 
@@ -1699,7 +2491,7 @@ void TopoWindow::rebuild_teimac_table() {
         const QString s_link = node.link_type == LinkTypeUnknown
             ? trl::L("未定|载波")
             : (node.link_type == LinkTypeRf ? trl::L("无线") : trl::L("载波"));
-        const QString s_dual = node.rf_capable ? trl::L("是") : trl::L("否");
+        const QString s_dual = node.rf_capable ? trl::L("是") : trl::L("未见RF");
 
         if (!search.isEmpty()) {
             if (!s_tei.contains(search, Qt::CaseInsensitive) &&
@@ -1730,7 +2522,7 @@ void TopoWindow::rebuild_teimac_table() {
         const QString s_neighbors = QStringLiteral("-");  // 未分配 TEI,无发现列表
         const QString s_parent = QStringLiteral("1");
         const QString s_link = trl::L("未定|载波");   // 入网中节点链路未定
-        const QString s_dual = trl::L("否");
+        const QString s_dual = node.rf_capable ? trl::L("是") : trl::L("未见RF");
         if (!search.isEmpty()) {
             if (!s_tei.contains(search, Qt::CaseInsensitive) &&
                 !s_mac.contains(search, Qt::CaseInsensitive))

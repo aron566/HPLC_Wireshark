@@ -20,8 +20,11 @@ class QDockWidget;
 class QTabWidget;
 #include "iprotocolparser.h"
 #include "commconfigdialog.h"
+#include "serialwatch.h"
 #include "topo_state.h"
 #include "topo_controller.h"
+#include "stattiles.h"
+#include "channeltimeline.h"
 
 class QComboBox;
 class UpdateMirrorResolver;
@@ -35,11 +38,15 @@ class QPlainTextEdit;
 class QSplitter;
 class QStatusBar;
 class QCheckBox;
+class QSystemTrayIcon;
+class SerialPortWatcher;
 class QPushButton;
 class QDragEnterEvent;
 class QDropEvent;
 
 class McpLauncher;
+class PipelineWidget;
+class ChannelTimeline;
 class PacketListModel;
 class ExportService;
 class CaptureController;
@@ -109,12 +116,19 @@ private slots:
     void on_plugin_loaded(const PluginLoadedInfo& info);  // 插件就绪 → 建功能面板
     void on_plugin_status_changed(const QString& plugin_id,
                                   const QString& status);  // 插件注销/注册到达 → 分发器热回退/切换(A-8)
+    void on_serial_ports_changed(const SerialSnapshot& added,
+                                 const SerialSnapshot& removed);  ///< 串口拔插确认 → 系统通知
+    void on_serial_resource_error(const QString& port_name,
+                                  const QString& message, quint64 session);
+    ///< 采集中串口断开 → 停采集+通知(会话号已在 Reader 层过滤旧会话)
     void on_choose_plugin_dir();                  // 插件菜单:选择插件目录
     void on_open_plugin_market();                 // 插件菜单:插件市场
 
 protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
 
 private:
     void build_ui();
@@ -127,8 +141,15 @@ private:
     bool confirm_protocol_rebuild();       // 协议变更提示,返回是否立即生效
     bool external_selection_unavailable(); // 选中外置协议但插件不可用:状态栏提示并返回 true(拒绝开始采集)
     void update_selection_delta();  // 选中两行算时间差(NTB 优先,与本地差>3s 时降级本地时间)
+    void feed_timeline(const QVector<PacketEntry>& entries);  // 一批帧喂信道时间轴(段内 NTB 展开/断段判定)
+    void on_timeline_hovered(qint64 frame_index);  // 示波器悬浮 → 字段树浮窗(缓存最近一帧)
+    void reset_timeline_segment();  // 清空/新采集:时间轴断段状态归零(下一帧起新段)
     void open_topo_window();        // 打开/聚焦拓扑独立窗口(多 NID 下拉切换)
     void setup_plugin_ui();         // 插件 dock/菜单 + manager 信号接线(面板/跳帧/弹表格)
+    void setup_tray();              // 常驻托盘图标(系统通知载体;不支持时回退状态栏)
+    void update_stat_title();       // 捕获状态同步窗口标题后缀+托盘悬浮提示(无帧恢复原标题)
+    void notify_user(const QString& title, const QString& body, bool warning = false);
+    void watch_dialog_ports(CommConfigDialog& dlg);  // 对话框开着时串口列表自动刷新
 
 signals:
 
@@ -161,8 +182,18 @@ private:
     QByteArray     m_raw_bytes;       ///< 当前帧原始字节(右键复制用)
 
     QLabel*        m_status_left;
-    QLabel*        m_status_mid;    ///< 状态栏中间:选中两行时间差显示
+    QLabel*        m_status_mid;    ///< 状态栏中间:选中两行时间差(选中时让位显示,平时隐藏)
+    PipelineWidget* m_pipeline = nullptr;  ///< 状态栏中间:收帧流水线动画(时间差显示时隐藏)
     QLabel*        m_status_right;
+    ChannelTimeline* m_timeline = nullptr;  ///< 信道示波器绘制控件(装在容器 dock 内)
+    QDockWidget*   m_timeline_dock = nullptr;  ///< 示波器容器:顶部停靠,可拖出独立展开
+    QAction*       m_act_timeline = nullptr;  ///< 分析菜单「信道时间轴」勾选项
+    QAction*       m_act_timeline_float = nullptr;  ///< 分析菜单「独立展开」勾选项
+    QWidget*       m_tl_hover_popup = nullptr;  ///< 示波器悬浮字段树浮窗(摘要头+字段树)
+    QLabel*        m_tl_hover_head = nullptr;   ///< 浮窗摘要头
+    ProtocolTree*  m_tl_hover_tree = nullptr;   ///< 浮窗字段树(复用协议树构建,限高可滚)
+    QTimer*        m_tl_hover_hide = nullptr;   ///< 浮窗自动隐藏
+    qint64         m_tl_hover_index = -1;       ///< 浮窗缓存的帧序号(同帧不重建树)
 
     CaptureController* m_capture;   ///< 采集控制(Reader + 解析 dispatcher)
     bool    m_external_ui_active = false;  ///< A-2:宿主五视图当前因外置解析器隐藏中
@@ -177,6 +208,8 @@ private:
     QStringList   m_plugin_search_dirs;           ///< 插件搜索目录(市场安装目录+命令行目录)
     TopoWindow*    m_topo_window = nullptr;       ///< 拓扑独立窗口(懒创建)
     McpLauncher*   m_mcp_launcher = nullptr;      ///< MCP 小工具启动器(MCP 菜单)
+    SerialPortWatcher* m_serial_watcher = nullptr;  ///< 串口拔插轮询监视
+    QSystemTrayIcon* m_tray = nullptr;              ///< 常驻托盘图标(拔插/断开通知)
     TopoController* m_topo_controller = nullptr;
     quint64        m_topo_request_id = 0;
     bool   m_topo_hist_active = false;            ///< TOPO 历史回放(冻结)模式
@@ -192,6 +225,20 @@ private:
 
     EntryBuilder     m_entry_builder;  ///< 条目构建(序号/Delta 链,GUI 侧补齐预构建条目)
     std::atomic<int> m_pending_count{0};  ///< pending 帧数(原子,阈值触发同步 flush 用)
+
+    // 流水线采样:帧率由模型总数差分平滑(refresh_status_bar 周期喂入)
+    qint64 m_pipe_last_total = 0;   ///< 上次采样的模型总帧数
+    qint64 m_pipe_last_ms = 0;      ///< 上次采样时刻(epoch ms,0=未采样)
+    double m_pipe_fps = 0.0;
+    QString m_last_disconnect_port;  ///< 断开通知去重:口名
+    qint64 m_last_disconnect_ms = 0;  ///< 断开通知去重:时刻        ///< 平滑后每秒帧数
+    // 捕获状态采样:最近一帧物理元信息(feed_timeline 批量更新)+帧率/完整度
+    // (refresh 周期补齐),只供标题后缀与托盘悬浮,主界面不设方块条
+    stat_tiles::Sample m_stat_sample;
+
+    // 信道时间轴相对时间喂数:段首为零点,按帧间实际间隔落点,
+    // 墙钟与回放速率不参与(见 channel_timeline::Feeder)
+    channel_timeline::Feeder m_tl_feeder;
 };
 
 #endif  // BPLC_MAINWINDOW_H

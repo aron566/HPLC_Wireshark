@@ -3,6 +3,10 @@
 // frame also carries meta/mpdu (full proto fields)/msduState/filter/
 // displayContext; return may add msduState/msdu/topoEvent (see HOST_API.md §4)
 
+// 帧型(bplcframe.h MpduFrameType:Sof=1);示例协议首字节魔数
+var FRAME_TYPE_SOF = 1;
+var ECHO_MAGIC_FIRST_BYTE = 0xAA;
+
 function get_info() {
     return {
         protocolId: "JSECHO_2024",
@@ -42,7 +46,7 @@ function parse(frame) {
 
     // Simple check: only accept frames whose first byte is 0xAA
     // (demonstrates the reject path)
-    if (bytes[0] !== 0xAA) {
+    if (bytes[0] !== ECHO_MAGIC_FIRST_BYTE) {
         return { accept: false, rejectReason: "first byte != 0xAA" };
     }
 
@@ -50,7 +54,7 @@ function parse(frame) {
         accept: true,
         summary: "JSEcho: " + bytes.length + " bytes",
         mpdu: {
-            frameType: 1,
+            frameType: FRAME_TYPE_SOF,
             srcTei: bytes.length > 2 ? bytes[2] : 0,
             dstTei: bytes.length > 3 ? bytes[3] : 0
         },

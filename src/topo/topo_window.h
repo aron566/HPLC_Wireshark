@@ -4,6 +4,7 @@
 #ifndef BPLC_TOPO_WINDOW_H
 #define BPLC_TOPO_WINDOW_H
 
+#include "topo_anim.h"
 #include "topo_state.h"
 #include <QComboBox>
 #include <QHash>
@@ -16,6 +17,8 @@ class QPushButton;
 class QTableView;
 class QStandardItemModel;
 class QPixmap;
+class QCheckBox;
+class QPainter;
 class QTimer;
 class QEvent;
 
@@ -56,9 +59,24 @@ public:
     void fit_view();
     /// @brief 聚焦某个 STA 节点:平移视图使其居中并高亮(TEI-MAC 表双击跳转用)
     void focus_node(quint16 tei);
+    /// @brief 切换布局风格(层次/星形),立即重排
+    void set_layout_style(TopoLayoutStyle style);
+    TopoLayoutStyle layout_style() const { return m_layout_style; }
+    /// @brief 帧动画开关(关时清掉在播动画并停定时器)
+    void set_anim_enabled(bool enabled);
+    bool anim_enabled() const { return m_anim_enabled; }
+    /// @brief 旁路接收一帧动画事件(蜜蜂/喇叭/ACK 红叉)
+    /// @details 调用方(MainWindow)对每帧归一出的事件逐个调用;采样合并、
+    ///          同屏上限与失败优先在此内部处理,调用方无需限流。
+    ///          窗口不可见/动画关闭/节点不在图上时静默丢弃。
+    void notify_frame_event(const TopoFrameAnimEvent& event);
+    /// @brief 清掉全部在播动画与红叉徽标(回放/隐藏/切 NID 时)
+    void clear_animations();
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void showEvent(QShowEvent*) override;
+    void hideEvent(QHideEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
@@ -66,7 +84,33 @@ protected:
 
 private:
     /// @brief 计算节点布局坐标(世界坐标,自上而下层次树)
+    /// @details 结构签名(节点集/父子关系/入网中集合/布局风格)未变时
+    ///          直接复用上次布局,不随每 200ms 刷新重算;星形大图布局
+    ///          移工作线程,旧布局先顶着,过期结果按代次丢弃。
     void relayout();
+    /// @brief 静态层(连线+节点)离屏缓存绘制,动画帧只叠加蜜蜂层
+    void paint_static(QPainter& p);
+    quint64 m_layout_sig = 0;    ///< 上次布局的结构签名
+    bool m_layout_valid = false; ///< m_layout 是否已按 m_layout_sig 算好
+    quint64 m_paint_sig = 0;     ///< 影响静态层外观的字段签名(set_state 时算)
+    quint64 m_layout_gen = 0;    ///< 异步布局代次(过期结果丢弃)
+    quint64 m_layout_applied_gen = 0;  ///< 布局应用代次(混入静态缓存键)
+    topo_anim::AsyncLayoutGate m_layout_gate;  ///< 在飞不另起,完成补算
+    bool m_fit_pending = false;  ///< 布局算完后补做 fit_view
+    QPixmap m_static_cache;      ///< 静态层离屏图(控件尺寸)
+    quint64 m_static_key = 0;    ///< 静态层缓存键(签名+视图+主题+尺寸)
+    quint64 m_cache_sig = 0;     ///< 缓存图对应的外观签名
+    quint64 m_cache_misc = 0;    ///< 缓存图对应的聚焦/主题/字体签名
+    qreal m_cache_scale = 1.0;   ///< 缓存图对应的缩放
+    QPointF m_cache_offset;      ///< 缓存图对应的平移
+    bool m_static_force = false; ///< 防抖到期强制重建静态层
+    QTimer* m_static_timer = nullptr; ///< 平移缩放停稳后重建静态层
+    /// @brief 应用星形布局结果(主线程;centers 与 teis/macs/lvls 同序)
+    void apply_star_layout(const QVector<quint16>& teis,
+                           const QVector<quint64>& macs,
+                           const QVector<int>& lvls,
+                           const QVector<QPointF>& centers,
+                           qreal canvas_w, qreal canvas_h);
     /// @brief widget 坐标 → 世界坐标(逆缩放/平移)
     QPointF to_world(const QPointF& w) const;
     /// @brief 命中世界坐标处的节点(返回 tei + mac;无命中返回 false)
@@ -94,6 +138,22 @@ private:
     qreal   m_scale = 1.0;    ///< 缩放比例
     qreal   m_canvas_w = 400.0;
     qreal   m_canvas_h = 300.0;
+    TopoLayoutStyle m_layout_style = TopoLayoutStyle::Hierarchy;
+    // ---- 帧动画(蜜蜂/喇叭/红叉):定时器仅有动画且可见时约 30fps ----
+    bool m_anim_enabled = true;
+    topo_anim::AnimSampler m_sampler;
+    topo_anim::NwAckPairer m_nw_ack_pairer;  ///< 南网 ACK 发送方配对(同链路帧长预留窗)
+    topo_anim::PlayedBeeRegistry m_played_bees;  ///< 已播放去程登记(回程门控/衔接)
+    topo_anim::FailBadgeQueue m_badges;  ///< 红叉队列(同节点按时刻排队)
+    QTimer* m_anim_timer = nullptr;
+    /// @brief 按在播状态启停动画定时器
+    void sync_anim_timer();
+    /// @brief 画在播动画与红叉徽标(世界坐标,节点绘制之后)
+    void paint_animations(QPainter& p, qint64 now_ms);
+    /// @brief 接收节点红叉徽标(同节点排队;start 可为未来=随回程出现)
+    void add_fail_badge(const TopoFrameAnimEvent& event, qint64 start_ms,
+                        quint64 bee_id, qint64 now_ms);
+
     QPointF m_drag_start;     ///< 拖拽起点(widget 坐标)
     QPointF m_press_widget;   ///< 按下位置(判断点击 vs 拖拽)
     bool    m_dragging = false;
@@ -136,6 +196,11 @@ public:
     void show_live();
     /// @brief 是否处于历史回放(冻结)模式
     bool history_mode() const { return m_hist_mode; }
+    /// @brief 旁路接收一帧动画事件,MainWindow 对每帧归一事件逐个调用
+    /// @details 事件来自 make_topo_frame_input(entry).anim_events;历史回放/
+    ///          暂停/窗口隐藏/动画关闭/非当前 NID 时静默丢弃,调用方无需
+    ///          判断模式、无需限流(采样合并在图控件内)。
+    void notify_frame_event(const TopoFrameAnimEvent& event);
 
 signals:
     /// @brief 用户点击"回到实时"按钮
@@ -191,7 +256,10 @@ private:
     NidComboBox*        m_nid_combo;
     QLabel*             m_mode_label = nullptr;  ///< 模式标签:实时 / 历史回放 @ #N
     QLabel*             m_count_label = nullptr; ///< 在网节点数汇总:顶部工具栏 NID 下拉框旁
+    QLabel*             m_level_label = nullptr; ///< 底部状态栏:各层级节点数
     QPushButton*        m_btn_live = nullptr;    ///< 回到实时按钮(仅回放模式可见)
+    QComboBox*          m_layout_combo = nullptr; ///< 布局风格选择(层次/星形)
+    QCheckBox*          m_anim_check = nullptr;   ///< 帧动画开关
     TopoGraphWidget*    m_graph;
     QTableView*         m_routes_table;
     QStandardItemModel* m_routes_model;

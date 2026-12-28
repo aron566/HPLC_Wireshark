@@ -8,6 +8,7 @@
 #include "pb_crc_text.h"  // PB CRC 文案唯一实现(与 CSV 导出共用)
 #include "info_text.h"    // Info 列文案唯一实现(与 CSV 导出共用)
 #include "common/msdu_crc_state.h"   // MSDU CRC32 三态唯一实现(与 parser 共用)
+#include "../protocol/nw_protocol/nw_2026/nw_2026_msdu_parser.h"  // NW_2026_PacketType/AckNackBid(南网应用层帧类型/确认否认 BID,2021 同值)
 #include <algorithm>
 #include <climits>
 #include <cstdint>
@@ -44,9 +45,6 @@ struct I18nReg {
 };
 const I18nReg g_i18n_reg_pktlist;
 
-constexpr quint8 kAppPacketAckNack = 0x0;   ///< 帧类型域=确认/否认
-constexpr quint8 kBidConfirm       = 0x00;  ///< BID=确认(ACK)
-constexpr quint8 kBidDeny          = 0x01;  ///< BID=否认(NACK)
 
 using namespace pbcrc;  // PB CRC 文案唯一实现见 common/pb_crc_text.h
 
@@ -414,10 +412,11 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
             return QColor(224, 64, 64);
         if (e.msdu.present && e.msdu.mme_type != kMMeTypeNone)
             return mme_color(e.msdu.mme_type);
-        if (e.msdu.present && e.msdu.business_id != 0xFF) {
-            if (e.msdu.app_packet_type == kAppPacketAckNack) {
-                if (e.msdu.business_id == kBidConfirm) return QColor(46, 214, 106);   // 确认(ACK)亮绿
-                if (e.msdu.business_id == kBidDeny)    return QColor(224, 64, 64);    // 否认(NACK)红
+        if (e.msdu.present && e.msdu.business_id != kBusinessIdNone) {
+            // 南网应用层:SPLC 第5部分 表4 帧类型域=确认/否认,表9 BID 确认/否认
+            if (static_cast<NW_2026_PacketType>(e.msdu.app_packet_type) == NW_2026_PacketType::AckNack) {
+                if (static_cast<NW_2026_AckNackBid>(e.msdu.business_id) == NW_2026_AckNackBid::Confirm) return QColor(46, 214, 106);   // 确认(ACK)亮绿
+                if (static_cast<NW_2026_AckNackBid>(e.msdu.business_id) == NW_2026_AckNackBid::Deny)    return QColor(224, 64, 64);    // 否认(NACK)红
             }
             return bid_color(e.msdu.business_id);
         }
@@ -442,13 +441,13 @@ QVariant PacketListModel::data_color(const PacketEntry& e) const {
             // 用 PB 位图 RxStatus 判失败:接收物理块个数 RxPBNum(0-3 = 1-4 块)覆盖的
             // 低 RxPBNum+1 位中任一位为 0(该块 CRC 未过)即红。单块失败(RxPBNum=0、
             // RxStatus bit0=0)与多块部分失败均标红;位图高于块数的位不参与判定。
-            if ((e.protocol & 0x7F) == kProtocolGw2026) {
+            if ((e.protocol & ~kProtocolPluginBit) == kProtocolGw2026) {
                 const quint8 need = quint8((1u << ((e.mpdu.ack_rx_pb_num & 0x3) + 1)) - 1);
                 return ((e.mpdu.ack_rx_status & need) != need)
                            ? QColor(224, 64, 64) : QColor(196, 181, 79);
             }
             // 非 GW_2026(HDC1.0) 仍用 ack_rx_res;GW_2026 该字段恒 0(走上一分支)
-            if (e.mpdu.ack_rx_res == 1) return QColor(224, 64, 64);
+            if (static_cast<AckRxRes>(e.mpdu.ack_rx_res) == AckRxRes::PbCrcFailed) return QColor(224, 64, 64);
             return QColor(196, 181, 79);
         case MpduFrameType::Coord:  return QColor(140, 110, 190);   // COORD 协调帧:紫色(非异常,不用红)
         default: return QColor(170, 170, 170);
@@ -811,6 +810,54 @@ bool PacketListModel::entry_at(int visible_row, PacketEntry& out) const {
     if (visible_row < 0 || visible_row >= m_visible.size()) return false;
     out = locate(m_visible[visible_row]);   // 深拷贝,盘块被换出后仍安全
     return true;
+}
+
+bool PacketListModel::entry_by_index(qint64 frame_index, PacketEntry& out) const {
+    // 帧序号 1-based 且与全局行号一一对应(清空后序号与行号同步归零)
+    if (frame_index < 1 || frame_index > m_total) return false;
+    out = locate(int(frame_index - 1));
+    return out.index == frame_index;
+}
+
+PacketListModel::EntryFetchPlan PacketListModel::plan_entry_fetch(
+    qint64 frame_index) const {
+    EntryFetchPlan plan;
+    plan.session = m_session;
+    plan.frame_index = frame_index;
+    if (frame_index < 1 || frame_index > m_total) return plan;
+    plan.valid = true;
+    const int g = int(frame_index - 1);
+    const int hot_start = m_block_count * kBlockSize;
+    if (g >= hot_start) {  // 热区:内存拷贝即得
+        const int hi = g - hot_start;
+        if (hi < m_hot.size()) {
+            plan.entry = m_hot[hi];
+            plan.ready = plan.entry.index == frame_index;
+        }
+        return plan;
+    }
+    const int bi = g / kBlockSize;
+    plan.offset = g % kBlockSize;
+    const auto pit = m_pending_blocks.constFind(bi);
+    if (pit != m_pending_blocks.constEnd()) {  // 待落盘:内存副本
+        const QVector<PacketEntry>& mem = *pit.value();
+        if (plan.offset < mem.size()) {
+            plan.entry = mem[plan.offset];
+            plan.ready = plan.entry.index == frame_index;
+        }
+        return plan;
+    }
+    plan.block_path = block_path(bi);  // 已落盘:工作线程解压解码
+    return plan;
+}
+
+bool PacketListModel::fetch_entry_from_block(const EntryFetchPlan& plan,
+                                             PacketEntry& out) {
+    pser::BlockReader reader;
+    if (!reader.open(plan.block_path) || reader.count() != kBlockSize)
+        return false;
+    return reader.entry_at(plan.offset, out) &&
+           out.index == plan.frame_index;
 }
 
 void PacketListModel::set_display_filter(const QString& expr) {
