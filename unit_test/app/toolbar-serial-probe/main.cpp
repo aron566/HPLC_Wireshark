@@ -185,10 +185,9 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // ---- 表头倒角:上两角同心圆、下两角直角贴边。圆角写段上时
-    //      Qt 段半径上下同圆,下沿两端圆出缺口左端残缺;改圆表头
-    //      本体上两角。像素断言:上两角非面色(弧让开),下两角与
-    //      左沿中下段为面色(直角贴边无缺口),表格与字段树同 ----
+    // ---- 表头倒角:四角同心圆 5px。圆角写段上时段间拼接弧与
+    //      外框间隙异常;改圆表头本体四角,段透明。像素断言:四角
+    //      非面色(弧让开),弧内侧与左沿中段为面色,表格字段树同 ----
     for (const char* name : {"dark", "light"}) {
         theme::apply(QString::fromLatin1(name));
         QTableWidget table(30, 4);
@@ -214,10 +213,12 @@ int main(int argc, char* argv[]) {
               "header top-left corner rounded clear of border");
         check(!is_face(hr.right(), hr.top()),
               "header top-right corner rounded before scrollbar");
-        check(is_face(hr.left() + 1, hr.bottom() - 3),
-              "header bottom-left square flush no notch");
-        check(is_face(hr.right() - 1, hr.bottom() - 3),
-              "header bottom-right square flush no notch");
+        check(!is_face(hr.left(), hr.bottom())
+                  && is_face(hr.left() + 2, hr.bottom() - 2),
+              "header bottom-left corner rounded arc inside face");
+        check(!is_face(hr.right(), hr.bottom())
+                  && is_face(hr.right() - 2, hr.bottom() - 2),
+              "header bottom-right corner rounded arc inside face");
         QTreeWidget tree;
         tree.setHeaderLabels({"Field", "Value"});
         tree.header()->setStretchLastSection(true);
@@ -236,9 +237,14 @@ int main(int argc, char* argv[]) {
         };
         check(!tis_face(tr.left(), tr.top()),
               "tree header top-left arc clear of border");
-        check(tis_face(tr.left() + 1, tr.bottom() - 3)
-                  && tis_face(tr.left() + 1, tr.center().y()),
-              "tree header left edge flush to bottom no notch");
+        check(tis_face(tr.left() + 1, tr.center().y()),
+              "tree header left edge face at middle");
+        check(!tis_face(tr.left(), tr.bottom())
+                  && tis_face(tr.left() + 2, tr.bottom() - 2),
+              "tree header bottom-left corner rounded arc inside face");
+        check(!tis_face(tr.right(), tr.bottom())
+                  && tis_face(tr.right() - 2, tr.bottom() - 2),
+              "tree header bottom-right corner rounded arc inside face");
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
