@@ -10,6 +10,7 @@
 #include <QFrame>
 #include <QSplitter>
 #include <QTableWidget>
+#include <QTreeWidget>
 #include <QHeaderView>
 #include <QWidget>
 #include <cstdio>
@@ -184,10 +185,10 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // ---- 表头倒角:两端同心圆角完整。半径写 8px 时弧大于表头
-    //      内嵌 5px,角部间隙不等宽看着残缺,右端被垂直滚动条压住。
-    //      Qt 表头段半径上下同圆。像素断言:表头条四角像素都不是
-    //      表头面色(弧完整让开),左右同理 ----
+    // ---- 表头倒角:上两角同心圆、下两角直角贴边。圆角写段上时
+    //      Qt 段半径上下同圆,下沿两端圆出缺口左端残缺;改圆表头
+    //      本体上两角。像素断言:上两角非面色(弧让开),下两角与
+    //      左沿中下段为面色(直角贴边无缺口),表格与字段树同 ----
     for (const char* name : {"dark", "light"}) {
         theme::apply(QString::fromLatin1(name));
         QTableWidget table(30, 4);
@@ -213,10 +214,31 @@ int main(int argc, char* argv[]) {
               "header top-left corner rounded clear of border");
         check(!is_face(hr.right(), hr.top()),
               "header top-right corner rounded before scrollbar");
-        check(!is_face(hr.left(), hr.bottom() - 2),
-              "header bottom-left rounded end complete");
-        check(!is_face(hr.right(), hr.bottom() - 2),
-              "header bottom-right rounded end complete");
+        check(is_face(hr.left() + 1, hr.bottom() - 3),
+              "header bottom-left square flush no notch");
+        check(is_face(hr.right() - 1, hr.bottom() - 3),
+              "header bottom-right square flush no notch");
+        QTreeWidget tree;
+        tree.setHeaderLabels({"Field", "Value"});
+        tree.header()->setStretchLastSection(true);
+        tree.addTopLevelItem(new QTreeWidgetItem({"Field0", "x"}));
+        tree.resize(700, 300);
+        tree.show();
+        app.processEvents();
+        const QImage timg = tree.grab().toImage();
+        const QRect tr = tree.header()->geometry();
+        const QRgb tface = timg.pixel(tr.center().x(), tr.center().y());
+        auto tis_face = [&](int x, int y) {
+            const QRgb px = timg.pixel(x, y);
+            return qAbs(qRed(px) - qRed(tface)) < 12
+                && qAbs(qGreen(px) - qGreen(tface)) < 12
+                && qAbs(qBlue(px) - qBlue(tface)) < 12;
+        };
+        check(!tis_face(tr.left(), tr.top()),
+              "tree header top-left arc clear of border");
+        check(tis_face(tr.left() + 1, tr.bottom() - 3)
+                  && tis_face(tr.left() + 1, tr.center().y()),
+              "tree header left edge flush to bottom no notch");
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
