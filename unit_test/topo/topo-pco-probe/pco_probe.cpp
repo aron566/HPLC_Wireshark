@@ -8,6 +8,7 @@
 #include "topo_window.h"
 #include <QApplication>
 #include <QDialog>
+#include <QHeaderView>
 #include <QMetaObject>
 #include <QPalette>
 #include <QStandardItemModel>
@@ -164,6 +165,53 @@ int main(int argc, char** argv) {
             CHECK(all_bold, "PCO 行整行加粗(深色)");
             CHECK(all_amber, "PCO 行整行亮琥珀(255,183,77)(深色)");
         }
+    }
+
+    // ---- Case D:邻居表列按内容定宽,不拉伸占满剩余宽度 ----
+    // 短内容(邻居 {2,3,4} / "-")时列宽只够内容,表头条在末列收尾,
+    // 窗口变宽列宽不变;邻居极多时封顶 640,超出横向滚动。
+    {
+        win.resize(1600, 800);
+        win.show();
+        QApplication::processEvents();
+        QHeaderView* hh = teimac->horizontalHeader();
+        const int w_short = hh->sectionSize(7);
+        printf("neighbor col short width=%d mode=%d header_length=%d viewport=%d\n",
+               w_short, int(hh->sectionResizeMode(7)), hh->length(),
+               teimac->viewport()->width());
+        CHECK(hh->sectionResizeMode(7) == QHeaderView::ResizeToContents,
+              "邻居表列按内容定宽(非 Stretch 拉满)");
+        CHECK(w_short > 0 && w_short < 200,
+              "短内容邻居表列宽只够内容(%d<200)", w_short);
+        CHECK(hh->length() < teimac->viewport()->width(),
+              "表头条在末列收尾,不填满视口(%d<%d)",
+              hh->length(), teimac->viewport()->width());
+        win.resize(2200, 800);
+        QApplication::processEvents();
+        CHECK(hh->sectionSize(7) == w_short,
+              "窗口变宽邻居表列宽不变(%d==%d)", hh->sectionSize(7), w_short);
+
+        QHash<quint32, TopoState> states2;
+        TopoState st2;
+        st2.nid = 2;
+        st2.nodes.insert(1, make_node(1, 0xAABBCCDDEE01ULL, 0));
+        st2.nodes.insert(5, make_node(5, 0xAABBCCDDEE05ULL, 1));
+        QVector<quint16> many;
+        for (quint16 t = 100; t < 400; ++t) many.append(t);
+        st2.neighbors.insert(5, many);
+        states2.insert(2, st2);
+        win.set_live_states(states2);
+        win.set_current_nid(2);
+        QApplication::processEvents();
+        printf("neighbor col long width=%d mode=%d\n",
+               hh->sectionSize(7), int(hh->sectionResizeMode(7)));
+        // 邻居显示折叠为前 3 个 + (+N),内容宽天然有限;断言随内容变宽
+        // 且不越 640 封顶(封顶是字体放大等极端下的钳制)。
+        CHECK(hh->sectionSize(7) > w_short && hh->sectionSize(7) <= 640,
+              "邻居极多时列宽随内容变宽且不越封顶 640(%d)", hh->sectionSize(7));
+        for (QDialog* d : win.findChildren<QDialog*>()) d->close();
+        win.hide();
+        QApplication::processEvents();
     }
 
     printf("RESULT: %d failures\n", g_fail);

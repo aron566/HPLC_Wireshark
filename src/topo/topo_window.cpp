@@ -48,6 +48,11 @@
 
 namespace {
 
+/// @brief TEI-MAC 表邻居表列按内容定宽的上限(px)
+/// @details 邻居多时内容宽可达数千 px,封顶后横向滚动看全,不挤掉其余列;
+///          与手动适配(fit_tables_once)的列宽上限同值。
+constexpr int kNeighborColMaxWidth = 640;
+
 /// @brief QTableView Ctrl+C 复制选中单元格为 TSV(制表符分隔,可粘贴到 Excel)
 class TableCopyFilter : public QObject {
 public:
@@ -1396,12 +1401,13 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_teimac_table->setModel(m_teimac_model);
     m_teimac_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_teimac_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    // 列宽适配:其余列按内容自适应;邻居表列(索引 7)平时占满剩余宽度,
-    // 手动适配(适应视图)后改定宽并记住,重建时保持(见 rebuild_teimac_table)。
-    // 但不能在这里对第 7 列调 setSectionResizeMode:此时模型还是空的
-    // (表头在 rebuild_teimac_table() 里才建),Qt 6.4.2 下对不存在的
-    // 列调该接口会段错误(见 unit_test/topo/topo-pco-probe),第 7 列
-    // 的 Stretch 改在 rebuild_teimac_table() 里表头建好后设置。
+    // 列宽适配:各列按内容自适应,邻居表列(索引 7)同此口径并封顶
+    // kNeighborColMaxWidth(见 rebuild_teimac_table),不拉伸占满剩余宽度
+    // ——内容只有 "-" 时拉满会空出一大片。手动适配(适应视图)后改定宽
+    // 并记住,重建时保持。不能在这里对第 7 列调 setSectionResizeMode:
+    // 此时模型还是空的(表头在 rebuild_teimac_table() 里才建),Qt 6.4.2
+    // 下对不存在的列调该接口会段错误(见 unit_test/topo/topo-pco-probe),
+    // 第 7 列的策略改在 rebuild_teimac_table() 里表头建好后设置。
     m_teimac_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_teimac_table->verticalHeader()->setVisible(false);
     // 邻居表列(索引 7)用 HTML 代理渲染多色 TEI
@@ -1783,10 +1789,10 @@ void TopoWindow::fit_tables_once() {
         QHeaderView* hh = view->horizontalHeader();
         const int cols = hh->count();
         if (cols <= 0) continue;
-        // TEI-MAC 表第 7 列(邻居表):平时 Stretch 占满剩余宽度;
+        // TEI-MAC 表第 7 列(邻居表):平时按内容自适应封顶;
         // 手动适配时改 Interactive 量一次内容宽并记住宽度,
         // 后续重建保持定宽,下次手动适配再重测(只随手动点击调整一次,
-        // 不跟随刷新自适应;不还原回 Stretch,否则量出的宽度当场作废)。
+        // 不跟随刷新自适应)。
         const bool is_teimac_col7 = (view == m_teimac_table && cols > int(TeiMacColumn::Neighbors));
         if (is_teimac_col7)
             hh->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Interactive);
@@ -2416,18 +2422,20 @@ void TopoWindow::rebuild_teimac_table() {
     m_teimac_model->setHorizontalHeaderLabels(
         {QStringLiteral("TEI"), QStringLiteral("MAC"), trl::L("入网链路"), trl::L("双模"),
          trl::L("状态"), trl::L("层级"), trl::L("代理 TEI"), trl::L("邻居表")});
-    // 邻居表列(索引 7)占满剩余宽度:只能在表头建好后设置,构造函数里
-    // 模型还是空的,此时调 setSectionResizeMode(7, ...) 在 Qt 6.4.2 下
-    // 会段错误(见 unit_test/topo/topo-pco-probe);每次重建表头后都
-    // 重新设置一次,保证列宽策略始终生效。
+    // 邻居表列(索引 7)按内容定宽封顶 kNeighborColMaxWidth:只能在表头
+    // 建好后设置,构造函数里模型还是空的,此时调 setSectionResizeMode
+    // (7, ...) 在 Qt 6.4.2 下会段错误(见 unit_test/topo/topo-pco-probe);
+    // 每次重建表头后都重新设置一次,保证列宽策略始终生效。不用 Stretch
+    // 占满剩余宽度:内容只有 "-" 时会空出一大片,窗口变宽只多出表右侧
+    // 的空白区,表头条在末列收尾(空区不填面色,见 theme 表头样式)。
     // 例外:手动适配过(m_teimac_col7_fit_width >= 0)时保持 Interactive
-    // 定宽,不回 Stretch,宽度只随下次手动适配重测。
+    // 定宽,宽度只随下次手动适配重测。封顶钳制在行填完后做(见函数尾)。
     if (m_teimac_table->horizontalHeader()->count() > int(TeiMacColumn::Neighbors)) {
         if (m_teimac_col7_fit_width >= 0) {
             m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Interactive);
             m_teimac_table->horizontalHeader()->resizeSection(int(TeiMacColumn::Neighbors), m_teimac_col7_fit_width);
         } else {
-            m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Stretch);
+            m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::ResizeToContents);
         }
     }
 
@@ -2551,6 +2559,16 @@ void TopoWindow::rebuild_teimac_table() {
             << new QStandardItem(s_parent)
             << new QStandardItem(s_neighbors);
         m_teimac_model->appendRow(row);
+    }
+
+    // 邻居表列封顶:按内容量出的宽超过上限时改定宽钳到上限,超出部分
+    // 横向滚动看全;下次重建先恢复 ResizeToContents 重量再钳,内容变
+    // 短时列宽随之收窄,不留空片。手动适配定宽不走此路。
+    if (m_teimac_col7_fit_width < 0 &&
+        m_teimac_table->horizontalHeader()->count() > int(TeiMacColumn::Neighbors) &&
+        m_teimac_table->horizontalHeader()->sectionSize(int(TeiMacColumn::Neighbors)) > kNeighborColMaxWidth) {
+        m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Interactive);
+        m_teimac_table->horizontalHeader()->resizeSection(int(TeiMacColumn::Neighbors), kNeighborColMaxWidth);
     }
 
     // 恢复水平滚动位置(见函数开头注释)
