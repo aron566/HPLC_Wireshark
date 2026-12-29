@@ -13,4 +13,5 @@ HEADERS += $$REPO/src/app/theme.h \
 SOURCES += main.cpp \
            $$REPO/src/app/theme.cpp \
            $$REPO/src/app/toolbaricons.cpp
-RESOURCES += $$REPO/src/app/toolbaricons.qrc
+RESOURCES += $$REPO/src/app/toolbaricons.qrc \
+             $$REPO/src/app/qdarkstyle/darkstyle.qrc

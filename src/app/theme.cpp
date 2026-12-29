@@ -197,37 +197,57 @@ QLabel[canvasFrame="true"] {
 /* 列表条目选中态圆角只给 QListView(市场卡片):表格/树逐格圆角
    会把整行选中切成一节一节,且逐格圆角绘制拖慢表格重绘 */
 QListView::item { border-radius: 6px; }
-/* 表头四角与滚动区域同心:区域半径 10px,边框 1px 加内边距
-   4px,表头内嵌 5px,同心半径只剩 5px。圆角不能写在表头段上:
-   Qt 段半径不分上下角且段间拼接,弧与外框间隙异常看着残缺。
-   改圆表头本体四角同为 5px,段背景透明透出本体面色;下两角
-   圆角让出的三角区透出下方内容底色,不裁内容不露缝。
-   段自身边框必须去掉:首段(序号列)左边框与各段上下边框是直
-   线,横贯圆弧两端看着残缺。只留段间分隔线,首段不画;表头
-   描边改由本体边框沿圆角走 */
+/* 表头两端与滚动区域同心:区域半径 10px,边框 1px 加内边距
+   4px,表头内嵌 5px,同心半径只剩 5px。面色与圆角写在段上,
+   表头本体透明:列宽总和小于视口时(拓扑映射表邻居列定宽、
+   插件/市场表等),本体底色会把空区也填成一条灰带,右弧顶到
+   垂直滚动条与外框被压住看着残缺;段面色则表头条在末列处
+   收尾,空区透出内容底色与下方网格对齐。Qt 段半径不分上下
+   角,首段左两角、末段右两角同为 5px,下沿同圆正合口径;
+   横向滚动时首段弧随内容滚出,左沿是段面色直边不残缺。
+   段边框:上下描边沿弧走,段间只留分隔线,首段左描边沿弧;
+   水平/垂直伪状态写全,压过深色上游同名段规则的边框 */
 QHeaderView {
-  background-color: @HEADER@;
-  border: 1px solid @BORDER@;
-  border-top-left-radius: 5px;
-  border-top-right-radius: 5px;
-  border-bottom-left-radius: 5px;
-  border-bottom-right-radius: 5px;
-}
-QHeaderView::section {
   background-color: transparent;
   border: none;
+}
+QHeaderView::section {
+  background-color: @HEADER@;
+  border: none;
+  border-top: 1px solid @BORDER@;
+  border-bottom: 1px solid @BORDER@;
+}
+QHeaderView::section:horizontal {
   border-left: 1px solid @HEADER_SEP@;
 }
-QHeaderView::section:first, QHeaderView::section:only-one {
-  border-left: none;
+QHeaderView::section:horizontal:first,
+QHeaderView::section:horizontal:only-one {
+  border-left: 1px solid @BORDER@;
+  border-top-left-radius: 5px;
+  border-bottom-left-radius: 5px;
+}
+QHeaderView::section:horizontal:last,
+QHeaderView::section:horizontal:only-one {
+  border-right: 1px solid @BORDER@;
+  border-top-right-radius: 5px;
+  border-bottom-right-radius: 5px;
 }
 QHeaderView::section:vertical {
-  border-left: none;
+  border-left: 1px solid @BORDER@;
+  border-right: 1px solid @BORDER@;
   border-top: 1px solid @HEADER_SEP@;
 }
 QHeaderView::section:vertical:first,
 QHeaderView::section:vertical:only-one {
-  border-top: none;
+  border-top: 1px solid @BORDER@;
+  border-top-left-radius: 5px;
+  border-top-right-radius: 5px;
+}
+QHeaderView::section:vertical:last,
+QHeaderView::section:vertical:only-one {
+  border-bottom: 1px solid @BORDER@;
+  border-bottom-left-radius: 5px;
+  border-bottom-right-radius: 5px;
 }
 /* 表格左上角按钮(垂直表头可见时)同表头面色圆角,不露方角 */
 QTableCornerButton::section {
@@ -246,6 +266,11 @@ QRadioButton::indicator { border-radius: 7px; }
    总间隙都是 8px 与其它块间隙一致,细条居中,把手几何宽 10px
    拖动热区可用 */
 QSplitter::handle { background-color: @BORDER@; border-radius: 3px; margin: 3px; }
+/* 深色上游把手带 padding 与方向宽高,伪状态特异性高于上行,会把
+   间隙撑到 10px;两方向同写压回(伪状态与分割方向对应不可靠) */
+QSplitter::handle:horizontal, QSplitter::handle:vertical {
+  width: 2px; height: 2px; padding: 0; margin: 3px; image: none;
+}
 /* 方块圆角布局:各大面板装进圆角方块容器,块间留间隙露窗口底色,
    块底色与窗口底色拉开一档层次;块内内边距由布局给(8px),
    内容不贴圆角不被裁切。半径与容器档一致 12px */

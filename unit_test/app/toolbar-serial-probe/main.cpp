@@ -226,7 +226,7 @@ int main(int argc, char* argv[]) {
         // 末段右沿面色完整落在垂直滚动条左侧
         check(is_face(hr.left() + 1, hr.center().y()),
               "index section left edge has no straight border line");
-        check(!is_face(hr.left() + hh->sectionSize(0) + 1, hr.center().y()),
+        check(!is_face(hr.left() + hh->sectionSize(0), hr.center().y()),
               "header section separator line kept");
         check(is_face(hr.right() - 1, hr.center().y()),
               "info section right edge face before scrollbar");
@@ -284,6 +284,66 @@ int main(int argc, char* argv[]) {
         check(!is_edge(dr.right(), title_bottom)
                   && is_edge(dr.right() - 10, title_bottom),
               "dock title bottom-right corner rounded");
+        // 定宽列总宽小于视口(拓扑映射表邻居列定宽):表头条在末列
+        // 收尾,空区不填面色,末段右两角弧完整不顶滚动条/外框
+        QTableWidget fixed(30, 4);
+        fixed.setHorizontalHeaderLabels({"TEI", "MAC", "Link", "Neighbors"});
+        fixed.verticalHeader()->setVisible(false);
+        for (int c = 0; c < 4; ++c)
+            fixed.horizontalHeader()->resizeSection(c, 70);
+        fixed.resize(700, 300);
+        fixed.show();
+        app.processEvents();
+        const QImage fimg = fixed.grab().toImage();
+        QHeaderView* fh = fixed.horizontalHeader();
+        const QRect fr = fh->geometry();
+        const int last_right = fr.left() + fh->length() - 1;
+        const QRgb fface = fimg.pixel(fr.left() + 8, fr.center().y());
+        auto fis_face = [&](int x, int y) {
+            const QRgb px = fimg.pixel(x, y);
+            return qAbs(qRed(px) - qRed(fface)) < 12
+                && qAbs(qGreen(px) - qGreen(fface)) < 12
+                && qAbs(qBlue(px) - qBlue(fface)) < 12;
+        };
+        std::printf("fixed header %s rect=%d,%d %dx%d length=%d\n", name,
+                    fr.x(), fr.y(), fr.width(), fr.height(), fh->length());
+        check(fh->length() < fr.width() - 100
+                  && !fis_face(last_right + 30, fr.center().y()),
+              "fixed header empty area beyond last section not filled");
+        check(!fis_face(last_right, fr.top())
+                  && fis_face(last_right - 2, fr.top() + 2)
+                  && !fis_face(last_right, fr.bottom())
+                  && fis_face(last_right - 2, fr.bottom() - 2),
+              "fixed header last section right arcs rounded");
+        check(!fis_face(fr.left(), fr.top())
+                  && fis_face(fr.left() + 2, fr.top() + 2)
+                  && !fis_face(fr.left(), fr.bottom())
+                  && fis_face(fr.left() + 2, fr.bottom() - 2),
+              "fixed header first section left arcs rounded");
+        // 垂直表头可见(市场环境变量表):首段上两角、末段下两角同圆
+        QTableWidget vert(3, 3);
+        vert.setHorizontalHeaderLabels({"Name", "Value", "Desc"});
+        vert.horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+        vert.resize(700, 300);
+        vert.show();
+        app.processEvents();
+        const QImage vimg = vert.grab().toImage();
+        const QRect vr = vert.verticalHeader()->geometry();
+        const QRgb vface = vimg.pixel(vr.right() - 2, vr.top() + 12);
+        auto vis_face = [&](int x, int y) {
+            const QRgb px = vimg.pixel(x, y);
+            return qAbs(qRed(px) - qRed(vface)) < 12
+                && qAbs(qGreen(px) - qGreen(vface)) < 12
+                && qAbs(qBlue(px) - qBlue(vface)) < 12;
+        };
+        check(!vis_face(vr.left(), vr.top())
+                  && vis_face(vr.left() + 2, vr.top() + 2),
+              "vertical header first section top arc rounded");
+        const int vlast_bottom = vr.top() + vert.verticalHeader()->length() - 1;
+        check(!vis_face(vr.left(), vlast_bottom)
+                  && vis_face(vr.left() + 2, vlast_bottom - 2)
+                  && !vis_face(vr.left() + 3, vlast_bottom + 10),
+              "vertical header last section bottom arc rounded");
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
