@@ -167,9 +167,10 @@ int main(int argc, char** argv) {
         }
     }
 
-    // ---- Case D:邻居表列按内容定宽,不拉伸占满剩余宽度 ----
+    // ---- Case D:邻居表列随全部邻居内容自动扩展,不拉伸占满剩余宽度 ----
     // 短内容(邻居 {2,3,4} / "-")时列宽只够内容,表头条在末列收尾,
-    // 窗口变宽列宽不变;邻居极多时封顶 640,超出横向滚动。
+    // 窗口变宽列宽不变;邻居极多时全部显示、列宽越过旧封顶 640 继续
+    // 扩展,超出视口横向滚动。
     {
         win.resize(1600, 800);
         win.show();
@@ -205,10 +206,22 @@ int main(int argc, char** argv) {
         QApplication::processEvents();
         printf("neighbor col long width=%d mode=%d\n",
                hh->sectionSize(7), int(hh->sectionResizeMode(7)));
-        // 邻居显示折叠为前 3 个 + (+N),内容宽天然有限;断言随内容变宽
-        // 且不越 640 封顶(封顶是字体放大等极端下的钳制)。
-        CHECK(hh->sectionSize(7) > w_short && hh->sectionSize(7) <= 640,
-              "邻居极多时列宽随内容变宽且不越封顶 640(%d)", hh->sectionSize(7));
+        // 全部 300 个邻居都显示(不折叠前 3 加计数),列宽随内容自动
+        // 扩展越过旧封顶 640;模式保持 ResizeToContents 不被钳成定宽。
+        CHECK(hh->sectionResizeMode(7) == QHeaderView::ResizeToContents,
+              "邻居极多时仍按内容自动扩展(非定宽钳制)");
+        CHECK(hh->sectionSize(7) > 640,
+              "邻居极多时列宽越过旧封顶 640 继续扩展(%d>640)", hh->sectionSize(7));
+        {
+            QString cell;
+            QStandardItemModel* m = qobject_cast<QStandardItemModel*>(teimac->model());
+            for (int r = 0; r < m->rowCount(); ++r)
+                if (m->item(r, 0)->text() == QStringLiteral("5"))
+                    cell = m->item(r, 7)->text();
+            CHECK(cell.contains(QStringLiteral("TEI399")) &&
+                  !cell.contains(QStringLiteral("(+")),
+                  "邻居全部显示不折叠(末个 TEI399 在格内,无 (+N))");
+        }
         for (QDialog* d : win.findChildren<QDialog*>()) d->close();
         win.hide();
         QApplication::processEvents();

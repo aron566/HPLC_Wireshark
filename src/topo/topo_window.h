@@ -240,7 +240,7 @@ private:
     /// @brief 一次性把本窗口各表(邻居/TEI-MAC、路由变更、异常/冲突)列宽按内容重排
     /// @details 只随手动点击(适应视图)调整一次,不跟随刷新自适应:
     ///          固定宽度(Interactive)列直接量内容宽并钳到上下限;
-    ///          TEI-MAC 表第 7 列(邻居表)平时按内容定宽封顶,
+    ///          TEI-MAC 表第 7 列(邻居表)平时随全部邻居内容自动扩展不封顶,
     ///          手动适配时改 Interactive 量一次内容宽并记住宽度,
     ///          后续重建保持定宽,下次手动适配再重测。
     ///          其余按内容自适应(ResizeToContents)的列本来就随内容变,
@@ -268,7 +268,7 @@ private:
     QTableView*         m_teimac_table;
     QStandardItemModel* m_teimac_model;
     QLineEdit*          m_teimac_search;
-    int m_teimac_col7_fit_width = -1; ///< TEI-MAC 表第 7 列手动适配宽度(>=0 时重建保持 Interactive 定宽;-1=未适配过,按内容定宽封顶)
+    int m_teimac_col7_fit_width = -1; ///< TEI-MAC 表第 7 列手动适配宽度(>=0 时重建保持 Interactive 定宽;-1=未适配过,随内容自动扩展)
     // 异常/冲突表(独立页签;与路由变更事件表分离)
     QTableView*         m_anom_table = nullptr;
     QStandardItemModel* m_anom_model = nullptr;
