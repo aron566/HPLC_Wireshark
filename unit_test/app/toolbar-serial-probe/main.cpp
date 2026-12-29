@@ -13,6 +13,9 @@
 #include <QTreeWidget>
 #include <QHeaderView>
 #include <QWidget>
+#include <QMainWindow>
+#include <QDockWidget>
+#include <QLabel>
 #include <cstdio>
 
 #include "serialwatch.h"
@@ -219,6 +222,14 @@ int main(int argc, char* argv[]) {
         check(!is_face(hr.right(), hr.bottom())
                   && is_face(hr.right() - 2, hr.bottom() - 2),
               "header bottom-right corner rounded arc inside face");
+        // 序号列首段无左边线直贯圆弧,段间分隔线保留,信息列
+        // 末段右沿面色完整落在垂直滚动条左侧
+        check(is_face(hr.left() + 1, hr.center().y()),
+              "index section left edge has no straight border line");
+        check(!is_face(hr.left() + hh->sectionSize(0) + 1, hr.center().y()),
+              "header section separator line kept");
+        check(is_face(hr.right() - 1, hr.center().y()),
+              "info section right edge face before scrollbar");
         QTreeWidget tree;
         tree.setHeaderLabels({"Field", "Value"});
         tree.header()->setStretchLastSection(true);
@@ -237,7 +248,7 @@ int main(int argc, char* argv[]) {
         };
         check(!tis_face(tr.left(), tr.top()),
               "tree header top-left arc clear of border");
-        check(tis_face(tr.left() + 1, tr.center().y()),
+        check(tis_face(tr.left() + 2, tr.top() + 2),
               "tree header left edge face at middle");
         check(!tis_face(tr.left(), tr.bottom())
                   && tis_face(tr.left() + 2, tr.bottom() - 2),
@@ -245,6 +256,34 @@ int main(int argc, char* argv[]) {
         check(!tis_face(tr.right(), tr.bottom())
                   && tis_face(tr.right() - 2, tr.bottom() - 2),
               "tree header bottom-right corner rounded arc inside face");
+        // 停靠标题栏(信道示波器)下沿两角同圆:角点非描边色,
+        // 弧内侧下沿描边在
+        QMainWindow mw;
+        auto* dock = new QDockWidget(QStringLiteral("Channel Scope"), &mw);
+        auto* body = new QLabel(QStringLiteral("wave"), dock);
+        body->setMinimumHeight(60);
+        dock->setWidget(body);
+        mw.addDockWidget(Qt::TopDockWidgetArea, dock);
+        mw.setCentralWidget(new QWidget(&mw));
+        mw.resize(700, 300);
+        mw.show();
+        app.processEvents();
+        const QImage dimg = mw.grab().toImage();
+        const QRect dr = dock->geometry();
+        const int title_bottom = body->geometry().top() - 1;
+        const QRgb edge = dimg.pixel(dr.center().x(), title_bottom);
+        auto is_edge = [&](int x, int y) {
+            const QRgb px = dimg.pixel(x, y);
+            return qAbs(qRed(px) - qRed(edge)) < 12
+                && qAbs(qGreen(px) - qGreen(edge)) < 12
+                && qAbs(qBlue(px) - qBlue(edge)) < 12;
+        };
+        check(!is_edge(dr.left(), title_bottom)
+                  && is_edge(dr.left() + 10, title_bottom),
+              "dock title bottom-left corner rounded");
+        check(!is_edge(dr.right(), title_bottom)
+                  && is_edge(dr.right() - 10, title_bottom),
+              "dock title bottom-right corner rounded");
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",

@@ -143,11 +143,14 @@ QToolTip {
   border-radius: 8px;
   padding: 4px 8px;
 }
-/* 停靠标题栏只圆上两角:下沿与内容相接,四角全圆会在接缝处留缺口 */
+/* 停靠标题栏四角全圆:下沿同圆角,弧让出的三角区透出下方
+   内容底色,与表头下沿同口径,不裁标题文字与按钮 */
 QDockWidget::title {
   border: 1px solid @BORDER@;
   border-top-left-radius: 8px;
   border-top-right-radius: 8px;
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
   padding: 3px 8px;
 }
 QProgressBar {
@@ -198,15 +201,40 @@ QListView::item { border-radius: 6px; }
    4px,表头内嵌 5px,同心半径只剩 5px。圆角不能写在表头段上:
    Qt 段半径不分上下角且段间拼接,弧与外框间隙异常看着残缺。
    改圆表头本体四角同为 5px,段背景透明透出本体面色;下两角
-   圆角让出的三角区透出下方内容底色,不裁内容不露缝 */
+   圆角让出的三角区透出下方内容底色,不裁内容不露缝。
+   段自身边框必须去掉:首段(序号列)左边框与各段上下边框是直
+   线,横贯圆弧两端看着残缺。只留段间分隔线,首段不画;表头
+   描边改由本体边框沿圆角走 */
 QHeaderView {
   background-color: @HEADER@;
+  border: 1px solid @BORDER@;
   border-top-left-radius: 5px;
   border-top-right-radius: 5px;
   border-bottom-left-radius: 5px;
   border-bottom-right-radius: 5px;
 }
-QHeaderView::section { background-color: transparent; }
+QHeaderView::section {
+  background-color: transparent;
+  border: none;
+  border-left: 1px solid @HEADER_SEP@;
+}
+QHeaderView::section:first, QHeaderView::section:only-one {
+  border-left: none;
+}
+QHeaderView::section:vertical {
+  border-left: none;
+  border-top: 1px solid @HEADER_SEP@;
+}
+QHeaderView::section:vertical:first,
+QHeaderView::section:vertical:only-one {
+  border-top: none;
+}
+/* 表格左上角按钮(垂直表头可见时)同表头面色圆角,不露方角 */
+QTableCornerButton::section {
+  background-color: @HEADER@;
+  border: none;
+  border-radius: 5px;
+}
 /* 复选/单选指示器小圆角(深色指示器图由 QDarkStyleSheet 提供,只抬半径) */
 QCheckBox::indicator { border-radius: 4px; }
 QRadioButton::indicator { border-radius: 7px; }
@@ -243,7 +271,7 @@ QToolBar { border: none; spacing: 2px; }
         sub("@MENU@", "#26313F");      sub("@ACCENT@", "#1A72BB");
         sub("@HANDLE@", "#455364");   sub("@ALT@", "#1E2A36");
         sub("@WINDOW@", "#19232D");   sub("@CARD@", "#212E3B");
-        sub("@HEADER@", "#455364");
+        sub("@HEADER@", "#455364");   sub("@HEADER_SEP@", "#19232D");
     } else {
         sub("@BORDER@", "#D6DAE0");    sub("@BTN@", "#FFFFFF");
         sub("@BTN_HOVER@", "#EEF3F9"); sub("@BTN_PRESS@", "#E1EBF5");
@@ -251,7 +279,7 @@ QToolBar { border: none; spacing: 2px; }
         sub("@MENU@", "#FFFFFF");      sub("@ACCENT@", "#3D6F9F");
         sub("@HANDLE@", "#C3CAD3");   sub("@ALT@", "#F7F8FA");
         sub("@WINDOW@", "#ECEEF1");   sub("@CARD@", "#FFFFFF");
-        sub("@HEADER@", "#F0F0F0");
+        sub("@HEADER@", "#F0F0F0");   sub("@HEADER_SEP@", "#D6DAE0");
     }
     return qss;
 }
