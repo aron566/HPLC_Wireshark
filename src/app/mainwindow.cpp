@@ -323,7 +323,7 @@ void MainWindow::build_ui() {
     };
 
     m_splitter_main = new QSplitter(Qt::Vertical, this);
-    m_splitter_main->setHandleWidth(8);
+    m_splitter_main->setHandleWidth(2);  // +样式两侧 margin 3px,块间总间隙 8px(见 theme.cpp)
 
     m_model = new PacketListModel(this);
     // L2:条目总数达到上限后新帧被丢弃 —— 状态栏明确提示,不静默
@@ -362,7 +362,7 @@ void MainWindow::build_ui() {
     m_splitter_main->addWidget(table_card);
 
     m_splitter_bottom = new QSplitter(Qt::Horizontal, m_splitter_main);
-    m_splitter_bottom->setHandleWidth(8);
+    m_splitter_bottom->setHandleWidth(2);  // +样式两侧 margin 3px,块间总间隙 8px(见 theme.cpp)
 
     m_tree_protocol = new ProtocolTree(m_splitter_bottom);
     m_tree_protocol->setMinimumWidth(220);
@@ -383,7 +383,7 @@ void MainWindow::build_ui() {
     tl->addStretch(1);
 
     m_split_hex = new QSplitter(Qt::Horizontal, hex_pane);
-    m_split_hex->setHandleWidth(8);
+    m_split_hex->setHandleWidth(2);  // +样式两侧 margin 3px,块间总间隙 8px(见 theme.cpp)
     m_hex_view  = new HexView(hex_pane);
     m_raw_view  = new QPlainTextEdit(m_split_hex);
     m_raw_view->setObjectName(QStringLiteral("RawDataView"));
@@ -430,7 +430,7 @@ void MainWindow::build_ui() {
     // 独立展开状态存配置,下次启动恢复。关闭按钮不给,显隐只走分析菜单,
     // 避免与菜单勾选不一致(同插件 dock 口径)。
     m_timeline = new ChannelTimeline(this);
-    // 时基档位存配置:启动恢复,变化即存(控件侧落档钳制 1ms..500s/格)
+    // 时基档位存配置:启动恢复,变化即存(控件侧落档 10us..5000s/格,长时捕获粗化上限按全程放宽)
     m_timeline->set_timebase_div_us(appcfg::channel_timeline_timebase_us());
     connect(m_timeline, &ChannelTimeline::timebase_changed, this,
             [](qint64 div_us) {
@@ -711,6 +711,7 @@ void MainWindow::on_start() {
     if (external_selection_unavailable()) return;
     m_entry_builder.restart_delta_chain();
     m_tl_feeder.request_break();  // 新采集:信道时间轴起新段(旧帧保留回看)
+    if (m_timeline) m_timeline->go_live();  // 实时串口回到跟随,新段数据不落在旧视图外
     m_capture->start(cfg);
     m_status_left->setText(QString("Running: %1")
         .arg(cfg.mode == ReaderMode::SerialPort
@@ -1438,7 +1439,8 @@ void MainWindow::reset_timeline_segment() { m_tl_feeder.reset(); }
 /// @details 段首帧为相对零点,后续帧位置由条目 Delta/NTB 锚点展开
 ///          (见 channel_timeline::Feeder),接收墙钟与回放到达速率不
 ///          参与:回放快放不压缩轴,实时捕获同样自首帧相对增长。
-///          矩形宽度为 frame_len 换算的信道占用估算,ACK 只作标记
+///          矩形宽为 frame_len 换算的信道占用耗时、高为总帧长字节数
+///          比例(满刻度 2096 字节),ACK 只作标记
 ///          不计占用。在 on_flush_buffer 批量调用,导出暂停期间随
 ///          pending 延后,与帧列表保持同步。
 void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
@@ -1467,6 +1469,7 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.start_us = pl.start_us;
         fr.medium = e.meta.is_rf ? Medium::Wireless : Medium::Carrier;
         fr.duration_us = duration_us_from_frame_len(e.mpdu.frame_len, fr.medium);
+        fr.total_len_bytes = quint32(e.raw_bytes.size());  // 总帧长定矩形高
         switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
             case MpduFrameType::Beacon: fr.frame_type = FrameType::Beacon; break;
             case MpduFrameType::Sof:    fr.frame_type = FrameType::Sof;    break;
@@ -1485,14 +1488,12 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.nid = e.mpdu.net_id;
         fr.epoch_ms = e.epoch_ms;  // 墙钟仅作段起始时刻标注,不决定落点
         m_timeline->append_frame(fr);
-        // 标题/托盘状态取最近一帧:载波 Band=频段号、MCS/Option 为占位不显示;
-        // 无线 MCS/Option 有值、Band 无概念不显示;信道两媒介均取 meta.channel
-        m_stat_sample.has_frame = true;
-        m_stat_sample.is_rf = e.meta.is_rf;
-        m_stat_sample.channel = e.meta.channel;
-        m_stat_sample.band = e.meta.is_rf ? -1 : e.meta.channel;
-        m_stat_sample.mcs = e.meta.is_rf ? e.mpdu.mcs : -1;
-        m_stat_sample.option = e.meta.is_rf ? e.meta.option : -1;
+        // 标题/托盘物理参数锁存:检测到即固定,异媒介帧不清值,
+        // 只有捕获到新有效参数才覆盖,清空重置(见 on_clear)
+        stat_tiles::latch_physical(
+            m_stat_sample, e.meta.is_rf,
+            static_cast<MpduFrameType>(e.mpdu.frame_type),
+            e.meta.channel, e.mpdu.mcs, e.meta.option);
 
     }
 }
