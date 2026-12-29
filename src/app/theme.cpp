@@ -194,9 +194,17 @@ QLabel[canvasFrame="true"] {
 /* 列表条目选中态圆角只给 QListView(市场卡片):表格/树逐格圆角
    会把整行选中切成一节一节,且逐格圆角绘制拖慢表格重绘 */
 QListView::item { border-radius: 6px; }
-/* 表头上两角与表格圆角同心(下沿与内容相接不圆) */
-QHeaderView::section:first { border-top-left-radius: 8px; }
-QHeaderView::section:last { border-top-right-radius: 8px; }
+/* 表头两端圆角与滚动区域同心:区域半径 10px,边框 1px 加内边距
+   4px,表头内嵌 5px,同心半径只剩 5px。原写 8px 弧比内嵌还大,
+   上沿与左沿到边框间隙不等宽,角部看着残缺;右端弧还伸进垂直
+   滚动条拐角块被压住一截。5px 弧完整落在滚动条左侧。Qt 表头
+   段半径不分角,写上角下角同圆,故首末段整段 5px,表头条两端
+   小圆端完整,不再半截 */
+QHeaderView::section:first { border-top-left-radius: 5px; }
+QHeaderView::section:last { border-top-right-radius: 5px; }
+QHeaderView::section:only-one {
+  border-top-left-radius: 5px; border-top-right-radius: 5px;
+}
 /* 复选/单选指示器小圆角(深色指示器图由 QDarkStyleSheet 提供,只抬半径) */
 QCheckBox::indicator { border-radius: 4px; }
 QRadioButton::indicator { border-radius: 7px; }

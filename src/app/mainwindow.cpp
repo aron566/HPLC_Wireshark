@@ -196,7 +196,7 @@ MainWindow::MainWindow(QWidget* parent)
     // 注意:浅色/深色主题由 src/app/theme.cpp 全局应用(设置→外观 即时切换);
     // 不再在此设实例样式表,避免实例级 QSS 覆盖全局主题。
 
-    setWindowTitle(QStringLiteral("BPLC STA Monitor v%1 — Wireshark style").arg(kAppVersion));
+    setWindowTitle(QStringLiteral("BPLC STA Monitor v%1").arg(kAppVersion));
     setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
     resize(1280, 800);
     m_status_left->setText(trl::L("Ready — Ctrl+E 开始捕获,Ctrl+L 清空"));
@@ -1125,7 +1125,7 @@ void MainWindow::on_error(const QString& e) {
 ///          恢复原标题与托盘名。
 void MainWindow::update_stat_title() {
     const QString base =
-        QStringLiteral("BPLC STA Monitor v%1 — Wireshark style").arg(kAppVersion);
+        QStringLiteral("BPLC STA Monitor v%1").arg(kAppVersion);
     const stat_tiles::Sample& sample = m_stat_sample;
     // 停止采集后不把零帧率停在标题上:恢复原标题
     const bool running = m_capture && m_capture->is_running();

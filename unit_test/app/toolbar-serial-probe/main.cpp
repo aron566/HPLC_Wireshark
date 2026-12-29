@@ -9,6 +9,8 @@
 #include <QSet>
 #include <QFrame>
 #include <QSplitter>
+#include <QTableWidget>
+#include <QHeaderView>
 #include <QWidget>
 #include <cstdio>
 
@@ -180,6 +182,41 @@ int main(int argc, char* argv[]) {
                         ori == Qt::Horizontal ? "h" : "v", gap, hot);
             check(gap == 8 && hot >= 8, "splitter card gap is 8px, handle hot zone usable");
         }
+    }
+
+    // ---- 表头倒角:两端同心圆角完整。半径写 8px 时弧大于表头
+    //      内嵌 5px,角部间隙不等宽看着残缺,右端被垂直滚动条压住。
+    //      Qt 表头段半径上下同圆。像素断言:表头条四角像素都不是
+    //      表头面色(弧完整让开),左右同理 ----
+    for (const char* name : {"dark", "light"}) {
+        theme::apply(QString::fromLatin1(name));
+        QTableWidget table(30, 4);
+        table.setHorizontalHeaderLabels({"#", "Time", "Delta", "Type"});
+        table.verticalHeader()->setVisible(false);
+        table.horizontalHeader()->setStretchLastSection(true);
+        table.resize(700, 300);
+        table.show();
+        app.processEvents();
+        const QImage img = table.grab().toImage();
+        QHeaderView* hh = table.horizontalHeader();
+        const QRect hr = hh->geometry();
+        const QRgb face = img.pixel(hr.center().x(), hr.center().y());
+        auto is_face = [&](int x, int y) {
+            const QRgb px = img.pixel(x, y);
+            return qAbs(qRed(px) - qRed(face)) < 12
+                && qAbs(qGreen(px) - qGreen(face)) < 12
+                && qAbs(qBlue(px) - qBlue(face)) < 12;
+        };
+        std::printf("header corner %s rect=%d,%d %dx%d\n", name,
+                    hr.x(), hr.y(), hr.width(), hr.height());
+        check(!is_face(hr.left(), hr.top()),
+              "header top-left corner rounded clear of border");
+        check(!is_face(hr.right(), hr.top()),
+              "header top-right corner rounded before scrollbar");
+        check(!is_face(hr.left(), hr.bottom() - 2),
+              "header bottom-left rounded end complete");
+        check(!is_face(hr.right(), hr.bottom() - 2),
+              "header bottom-right rounded end complete");
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
