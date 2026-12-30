@@ -384,6 +384,69 @@ inline QPointF arc_point(const QPointF& from, const QPointF& to, qreal t,
 }
 
 
+/// @brief 帧动画效果(界面可选,写入配置;关即不播任何帧动画)
+enum class TopoAnimEffect {
+    Off,     ///< 关
+    Bee,     ///< 仅蜜蜂
+    Photon,  ///< 仅光子(快速光点沿链路传输)
+    Both,    ///< 蜜蜂与光子同行
+};
+
+/// @brief 效果是否画蜜蜂
+inline bool effect_has_bee(TopoAnimEffect e) {
+    return e == TopoAnimEffect::Bee || e == TopoAnimEffect::Both;
+}
+/// @brief 效果是否画光子
+inline bool effect_has_photon(TopoAnimEffect e) {
+    return e == TopoAnimEffect::Photon || e == TopoAnimEffect::Both;
+}
+/// @brief 效果配置字符串(持久化口径,未知值回退两者)
+inline QString anim_effect_to_string(TopoAnimEffect e) {
+    switch (e) {
+        case TopoAnimEffect::Off:    return QStringLiteral("off");
+        case TopoAnimEffect::Bee:    return QStringLiteral("bee");
+        case TopoAnimEffect::Photon: return QStringLiteral("photon");
+        case TopoAnimEffect::Both:   return QStringLiteral("both");
+    }
+    return QStringLiteral("both");
+}
+inline TopoAnimEffect anim_effect_from_string(const QString& s) {
+    if (s == QLatin1String("off"))    return TopoAnimEffect::Off;
+    if (s == QLatin1String("bee"))    return TopoAnimEffect::Bee;
+    if (s == QLatin1String("photon")) return TopoAnimEffect::Photon;
+    return TopoAnimEffect::Both;
+}
+
+/// @brief 光子流:快速光点沿同一弧线源→目的穿梭,与蜜蜂同行
+/// @details 光子速度快:蜜蜂飞一趟的时长内光子往返穿梭数趟,
+///          蜜蜂节奏不变不拖慢。每条动画光子数固定封顶,同屏
+///          动画已有采样上限,总绘制量有界。光子进度与蜜蜂进度
+///          过近时该光子隐藏,不压在蜜蜂身上遮挡;绘制层再把
+///          光子画在蜜蜂之下双保险。位置为世界坐标,随视图
+///          缩放与节点同比例。
+struct Photon {
+    qreal progress = 0.0;  ///< 弧线进度 0..1(0=源,1=目的)
+    qreal alpha = 0.0;     ///< 不透明度 0..1(两端淡入淡出)
+    bool visible = false;  ///< 与蜜蜂过近时隐藏
+};
+inline constexpr int kPhotonCount = 5;       ///< 每条动画光子数(封顶)
+inline constexpr qreal kPhotonCycles = 3.0;  ///< 蜜蜂一趟内光子穿梭趟数
+inline QVector<Photon> photon_stream(qreal bee_t) {
+    constexpr qreal kPi = 3.14159265358979323846;
+    QVector<Photon> out;
+    out.reserve(kPhotonCount);
+    for (int i = 0; i < kPhotonCount; ++i) {
+        qreal p = bee_t * kPhotonCycles + qreal(i) / kPhotonCount;
+        p -= std::floor(p);
+        Photon ph;
+        ph.progress = p;
+        ph.alpha = std::sin(kPi * p);  // 两端淡入淡出,不在节点上爆亮
+        ph.visible = std::abs(p - bee_t) > 0.07;
+        out.append(ph);
+    }
+    return out;
+}
+
 /// @brief 南网 ACK 配对器:帧内不知发送方,按同链路数据帧后(帧长预留窗内 内)推断
 /// @details 南网选择确认帧只有目的 TEI(=原数据发送方),无发送方 TEI。
 ///          判据:同一通讯链路(NID+媒介+信道/频段相同,站点对反向)且

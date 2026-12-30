@@ -62,8 +62,9 @@ public:
     /// @brief 切换布局风格(层次/星形),立即重排
     void set_layout_style(TopoLayoutStyle style);
     TopoLayoutStyle layout_style() const { return m_layout_style; }
-    /// @brief 帧动画开关(关时清掉在播动画并停定时器)
-    void set_anim_enabled(bool enabled);
+    /// @brief 帧动画效果(关/蜜蜂/光子/两者;关时清掉在播动画并停定时器)
+    void set_anim_effect(topo_anim::TopoAnimEffect effect);
+    topo_anim::TopoAnimEffect anim_effect() const { return m_anim_effect; }
     bool anim_enabled() const { return m_anim_enabled; }
     /// @brief 旁路接收一帧动画事件(蜜蜂/喇叭/ACK 红叉)
     /// @details 调用方(MainWindow)对每帧归一出的事件逐个调用;采样合并、
@@ -141,7 +142,8 @@ private:
     qreal   m_canvas_h = 300.0;
     TopoLayoutStyle m_layout_style = TopoLayoutStyle::Hierarchy;
     // ---- 帧动画(蜜蜂/喇叭/红叉):定时器仅有动画且可见时约 30fps ----
-    bool m_anim_enabled = true;
+    bool m_anim_enabled = true;  ///< 效果非关时为真(与 m_anim_effect 同步)
+    topo_anim::TopoAnimEffect m_anim_effect = topo_anim::TopoAnimEffect::Both;
     topo_anim::AnimSampler m_sampler;
     topo_anim::NwAckPairer m_nw_ack_pairer;  ///< 南网 ACK 发送方配对(同链路帧长预留窗)
     topo_anim::PlayedBeeRegistry m_played_bees;  ///< 已播放去程登记(回程门控/衔接)
@@ -260,7 +262,7 @@ private:
     QLabel*             m_level_label = nullptr; ///< 底部状态栏:各层级节点数
     QPushButton*        m_btn_live = nullptr;    ///< 回到实时按钮(仅回放模式可见)
     QComboBox*          m_layout_combo = nullptr; ///< 布局风格选择(层次/星形)
-    QCheckBox*          m_anim_check = nullptr;   ///< 帧动画开关
+    QComboBox*          m_anim_combo = nullptr;   ///< 帧动画效果选择(关/蜜蜂/光子/两者)
     TopoGraphWidget*    m_graph;
     QTableView*         m_routes_table;
     QStandardItemModel* m_routes_model;

@@ -434,7 +434,12 @@ struct I18nRegTopoWindow {
         trl::register_en("层次布局", "Hierarchy");
         trl::register_en("星形布局", "Star");
         trl::register_en("帧动画", "Frame animation");
-        trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭(信标与网间协调算广播)/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回;播放中缩放平移动画随节点跟随", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning as a green or red bee; animation follows zoom and pan with the nodes");
+        trl::register_en("动画效果:", "Animation:");
+        trl::register_en("关", "Off");
+        trl::register_en("蜜蜂", "Bee");
+        trl::register_en("光子", "Photon");
+        trl::register_en("蜜蜂+光子", "Bee + photon");
+        trl::register_en("动画效果可选关/蜜蜂/光子/蜜蜂+光子:数据帧蜜蜂沿弧线飞行、光子快速沿链路穿梭同行不遮挡,中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随", "Animation effect selectable off/bee/photon/bee+photon: bee flies the arc for data frames, fast photons stream along the link alongside without occluding it, R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning; animation follows zoom and pan with the nodes");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
         trl::register_en("信号强度 (dBm)", "Signal Strength (dBm)");
@@ -497,9 +502,11 @@ void TopoGraphWidget::set_layout_style(TopoLayoutStyle style) {
     update();
 }
 
-void TopoGraphWidget::set_anim_enabled(bool enabled) {
-    m_anim_enabled = enabled;
-    if (!enabled) clear_animations();
+void TopoGraphWidget::set_anim_effect(topo_anim::TopoAnimEffect effect) {
+    m_anim_effect = effect;
+    m_anim_enabled = effect != topo_anim::TopoAnimEffect::Off;
+    if (!m_anim_enabled) clear_animations();
+    else update();  // 在播动画按新效果即时切换画法,不清场
 }
 
 void TopoGraphWidget::clear_animations() {
@@ -1144,8 +1151,48 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
         auto dit = m_pos.constFind(ev.dst_tei);
         if (dit == m_pos.constEnd()) continue;
         const QPointF from = sit.value(), to = dit.value();
-        // 拖尾:沿弧线回溯采样,越旧越淡越小
-        for (int k = 6; k >= 1; --k) {
+        const bool show_bee = topo_anim::effect_has_bee(m_anim_effect);
+        const bool show_photon = topo_anim::effect_has_photon(m_anim_effect);
+        // 光子:快速光点沿同一弧线穿梭(蜜蜂一趟内数趟,蜜蜂节奏不变),
+        // 画在蜜蜂之下且与蜜蜂过近自动隐藏,不遮挡蜜蜂与徽标。
+        // 世界坐标绘制随视图缩放;每条动画光子数固定封顶。
+        if (show_photon) {
+            QColor pc = (ev.kind == TopoFrameAnimKind::Ack)
+                ? (ev.ack_outcome == TopoAckOutcome::PbFailed
+                       ? QColor(248, 113, 113)
+                       : QColor(74, 222, 128))
+                : ev.is_relay ? QColor(216, 180, 254)
+                              : QColor(56, 189, 248);
+            for (const topo_anim::Photon& ph : topo_anim::photon_stream(t)) {
+                if (!ph.visible || ph.alpha <= 0.02) continue;
+                const QPointF pp = topo_anim::arc_point(from, to, ph.progress);
+                // 光尾:沿弧线回溯一小段,越后越淡(速度感)
+                for (int k = 3; k >= 1; --k) {
+                    const qreal tp = ph.progress - k * 0.018;
+                    if (tp < 0.0) continue;
+                    QColor tc = pc;
+                    tc.setAlpha(int(175 * ph.alpha * (1.0 - k * 0.25)));
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(tc);
+                    const qreal tr = node_w * 0.030 * (1.0 - k * 0.18);
+                    p.drawEllipse(topo_anim::arc_point(from, to, tp), tr, tr);
+                }
+                // 光晕加亮芯
+                QColor halo = pc;
+                halo.setAlpha(int(150 * ph.alpha));
+                p.setPen(Qt::NoPen);
+                p.setBrush(halo);
+                p.drawEllipse(pp, node_w * 0.090, node_w * 0.090);
+                QColor core = pc.lighter(125);
+                core.setAlpha(int(255 * ph.alpha));
+                p.setBrush(core);
+                p.drawEllipse(pp, node_w * 0.046, node_w * 0.046);
+                p.setBrush(QColor(255, 255, 255, int(230 * ph.alpha)));
+                p.drawEllipse(pp, node_w * 0.020, node_w * 0.020);
+            }
+        }
+        // 拖尾:沿弧线回溯采样,越旧越淡越小(仅蜜蜂效果)
+        for (int k = show_bee ? 6 : 0; k >= 1; --k) {
             const qreal tt = t - k * 0.035;
             if (tt < 0.0) continue;
             QColor c = (ev.kind == TopoFrameAnimKind::Ack)
@@ -1173,12 +1220,19 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                && ev.ack_outcome == TopoAckOutcome::PbFailed)
                 ? QColor(239, 68, 68)
                 : QColor(250, 197, 46);
-        draw_bee(p, pos, angle, Geom::kBeeSize, now_ms, bee_color);
-        if (ev.is_relay)
-            draw_relay_badge(p, pos + Geom::bee_relay_offset(),
-                             Geom::kBadgeR);
-        draw_merged_badge(p, pos + Geom::bee_merged_offset(),
-                          a.merged_count, Geom::kBadgeR);
+        if (show_bee) {
+            draw_bee(p, pos, angle, Geom::kBeeSize, now_ms, bee_color);
+            if (ev.is_relay)
+                draw_relay_badge(p, pos + Geom::bee_relay_offset(),
+                                 Geom::kBadgeR);
+            draw_merged_badge(p, pos + Geom::bee_merged_offset(),
+                              a.merged_count, Geom::kBadgeR);
+        } else {
+            // 仅光子:合并计数徽标挂弧线中点上方,不随光子乱跑
+            draw_merged_badge(p, topo_anim::arc_point(from, to, 0.5)
+                                     + Geom::bee_merged_offset(),
+                              a.merged_count, Geom::kBadgeR);
+        }
     }
     // ACK 没收对红叉徽标:接收节点右上角,停留约 1.5s 后段淡出
     for (const auto& b : m_badges.visible(now_ms)) {
@@ -1583,16 +1637,42 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
         m_graph->fit_view();
     });
     top_lay->addWidget(m_layout_combo);
-    m_anim_check = new QCheckBox(trl::L("帧动画"), this);
-    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭(信标与网间协调算广播)/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回;播放中缩放平移动画随节点跟随"));
-    m_anim_check->setChecked(appcfg::settings()
-        .value(QStringLiteral("topo/frame_anim"), true).toBool());
-    m_graph->set_anim_enabled(m_anim_check->isChecked());
-    connect(m_anim_check, &QCheckBox::toggled, this, [this](bool on) {
-        m_graph->set_anim_enabled(on);
-        appcfg::settings().setValue(QStringLiteral("topo/frame_anim"), on);
+    top_lay->addWidget(new QLabel(trl::L("动画效果:"), this));
+    m_anim_combo = new QComboBox(this);
+    m_anim_combo->setToolTip(trl::L("动画效果可选关/蜜蜂/光子/蜜蜂+光子:数据帧蜜蜂沿弧线飞行、光子快速沿链路穿梭同行不遮挡,中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随"));
+    m_anim_combo->addItem(trl::L("关"),
+                          int(topo_anim::TopoAnimEffect::Off));
+    m_anim_combo->addItem(trl::L("蜜蜂"),
+                          int(topo_anim::TopoAnimEffect::Bee));
+    m_anim_combo->addItem(trl::L("光子"),
+                          int(topo_anim::TopoAnimEffect::Photon));
+    m_anim_combo->addItem(trl::L("蜜蜂+光子"),
+                          int(topo_anim::TopoAnimEffect::Both));
+    {
+        // 持久化 topo/anim_effect;旧开关 topo/frame_anim=false 迁移为关
+        auto cfg = appcfg::settings();
+        topo_anim::TopoAnimEffect effect;
+        if (cfg.contains(QStringLiteral("topo/anim_effect")))
+            effect = topo_anim::anim_effect_from_string(
+                cfg.value(QStringLiteral("topo/anim_effect")).toString());
+        else if (cfg.contains(QStringLiteral("topo/frame_anim"))
+                 && !cfg.value(QStringLiteral("topo/frame_anim")).toBool())
+            effect = topo_anim::TopoAnimEffect::Off;
+        else
+            effect = topo_anim::TopoAnimEffect::Both;
+        m_graph->set_anim_effect(effect);
+        m_anim_combo->setCurrentIndex(m_anim_combo->findData(int(effect)));
+    }
+    connect(m_anim_combo, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this](int idx) {
+        const auto effect = topo_anim::TopoAnimEffect(
+            m_anim_combo->itemData(idx).toInt());
+        m_graph->set_anim_effect(effect);
+        appcfg::settings().setValue(
+            QStringLiteral("topo/anim_effect"),
+            topo_anim::anim_effect_to_string(effect));
     });
-    top_lay->addWidget(m_anim_check);
+    top_lay->addWidget(m_anim_combo);
 
     // 底部状态栏:各层级节点数(与在网汇总同源刷新,见 update_count_label)
     m_level_label = new QLabel(trl::L("层级节点数：—"), this);

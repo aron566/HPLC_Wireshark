@@ -887,6 +887,67 @@ int main(int argc, char** argv) {
         check(out_fail.cancelled_ids.contains(out_ret.id),
               "evicting outbound reports cancelled queued return");
     }
+    {
+        // 光子流:数量封顶、速度快(蜜蜂一趟穿梭数趟)、不压蜜蜂、两端淡
+        using topo_anim::TopoAnimEffect;
+        check(topo_anim::photon_stream(0.3).size() == topo_anim::kPhotonCount
+              && topo_anim::kPhotonCount <= 8,
+              "photon count bounded");
+        const qreal p0 = topo_anim::photon_stream(0.0)[0].progress;
+        const qreal p1 = topo_anim::photon_stream(0.1)[0].progress;
+        check(std::abs((p1 - p0) - 0.1 * topo_anim::kPhotonCycles) < 1e-9
+              && topo_anim::kPhotonCycles >= 2.0,
+              "photon faster than bee, bee pace unchanged");
+        bool clear_of_bee = true;
+        bool alpha_ok = true;
+        for (int i = 0; i <= 100; ++i) {
+            const qreal t = i / 100.0;
+            for (const auto& ph : topo_anim::photon_stream(t)) {
+                if (ph.visible && std::abs(ph.progress - t) <= 0.07)
+                    clear_of_bee = false;
+                if (ph.alpha < 0.0 || ph.alpha > 1.0) alpha_ok = false;
+                if ((ph.progress < 0.02 || ph.progress > 0.98)
+                    && ph.alpha > 0.1)
+                    alpha_ok = false;
+            }
+        }
+        check(clear_of_bee, "visible photons never sit on the bee");
+        check(alpha_ok, "photon alpha fades at both ends");
+        // 效果选择:四档往返、未知回退、蜜蜂/光子矩阵
+        check(topo_anim::anim_effect_from_string(
+                  topo_anim::anim_effect_to_string(TopoAnimEffect::Off))
+                  == TopoAnimEffect::Off
+              && topo_anim::anim_effect_from_string(
+                  topo_anim::anim_effect_to_string(TopoAnimEffect::Bee))
+                  == TopoAnimEffect::Bee
+              && topo_anim::anim_effect_from_string(
+                  topo_anim::anim_effect_to_string(TopoAnimEffect::Photon))
+                  == TopoAnimEffect::Photon
+              && topo_anim::anim_effect_from_string(
+                  topo_anim::anim_effect_to_string(TopoAnimEffect::Both))
+                  == TopoAnimEffect::Both,
+              "anim effect config roundtrip");
+        check(topo_anim::anim_effect_from_string(QStringLiteral("junk"))
+                  == TopoAnimEffect::Both,
+              "unknown anim effect falls back to both");
+        check(!topo_anim::effect_has_bee(TopoAnimEffect::Off)
+              && !topo_anim::effect_has_photon(TopoAnimEffect::Off)
+              && topo_anim::effect_has_bee(TopoAnimEffect::Bee)
+              && !topo_anim::effect_has_photon(TopoAnimEffect::Bee)
+              && !topo_anim::effect_has_bee(TopoAnimEffect::Photon)
+              && topo_anim::effect_has_photon(TopoAnimEffect::Photon)
+              && topo_anim::effect_has_bee(TopoAnimEffect::Both)
+              && topo_anim::effect_has_photon(TopoAnimEffect::Both),
+              "anim effect bee/photon matrix");
+        // 光子位置随视图缩放:同一世界点两档缩放屏幕距成比例
+        const QPointF wp = topo_anim::arc_point(QPointF(0, 0),
+                                                QPointF(400, 0),
+                                                topo_anim::photon_stream(0.3)[1].progress);
+        const topo_anim::ViewTransform v1{1.0, QPointF(0, 0)};
+        const topo_anim::ViewTransform v2{2.0, QPointF(0, 0)};
+        check(std::abs(v2.to_screen(wp).x() - 2.0 * v1.to_screen(wp).x()) < 1e-9,
+              "photon world position follows zoom");
+    }
     std::printf("topo_anim_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
