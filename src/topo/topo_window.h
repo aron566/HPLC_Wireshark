@@ -18,6 +18,8 @@ class QTableView;
 class QStandardItemModel;
 class QPixmap;
 class QCheckBox;
+class QSlider;
+class QSpinBox;
 class QPainter;
 class QTimer;
 class QEvent;
@@ -71,6 +73,12 @@ public:
     /// @brief HUD 是否显示源/目的 MAC(取自拓扑节点,取不到不显示)
     void set_hud_show_mac(bool show) { m_hud_show_mac = show; update(); }
     bool hud_show_mac() const { return m_hud_show_mac; }
+    /// @brief HUD 面板不透明度百分比(钳到 30..100;文字/进度条不随之变淡)
+    void set_hud_opacity_percent(int percent) {
+        m_hud_opacity_percent = topo_anim::clamp_hud_opacity_percent(percent);
+        update();
+    }
+    int hud_opacity_percent() const { return m_hud_opacity_percent; }
     /// @brief 旁路接收一帧动画事件(蜜蜂/喇叭/ACK 红叉)
     /// @details 调用方(MainWindow)对每帧归一出的事件逐个调用;采样合并、
     ///          同屏上限与失败优先在此内部处理,调用方无需限流。
@@ -150,6 +158,7 @@ private:
     bool m_anim_enabled = true;
     bool m_hud_enabled = true;   ///< 进度 HUD 面板开关
     bool m_hud_show_mac = false; ///< HUD 显示源/目的 MAC
+    int m_hud_opacity_percent = topo_anim::kHudOpacityDefaultPercent; ///< HUD 面板不透明度%
     topo_anim::AnimSampler m_sampler;
     topo_anim::NwAckPairer m_nw_ack_pairer;  ///< 南网 ACK 发送方配对(同链路帧长预留窗)
     topo_anim::PlayedBeeRegistry m_played_bees;  ///< 已播放去程登记(回程门控/衔接)
@@ -271,6 +280,9 @@ private:
     QCheckBox*          m_anim_check = nullptr;   ///< 帧动画开关
     QCheckBox*          m_hud_check = nullptr;    ///< 进度 HUD 开关
     QCheckBox*          m_hud_mac_check = nullptr; ///< HUD 显示 MAC 开关
+    QLabel*             m_hud_opacity_label = nullptr; ///< HUD 不透明度标签
+    QSlider*            m_hud_opacity_slider = nullptr; ///< HUD 不透明度滑杆(拖动实时重绘)
+    QSpinBox*           m_hud_opacity_spin = nullptr;  ///< HUD 不透明度数值框%
     TopoGraphWidget*    m_graph;
     QTableView*         m_routes_table;
     QStandardItemModel* m_routes_model;

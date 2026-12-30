@@ -24,6 +24,9 @@
 #include <QPainterPath>
 #include <QPixmap>
 #include <QPushButton>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QScrollBar>
 #include <QSet>
@@ -333,7 +336,9 @@ struct HudEntry {
 ///          区域照常作用于下层拓扑。
 /// @param entries 已截取的在途动画(入队顺序,至多 5 条)
 /// @param total 在途动画总数(>entries.size() 时显示 +N 条)
-void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total) {
+/// @param opacity_percent 面板不透明度%(30..100,描边/分隔线/轨道随之缩放)
+void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
+                       int opacity_percent) {
     if (entries.isEmpty()) return;
     bool any_mac = false;
     for (const HudEntry& e : entries)
@@ -348,9 +353,10 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
     p.save();
     p.resetTransform();
     p.setRenderHint(QPainter::Antialiasing, true);
-    // 面板底与描边(与深色主题一致,半透明透出下层节点)
-    p.setPen(QPen(QColor(51, 61, 74, 160), 1.0));
-    p.setBrush(QColor(26, 32, 38, 172));
+    // 面板底与描边(与深色主题一致,不透明度可调,低时透出下层节点)
+    p.setPen(QPen(QColor(51, 61, 74,
+                         topo_anim::hud_scaled_alpha(160, opacity_percent)), 1.0));
+    p.setBrush(QColor(26, 32, 38, topo_anim::hud_panel_alpha(opacity_percent)));
     p.drawRoundedRect(box, 6.0, 6.0);
 
     QFont f = p.font();
@@ -368,7 +374,8 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         const qreal t = qBound(0.0, e.t, 1.0);
         const qreal y = box.top() + title_h + row_h * i;
         if (i > 0) {  // 条间分隔线
-            p.setPen(QPen(QColor(43, 56, 70, 170), 1.0));
+            p.setPen(QPen(QColor(43, 56, 70,
+                                 topo_anim::hud_scaled_alpha(170, opacity_percent)), 1.0));
             p.drawLine(QPointF(box.left() + 12, y), QPointF(box.right() - 12, y));
         }
         // 源 → 目的(×N)
@@ -440,7 +447,8 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         const qreal bar_y = y + (any_mac ? 41 : 25);
         const QRectF bar(box.left() + 12, bar_y, w - 24 - 42, 4);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(43, 56, 70, 170));
+        p.setBrush(QColor(43, 56, 70,
+                          topo_anim::hud_scaled_alpha(170, opacity_percent)));
         p.drawRoundedRect(bar, 2.0, 2.0);
         const QColor bar_color = (ev.kind == TopoFrameAnimKind::Ack)
             ? (ev.ack_outcome == TopoAckOutcome::PbFailed
@@ -619,6 +627,9 @@ struct I18nRegTopoWindow {
                          "Frame animation progress HUD: stacked in-flight frame source/destination and progress at the top-left of the canvas");
         trl::register_en("HUD 中显示源/目的 MAC 地址",
                          "Show source/destination MAC addresses in the HUD");
+        trl::register_en("HUD 透明度:", "HUD opacity:");
+        trl::register_en("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)",
+                         "HUD panel opacity (30%-100%; text and progress bars stay opaque)");
         trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭(信标与网间协调算广播)/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回;播放中缩放平移动画随节点跟随", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning as a green or red bee; animation follows zoom and pan with the nodes");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
@@ -1391,7 +1402,7 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
         draw_arrival_ring(p, to, t, bee_color, node_w, node_h);
     }
     // 进度 HUD:画布左上角堆叠,屏幕坐标绘制(不随缩放平移)
-    draw_progress_hud(p, hud_entries, hud_total);
+    draw_progress_hud(p, hud_entries, hud_total, m_hud_opacity_percent);
     // ACK 没收对红叉徽标:接收节点右上角,停留约 1.5s 后段淡出
     for (const auto& b : m_badges.visible(now_ms)) {
         auto it = m_pos.constFind(b.tei);
@@ -1816,10 +1827,60 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
         .value(QStringLiteral("topo/frame_hud_mac"), false).toBool());
     m_graph->set_hud_show_mac(m_hud_mac_check->isChecked());
     m_hud_mac_check->setEnabled(m_hud_check->isChecked());
+    // HUD 面板不透明度滑杆+数值框(30%–100%,默认 67%),持久化同段;
+    // 滑杆拖动中 valueChanged 逐值触发,面板立即跟随重绘,不等松开
+    m_hud_opacity_label = new QLabel(trl::L("HUD 透明度:"), this);
+    m_hud_opacity_slider = new QSlider(Qt::Horizontal, this);
+    m_hud_opacity_slider->setRange(topo_anim::kHudOpacityMinPercent,
+                                   topo_anim::kHudOpacityMaxPercent);
+    m_hud_opacity_slider->setFixedWidth(90);
+    m_hud_opacity_slider->setToolTip(
+        trl::L("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)"));
+    m_hud_opacity_spin = new QSpinBox(this);
+    m_hud_opacity_spin->setRange(topo_anim::kHudOpacityMinPercent,
+                                 topo_anim::kHudOpacityMaxPercent);
+    m_hud_opacity_spin->setSuffix(QStringLiteral("%"));
+    m_hud_opacity_spin->setToolTip(
+        trl::L("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)"));
+    m_hud_opacity_spin->setValue(topo_anim::clamp_hud_opacity_percent(
+        appcfg::settings()
+            .value(QStringLiteral("topo/frame_hud_opacity"),
+                   topo_anim::kHudOpacityDefaultPercent).toInt()));
+    m_hud_opacity_slider->setValue(m_hud_opacity_spin->value());
+    m_graph->set_hud_opacity_percent(m_hud_opacity_spin->value());
+    m_hud_opacity_label->setEnabled(m_hud_check->isChecked());
+    m_hud_opacity_slider->setEnabled(m_hud_check->isChecked());
+    m_hud_opacity_spin->setEnabled(m_hud_check->isChecked());
     connect(m_hud_check, &QCheckBox::toggled, this, [this](bool on) {
         m_graph->set_hud_enabled(on);
         m_hud_mac_check->setEnabled(on);
+        m_hud_opacity_label->setEnabled(on);
+        m_hud_opacity_slider->setEnabled(on);
+        m_hud_opacity_spin->setEnabled(on);
         appcfg::settings().setValue(QStringLiteral("topo/frame_hud"), on);
+    });
+    // 滑杆与数值框双向同步;任一变化都立即重绘面板(拖动实时跟随),
+    // 持久化随值写入,松开时已是最终值
+    auto apply_hud_opacity = [this](int percent) {
+        m_graph->set_hud_opacity_percent(percent);
+        appcfg::settings().setValue(
+            QStringLiteral("topo/frame_hud_opacity"), percent);
+    };
+    connect(m_hud_opacity_slider, &QSlider::valueChanged,
+            this, [this, apply_hud_opacity](int percent) {
+        if (m_hud_opacity_spin->value() != percent) {
+            const QSignalBlocker block(m_hud_opacity_spin);
+            m_hud_opacity_spin->setValue(percent);
+        }
+        apply_hud_opacity(percent);
+    });
+    connect(m_hud_opacity_spin, qOverload<int>(&QSpinBox::valueChanged),
+            this, [this, apply_hud_opacity](int percent) {
+        if (m_hud_opacity_slider->value() != percent) {
+            const QSignalBlocker block(m_hud_opacity_slider);
+            m_hud_opacity_slider->setValue(percent);
+        }
+        apply_hud_opacity(percent);
     });
     connect(m_hud_mac_check, &QCheckBox::toggled, this, [this](bool on) {
         m_graph->set_hud_show_mac(on);
@@ -1827,6 +1888,9 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     top_lay->addWidget(m_hud_check);
     top_lay->addWidget(m_hud_mac_check);
+    top_lay->addWidget(m_hud_opacity_label);
+    top_lay->addWidget(m_hud_opacity_slider);
+    top_lay->addWidget(m_hud_opacity_spin);
 
     // 底部状态栏:各层级节点数(与在网汇总同源刷新,见 update_count_label)
     m_level_label = new QLabel(trl::L("层级节点数：—"), this);

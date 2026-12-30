@@ -943,6 +943,34 @@ inline bool hud_counts_in_panel(TopoFrameAnimKind kind, bool src_in_graph,
         && (kind == TopoFrameAnimKind::Broadcast || dst_in_graph);
 }
 
+/// @brief HUD 面板不透明度范围与默认值(百分比)
+/// @details 默认 67% 与原写死背景 alpha 172/255 约等;下限 30% 保证
+///          面板仍可辨认,上限 100% 为完全不透明。
+inline constexpr int kHudOpacityMinPercent = 30;
+inline constexpr int kHudOpacityMaxPercent = 100;
+inline constexpr int kHudOpacityDefaultPercent = 67;
+
+/// @brief 把任意来源(配置/控件)的 HUD 不透明度钳到可调范围
+inline int clamp_hud_opacity_percent(int percent) {
+    return percent < kHudOpacityMinPercent ? kHudOpacityMinPercent
+        : percent > kHudOpacityMaxPercent ? kHudOpacityMaxPercent : percent;
+}
+
+/// @brief HUD 面板背景 alpha(0..255):不透明度百分比直算,四舍五入
+inline int hud_panel_alpha(int opacity_percent) {
+    return (clamp_hud_opacity_percent(opacity_percent) * 255 + 50) / 100;
+}
+
+/// @brief HUD 描边/分隔线/进度条轨道 alpha:以默认不透明度下的
+///        alpha 为基准随不透明度等比缩放,避免低不透明度时描边
+///        反而比面板底更实;100% 时钳到 255。
+inline int hud_scaled_alpha(int alpha_at_default, int opacity_percent) {
+    const int scaled = (alpha_at_default
+        * clamp_hud_opacity_percent(opacity_percent)
+        + kHudOpacityDefaultPercent / 2) / kHudOpacityDefaultPercent;
+    return scaled > 255 ? 255 : scaled;
+}
+
 }  // namespace topo_anim
 
 #endif  // BPLC_TOPO_ANIM_H

@@ -697,6 +697,9 @@ void test_hud() {
     using topo_anim::HudTeiLabel;
     using topo_anim::hud_counts_in_panel;
     using topo_anim::hud_tei_label;
+    using topo_anim::clamp_hud_opacity_percent;
+    using topo_anim::hud_panel_alpha;
+    using topo_anim::hud_scaled_alpha;
     // 广播目的显「广播」不显裸编号 4095;CCO 与普通站点各归其类
     check(hud_tei_label(1) == HudTeiLabel::Cco, "hud label cco");
     check(hud_tei_label(0xFFF) == HudTeiLabel::Broadcast,
@@ -714,6 +717,15 @@ void test_hud() {
           "hud skips data dst off graph");
     check(!hud_counts_in_panel(TopoFrameAnimKind::Ack, true, false),
           "hud skips ack dst off graph");
+    // 不透明度钳制与 alpha:30..100%,默认 67% 约原 alpha 172
+    check(clamp_hud_opacity_percent(0) == 30, "hud opacity clamp low");
+    check(clamp_hud_opacity_percent(200) == 100, "hud opacity clamp high");
+    check(hud_panel_alpha(67) == 171, "hud opacity default alpha");
+    check(hud_panel_alpha(30) == 77, "hud opacity min alpha");
+    check(hud_panel_alpha(100) == 255, "hud opacity full alpha");
+    check(hud_scaled_alpha(170, 30) < hud_panel_alpha(30)
+              && hud_scaled_alpha(170, 100) == 254,
+          "hud opacity scaled alpha follows panel");
 }
 
 }  // namespace
