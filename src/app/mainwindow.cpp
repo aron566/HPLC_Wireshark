@@ -297,7 +297,12 @@ void MainWindow::build_ui() {
     });
     m_toolbar->addWidget(btn_autofit);
     m_toolbar->addSeparator();
-    m_toolbar->addWidget(new QLabel(trl::L("  显示过滤器:"), m_toolbar));
+    // 工具栏内 QLabel 前景角色默认为 ButtonText,Qlementine 下该色
+    // 与工具栏底色同色(深色同为 #282b33、浅色白底白字)标签不可见,
+    // 显式改 WindowText;跳转帧标签同
+    auto* lab_filter = new QLabel(trl::L("  显示过滤器:"), m_toolbar);
+    lab_filter->setForegroundRole(QPalette::WindowText);
+    m_toolbar->addWidget(lab_filter);
     m_edt_filter = new QLineEdit(m_toolbar);
     m_edt_filter->setPlaceholderText(trl::L("Beacon | sta-3 | f:万年历 | msg:Assoc | f+:calendar ..."));
     m_edt_filter->setToolTip(trl::L("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。"));
@@ -308,7 +313,9 @@ void MainWindow::build_ui() {
     set_btn_icon(m_btn_apply_filter, ToolbarIcon::Apply);
     m_toolbar->addWidget(m_btn_apply_filter);
     // 跳转帧序号:输入序号回车/点击跳转,直接定位到该帧(应用按钮右侧)
-    m_toolbar->addWidget(new QLabel(trl::L("  跳转帧:"), m_toolbar));
+    auto* lab_goto = new QLabel(trl::L("  跳转帧:"), m_toolbar);
+    lab_goto->setForegroundRole(QPalette::WindowText);
+    m_toolbar->addWidget(lab_goto);
     m_edt_goto = new QLineEdit(m_toolbar);
     m_edt_goto->setPlaceholderText(trl::L("帧序号"));
     m_edt_goto->setMinimumWidth(70);

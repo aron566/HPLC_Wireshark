@@ -26,6 +26,8 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QToolButton>
+#include <QToolBar>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QAction>
@@ -1012,7 +1014,9 @@ int main(int argc, char* argv[]) {
                 "ptype == QLatin1String(\"topo\")   ? ToolbarIcon::Topology",
                 "ptype == QLatin1String(\"replay\") ? ToolbarIcon::Refresh",
                 "ptype == QLatin1String(\"diag\")   ? ToolbarIcon::AnalyzeMenu",
-                "ptype == QLatin1String(\"report\") ? ToolbarIcon::Export"});
+                "ptype == QLatin1String(\"report\") ? ToolbarIcon::Export",
+                "lab_filter->setForegroundRole(QPalette::WindowText)",
+                "lab_goto->setForegroundRole(QPalette::WindowText)"});
         wiring(read_source("src/plugin/market/market_dialog.cpp"),
                "src/plugin/market/market_dialog.cpp",
                {"btn_icon(m_btn_restart, ToolbarIcon::Reload)",
@@ -1113,6 +1117,43 @@ int main(int argc, char* argv[]) {
         check(app.font().family() != QStringLiteral("Inter"),
               "switching back to dark restores app font");
         appcfg::set_theme(QStringLiteral("auto"));
+    }
+
+    // ---- 主工具栏过滤/跳转标签:四主题下文字须与底色拉开对比
+    //      (工具栏 QLabel 前景角色默认 ButtonText,Qlementine 下
+    //      与底色同色不可见,真实接线显式 WindowText) ----
+    {
+        for (const char* name :
+             {"dark", "light", "qlementine-dark", "qlementine-light"}) {
+            theme::apply(QString::fromLatin1(name));
+            QMainWindow win;
+            QToolBar* bar = win.addToolBar(QStringLiteral("Main"));
+            auto* lab = new QLabel(QString::fromUtf8("  显示过滤器:"), bar);
+            lab->setForegroundRole(QPalette::WindowText);
+            bar->addWidget(lab);
+            bar->addWidget(new QLineEdit(bar));
+            auto* lab2 = new QLabel(QString::fromUtf8("  跳转帧:"), bar);
+            lab2->setForegroundRole(QPalette::WindowText);
+            bar->addWidget(lab2);
+            win.resize(640, 120);
+            win.show();
+            app.processEvents();
+            const QImage img = win.grab().toImage();
+            for (QLabel* l : {lab, lab2}) {
+                const QRect r(l->mapTo(&win, QPoint(0, 0)), l->size());
+                const QColor bg = img.pixelColor(r.topLeft() + QPoint(1, 1));
+                int strong = 0;
+                for (int y = r.top(); y < r.bottom(); ++y)
+                    for (int x = r.left(); x < r.right(); ++x) {
+                        const QColor px = img.pixelColor(x, y);
+                        if (std::abs(px.lightness() - bg.lightness()) > 60)
+                            ++strong;
+                    }
+                check(strong > 20,
+                      "toolbar filter/goto label text contrasts with bg");
+            }
+        }
+        theme::apply(QStringLiteral("dark"));
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
