@@ -86,7 +86,13 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateTimeEdit {
   min-height: 1.5em;
 }
 /* 下拉框文字区右留箭头位,长选项不钻到箭头底下被裁 */
-QComboBox { padding-right: 28px; }
+/* 选中色写在组合框本体:弹层从本体继承调色板,写在弹层视图上
+   只改字色不改选中底(实测浅色白底),本体写才两样都生效 */
+QComboBox {
+  padding-right: 28px;
+  selection-background-color: @CHECKED@;
+  selection-color: @TEXT@;
+}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus,
 QDoubleSpinBox:focus, QDateTimeEdit:focus {
   border-color: @ACCENT@;
@@ -98,12 +104,29 @@ QComboBox::drop-down {
   border-bottom-right-radius: 8px;
   width: 22px;
 }
-QComboBox::drop-down:hover { background-color: @BTN_HOVER@; }
+QComboBox::drop-down:hover, QComboBox::drop-down:on {
+  background-color: @BTN_HOVER@;
+}
 QComboBox::down-arrow {
   image: url(:/toolbar-icons/down-arrow-@ARROW@.png);
   width: 12px; height: 12px;
 }
+QComboBox:on { border-color: @ACCENT@; }
+QComboBox:disabled { color: @DISABLED@; }
+/* 可编辑下拉框(串口名/波特率)内嵌行编辑:透明无框,不与外框叠边 */
+QComboBox QLineEdit {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+/* 下拉弹层(通讯设置/拓扑网络与布局/市场筛选与动态设置/导出格式
+   全走全局 QComboBox):底色与菜单同档,选中项字色须随底色走——
+   只改选中底不改字色时浅色是白字浅蓝底,对比不足看不清 */
 QComboBox QAbstractItemView {
+  background-color: @MENU@;
+  color: @TEXT@;
+  selection-background-color: @CHECKED@;
+  selection-color: @TEXT@;
   border: 1px solid @BORDER@;
   border-radius: 10px;
   outline: 0;
@@ -114,8 +137,107 @@ QComboBox QAbstractItemView::item {
   min-height: 1.4em;
   padding: 3px 6px;
 }
+QComboBox QAbstractItemView::item:hover {
+  background-color: @BTN_HOVER@;
+}
 QComboBox QAbstractItemView::item:selected {
   background-color: @CHECKED@;
+  color: @TEXT@;
+}
+QComboBox QAbstractItemView::item:disabled { color: @DISABLED@; }
+/* 数值框上下按钮(市场动态设置):按钮列收进圆角内,右两角同心,
+   箭头借深色指示器图(浅色用 pressed 深一档保证对比) */
+QSpinBox, QDoubleSpinBox { padding-right: 24px; }
+QSpinBox::up-button, QDoubleSpinBox::up-button {
+  subcontrol-origin: border;
+  subcontrol-position: top right;
+  width: 18px;
+  border-left: 1px solid @BORDER@;
+  border-bottom: 1px solid @BORDER@;
+  border-top-right-radius: 8px;
+}
+QSpinBox::down-button, QDoubleSpinBox::down-button {
+  subcontrol-origin: border;
+  subcontrol-position: bottom right;
+  width: 18px;
+  border-left: 1px solid @BORDER@;
+  border-bottom-right-radius: 8px;
+}
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
+QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {
+  background-color: @BTN_HOVER@;
+}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
+  image: url(:/qss_icons/dark/rc/arrow_up@IND@.png);
+  width: 10px; height: 10px;
+}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
+  image: url(:/qss_icons/dark/rc/arrow_down@IND@.png);
+  width: 10px; height: 10px;
+}
+QSpinBox:disabled, QDoubleSpinBox:disabled { color: @DISABLED@; }
+/* 日期时间框(现无实例,一并覆盖防漏):上下按钮与数值框同口径,
+   不写 drop-down——它与上下按钮同占右列,写了只剩右下小钮被裁 */
+QDateTimeEdit {
+  padding-right: 24px;
+  selection-background-color: @CHECKED@;
+  selection-color: @TEXT@;
+}
+QDateTimeEdit::up-button {
+  subcontrol-origin: border;
+  subcontrol-position: top right;
+  width: 18px;
+  border-left: 1px solid @BORDER@;
+  border-bottom: 1px solid @BORDER@;
+  border-top-right-radius: 8px;
+}
+QDateTimeEdit::down-button {
+  subcontrol-origin: border;
+  subcontrol-position: bottom right;
+  width: 18px;
+  border-left: 1px solid @BORDER@;
+  border-bottom-right-radius: 8px;
+}
+QDateTimeEdit::up-button:hover, QDateTimeEdit::down-button:hover {
+  background-color: @BTN_HOVER@;
+}
+QDateTimeEdit::up-arrow {
+  image: url(:/qss_icons/dark/rc/arrow_up@IND@.png);
+  width: 10px; height: 10px;
+}
+QDateTimeEdit::down-arrow {
+  image: url(:/qss_icons/dark/rc/arrow_down@IND@.png);
+  width: 10px; height: 10px;
+}
+QDateTimeEdit QAbstractItemView {
+  background-color: @MENU@;
+  color: @TEXT@;
+  selection-background-color: @CHECKED@;
+  selection-color: @TEXT@;
+  border: 1px solid @BORDER@;
+  border-radius: 10px;
+  outline: 0;
+  padding: 4px;
+}
+/* 带菜单的工具/普通按钮(现无 setMenu 实例,工具栏溢出扩展钮走
+   QMenu 已覆盖;此段防日后加菜单按钮时箭头/分隔钮回落原生方角) */
+QToolButton::menu-button {
+  border: none;
+  border-left: 1px solid @BORDER@;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+  width: 16px;
+}
+QToolButton::menu-button:hover { background-color: @BTN_HOVER@; }
+QToolButton::menu-arrow, QToolButton::menu-indicator,
+QPushButton::menu-indicator {
+  image: url(:/toolbar-icons/down-arrow-@ARROW@.png);
+  width: 10px; height: 10px;
+}
+QPushButton::menu-indicator {
+  subcontrol-origin: padding;
+  subcontrol-position: center right;
+  right: 6px;
 }
 QAbstractScrollArea {
   background-color: @INPUT@;
@@ -195,7 +317,10 @@ QMenu::indicator:exclusive:unchecked {
 QMenu::indicator:exclusive:checked {
   image: url(:/qss_icons/dark/rc/radio_checked@IND@.png);
 }
-QMenu::right-arrow { margin-right: 6px; width: 12px; height: 12px; }
+QMenu::right-arrow {
+  image: url(:/qss_icons/dark/rc/arrow_right@IND@.png);
+  margin-right: 6px; width: 12px; height: 12px;
+}
 QMenu::separator { height: 1px; background-color: @BORDER@; margin: 5px 10px; }
 QMenuBar { spacing: 2px; padding: 2px 4px; }
 QMenuBar::item {
@@ -322,6 +447,15 @@ QTableCornerButton::section {
   border: none;
   border-radius: 5px;
 }
+/* 表头排序箭头与下拉箭头同图同档,深浅都看得见 */
+QHeaderView::down-arrow {
+  image: url(:/qss_icons/dark/rc/arrow_down@IND@.png);
+  width: 10px; height: 10px;
+}
+QHeaderView::up-arrow {
+  image: url(:/qss_icons/dark/rc/arrow_up@IND@.png);
+  width: 10px; height: 10px;
+}
 /* 复选/单选指示器小圆角(深色指示器图由 QDarkStyleSheet 提供,只抬半径) */
 QCheckBox::indicator { border-radius: 4px; }
 QRadioButton::indicator { border-radius: 7px; }
@@ -365,6 +499,7 @@ QToolBar { border: none; spacing: 4px; padding: 2px 4px; }
         sub("@WINDOW@", "#19232D");   sub("@CARD@", "#212E3B");
         sub("@HEADER@", "#455364");   sub("@HEADER_SEP@", "#19232D");
         sub("@DISABLED@", "#788D9C"); sub("@IND@", ""); sub("@ARROW@", "dark");
+        sub("@TEXT@", "#DFE1E2");
     } else {
         sub("@BORDER@", "#D6DAE0");    sub("@BTN@", "#FFFFFF");
         sub("@BTN_HOVER@", "#EEF3F9"); sub("@BTN_PRESS@", "#E1EBF5");
@@ -374,6 +509,7 @@ QToolBar { border: none; spacing: 4px; padding: 2px 4px; }
         sub("@WINDOW@", "#ECEEF1");   sub("@CARD@", "#FFFFFF");
         sub("@HEADER@", "#F0F0F0");   sub("@HEADER_SEP@", "#D6DAE0");
         sub("@DISABLED@", "#9AA3AD"); sub("@IND@", "_pressed"); sub("@ARROW@", "light");
+        sub("@TEXT@", "#202020");
     }
     return qss;
 }

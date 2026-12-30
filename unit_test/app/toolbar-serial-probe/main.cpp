@@ -17,7 +17,10 @@
 #include <QDockWidget>
 #include <QLabel>
 #include <QComboBox>
+#include <QDateTimeEdit>
 #include <QPushButton>
+#include <QSpinBox>
+#include <QToolButton>
 #include <QMenu>
 #include <QMenuBar>
 #include <QAction>
@@ -469,6 +472,120 @@ int main(int argc, char* argv[]) {
                   && near2(mimg.pixel(gsep.left() + 2, gsep.center().y()), menu_bg),
               "menu separator drawn inset from edges");
         menu.hide();
+    }
+
+    // ---- 全部下拉面扫尾:组合弹层选中字色/数值框按钮/
+    //      带菜单按钮指示器/子菜单右箭头/日期框下拉钮,深浅同口径 ----
+    for (const char* name : {"dark", "light"}) {
+        const bool dark = QLatin1String(name) == QLatin1String("dark");
+        theme::apply(QString::fromLatin1(name));
+        auto near3 = [](QRgb a, QRgb b) {
+            return qAbs(qRed(a) - qRed(b)) < 20
+                && qAbs(qGreen(a) - qGreen(b)) < 20
+                && qAbs(qBlue(a) - qBlue(b)) < 20;
+        };
+        auto ink_in = [&](const QImage& im, const QRect& r, QRgb bg) {
+            for (int y = r.top(); y <= r.bottom() && y < im.height(); ++y)
+                for (int x = r.left(); x <= r.right() && x < im.width(); ++x)
+                    if (x >= 0 && y >= 0 && !near3(im.pixel(x, y), bg))
+                        return true;
+            return false;
+        };
+        QWidget w;
+        auto* lay = new QVBoxLayout(&w);
+        auto* combo = new QComboBox(&w);
+        combo->addItems({QStringLiteral("COM3 - USB Serial Port"),
+                         QStringLiteral("COM10 - CH340"),
+                         QStringLiteral("COM1")});
+        combo->setCurrentIndex(1);
+        auto* spin = new QSpinBox(&w);
+        spin->setRange(0, 100);
+        spin->setValue(42);
+        auto* tbtn = new QToolButton(&w);
+        tbtn->setText(QStringLiteral("More"));
+        auto* tmenu = new QMenu(tbtn);
+        tmenu->addAction(QStringLiteral("Item"));
+        tbtn->setMenu(tmenu);
+        tbtn->setPopupMode(QToolButton::MenuButtonPopup);
+        auto* pbtn = new QPushButton(QStringLiteral("Actions"), &w);
+        auto* pmenu = new QMenu(pbtn);
+        pmenu->addAction(QStringLiteral("Item"));
+        pbtn->setMenu(pmenu);
+        auto* dt = new QDateTimeEdit(QDateTime::currentDateTime(), &w);
+        lay->addWidget(combo);
+        lay->addWidget(spin);
+        lay->addWidget(tbtn);
+        lay->addWidget(pbtn);
+        lay->addWidget(dt);
+        w.resize(460, 300);
+        w.show();
+        app.processEvents();
+        // 组合弹层:选中行柔和底且文字墨色与底反差足够
+        // (浅色曾白字浅蓝底),弹层四角圆
+        combo->showPopup();
+        app.processEvents();
+        QWidget* popup = combo->view()->window();
+        const QImage pimg = popup->grab().toImage();
+        const QRect sel = combo->view()->visualRect(
+            combo->model()->index(1, 0));
+        const QPoint sel_tl = combo->view()->viewport()->mapTo(
+            popup, sel.topLeft());
+        const QRgb sel_bg = pimg.pixel(sel_tl.x() + 2, sel_tl.y() + sel.height() / 2);
+        const QRgb want_bg = dark ? qRgb(0x34, 0x67, 0x92)
+                                  : qRgb(0xD9, 0xE9, 0xF8);
+        bool text_ink = false;
+        for (int y = sel_tl.y() + 2; y < sel_tl.y() + sel.height() - 2; ++y)
+            for (int x = sel_tl.x() + 4; x < qMin(sel_tl.x() + sel.width() - 4, pimg.width() - 1); ++x) {
+                const QRgb px = pimg.pixel(x, y);
+                const int lum = (qRed(px) * 3 + qGreen(px) * 6 + qBlue(px)) / 10;
+                if (dark ? lum > 170 : lum < 110) text_ink = true;
+            }
+        std::printf("combo popup %s size=%dx%d selbg=%02x%02x%02x\n", name,
+                    popup->width(), popup->height(),
+                    qRed(sel_bg), qGreen(sel_bg), qBlue(sel_bg));
+        check(near3(sel_bg, want_bg) && text_ink,
+              "combo popup selected row soft bg with readable text ink");
+        check(!near3(pimg.pixel(0, 0), sel_bg)
+                  && pimg.pixel(0, 0) != pimg.pixel(pimg.width() / 2, 2),
+              "combo popup top corner rounded clear");
+        combo->hidePopup();
+        // 数值框:右列上下箭头都有墨,右上角弧让开
+        const QImage wimg = w.grab().toImage();
+        const QRect sr = spin->geometry();
+        const QRgb sface = wimg.pixel(sr.left() + 4, sr.center().y());
+        check(ink_in(wimg, QRect(sr.right() - 16, sr.top() + 2, 14,
+                                 sr.height() / 2 - 3), sface)
+                  && ink_in(wimg, QRect(sr.right() - 16, sr.center().y() + 2,
+                                        14, sr.height() / 2 - 3), sface)
+                  && !near3(wimg.pixel(sr.right(), sr.top()), sface),
+              "spinbox up/down arrows drawn inside rounded corner");
+        // 带菜单按钮:工具按钮菜单钮与普通按钮指示器都有下拉箭头墨
+        const QRect tr = tbtn->geometry();
+        const QRect pr = pbtn->geometry();
+        const QRgb bface2 = wimg.pixel(tr.left() + 3, tr.center().y());
+        check(ink_in(wimg, QRect(tr.right() - 15, tr.top() + 3, 13,
+                                 tr.height() - 6), bface2)
+                  && ink_in(wimg, QRect(pr.right() - 20, pr.top() + 3, 17,
+                                        pr.height() - 6),
+                            wimg.pixel(pr.left() + 3, pr.center().y())),
+              "tool/push button menu indicator arrow drawn");
+        // 子菜单右箭头 + 日期框下拉箭头
+        QMenu menu2;
+        auto* sub2 = menu2.addMenu(QStringLiteral("Submenu"));
+        sub2->addAction(QStringLiteral("Leaf"));
+        menu2.popup(QPoint(60, 60));
+        app.processEvents();
+        const QImage m2 = menu2.grab().toImage();
+        const QRect sg = menu2.actionGeometry(menu2.actions().at(0));
+        const QRgb mbg = m2.pixel(sg.left() + 2, sg.center().y());
+        const QRect dr2 = dt->geometry();
+        check(ink_in(m2, QRect(sg.right() - 22, sg.top() + 3, 18,
+                               sg.height() - 6), mbg)
+                  && ink_in(wimg, QRect(dr2.right() - 20, dr2.top() + 3, 17,
+                                        dr2.height() - 6),
+                            wimg.pixel(dr2.left() + 4, dr2.center().y())),
+              "submenu right arrow and datetime up-down arrows drawn");
+        menu2.hide();
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
