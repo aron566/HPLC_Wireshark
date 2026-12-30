@@ -4,6 +4,7 @@
 #include "i18n.h"
 #include "appconfig.h"
 #include "theme.h"
+#include "toolbaricons.h"
 #include "protocolfactory.h"   // registered_protocols():协议下拉框取自协议注册表
 
 #include <QComboBox>
@@ -121,6 +122,8 @@ void CommConfigDialog::build_ui() {
     auto* file_lay = new QHBoxLayout(file_group);
     m_edt_file_path = new QLineEdit(file_group);
     m_btn_browse = new QPushButton(trl::L("浏览..."), file_group);
+    m_btn_browse->setIcon(toolbar_icons::icon(ToolbarIcon::InstallFile));
+    m_btn_browse->setIconSize(QSize(18, 18));
     file_lay->addWidget(new QLabel(trl::L("路径:"), file_group));
     file_lay->addWidget(m_edt_file_path, 1);
     file_lay->addWidget(m_btn_browse);

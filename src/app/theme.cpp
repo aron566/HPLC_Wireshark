@@ -66,21 +66,42 @@ QPushButton:disabled, QToolButton:disabled {
   border-color: @BORDER@;
 }
 QPushButton:focus, QToolButton:focus { border-color: @ACCENT@; outline: 0; }
+/* 主操作按钮(市场安装/更新):强调色面白字,圆角与普通按钮同心 8px */
+QPushButton[primaryButton="true"] {
+  background-color: @ACCENT@;
+  border-color: @ACCENT@;
+  color: #FFFFFF;
+  font-weight: bold;
+  padding: 5px 16px;
+}
+QPushButton[primaryButton="true"]:hover { background-color: @BTN_HOVER@; }
+QPushButton[primaryButton="true"]:disabled {
+  background-color: transparent; color: @BORDER@;
+}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateTimeEdit {
   background-color: @INPUT@;
   border: 1px solid @BORDER@;
   border-radius: 8px;
-  padding: 3px 8px;
+  padding: 4px 8px;
+  min-height: 1.5em;
 }
+/* 下拉框文字区右留箭头位,长选项不钻到箭头底下被裁 */
+QComboBox { padding-right: 28px; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus,
 QDoubleSpinBox:focus, QDateTimeEdit:focus {
   border-color: @ACCENT@;
 }
 QComboBox::drop-down {
   border: none;
+  border-left: 1px solid @BORDER@;
   border-top-right-radius: 8px;
   border-bottom-right-radius: 8px;
-  width: 20px;
+  width: 22px;
+}
+QComboBox::drop-down:hover { background-color: @BTN_HOVER@; }
+QComboBox::down-arrow {
+  image: url(:/toolbar-icons/down-arrow-@ARROW@.png);
+  width: 12px; height: 12px;
 }
 QComboBox QAbstractItemView {
   border: 1px solid @BORDER@;
@@ -92,6 +113,9 @@ QComboBox QAbstractItemView::item {
   border-radius: 6px;
   min-height: 1.4em;
   padding: 3px 6px;
+}
+QComboBox QAbstractItemView::item:selected {
+  background-color: @CHECKED@;
 }
 QAbstractScrollArea {
   background-color: @INPUT@;
@@ -284,7 +308,7 @@ QFrame[cardPane="true"] {
 QLabel[cardTitle="true"] { background: transparent; font-weight: bold; padding: 2px 4px; }
 /* 三条横带本身是原生横带不圆,只去状态栏条目方框边 */
 QStatusBar::item { border: none; }
-QToolBar { border: none; spacing: 2px; }
+QToolBar { border: none; spacing: 4px; padding: 2px 4px; }
 )QSS");
     const auto sub = [&qss](const char* token, const char* value) {
         qss.replace(QLatin1String(token), QLatin1String(value));
@@ -297,6 +321,7 @@ QToolBar { border: none; spacing: 2px; }
         sub("@HANDLE@", "#455364");   sub("@ALT@", "#1E2A36");
         sub("@WINDOW@", "#19232D");   sub("@CARD@", "#212E3B");
         sub("@HEADER@", "#455364");   sub("@HEADER_SEP@", "#19232D");
+        sub("@ARROW@", "dark");
     } else {
         sub("@BORDER@", "#D6DAE0");    sub("@BTN@", "#FFFFFF");
         sub("@BTN_HOVER@", "#EEF3F9"); sub("@BTN_PRESS@", "#E1EBF5");
@@ -305,6 +330,7 @@ QToolBar { border: none; spacing: 2px; }
         sub("@HANDLE@", "#C3CAD3");   sub("@ALT@", "#F7F8FA");
         sub("@WINDOW@", "#ECEEF1");   sub("@CARD@", "#FFFFFF");
         sub("@HEADER@", "#F0F0F0");   sub("@HEADER_SEP@", "#D6DAE0");
+        sub("@ARROW@", "light");
     }
     return qss;
 }

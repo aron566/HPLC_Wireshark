@@ -16,6 +16,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLinearGradient>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
@@ -35,6 +36,7 @@
 #include <climits>
 
 #include "../../common/i18n.h"
+#include "../../app/toolbaricons.h"  // 彩色多色字体图标(与主工具栏同风格)
 #include "../manager/plugin_manager.h"
 #include "../plugin_api/plugin_env.h"
 
@@ -125,12 +127,17 @@ QPixmap letter_icon(const QString& name, int size) {
     QPixmap pm(size, size);
     pm.fill(Qt::transparent);
     uint h = qHash(name);
-    const QColor bg = QColor::fromHsv(int(h % 360), 90, 200);
+    const QColor bg = QColor::fromHsv(int(h % 360), 110, 215);
+    const QColor bg2 = QColor::fromHsv(int((h + 40) % 360), 130, 175);
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
-    p.setBrush(bg);
-    p.setPen(Qt::NoPen);
-    p.drawRoundedRect(0, 0, size, size, 6, 6);
+    QLinearGradient grad(0, 0, size, size);
+    grad.setColorAt(0.0, bg);
+    grad.setColorAt(1.0, bg2);
+    p.setBrush(grad);
+    p.setPen(QPen(QColor(255, 255, 255, 90), 1));
+    const qreal rad = size * 0.22;
+    p.drawRoundedRect(QRectF(0.5, 0.5, size - 1, size - 1), rad, rad);
     p.setPen(Qt::white);
     QFont f = p.font();
     f.setBold(true);
@@ -140,6 +147,13 @@ QPixmap letter_icon(const QString& name, int size) {
                                       : name.left(1).toUpper();
     p.drawText(pm.rect(), Qt::AlignCenter, ch);
     return pm;
+}
+
+/// @brief 按钮挂彩色多色字体图标(18px,与主工具栏同风格)
+void btn_icon(QPushButton* btn, ToolbarIcon which) {
+    btn->setIcon(toolbar_icons::icon(which));
+    btn->setIconSize(QSize(18, 18));
+    btn->setCursor(Qt::PointingHandCursor);
 }
 
 QString elide_one_line(const QString& s, int max_chars = 60) {
@@ -285,6 +299,7 @@ void PluginMarketDialog::setup_ui() {
     {
         auto* row_top = new QHBoxLayout();
         m_btn_restart = new QPushButton(trl::L("重加载"), left);
+        btn_icon(m_btn_restart, ToolbarIcon::Reload);
         m_btn_restart->setToolTip(trl::L("重加载全部已安装插件"));
         m_btn_restart->setEnabled(false);   // 无已安装插件时置灰(不依赖选中行)
         connect(m_btn_restart, &QPushButton::clicked, this,
@@ -331,7 +346,10 @@ void PluginMarketDialog::setup_ui() {
     dl->addWidget(m_d_meta);
     auto* btns = new QHBoxLayout();
     m_btn_install = new QPushButton(trl::L("安装"), detail);
+    btn_icon(m_btn_install, ToolbarIcon::Install);
+    m_btn_install->setProperty("primaryButton", true);
     m_btn_uninstall = new QPushButton(trl::L("卸载"), detail);
+    btn_icon(m_btn_uninstall, ToolbarIcon::Uninstall);
     m_chk_enabled = new QCheckBox(trl::L("启用"), detail);
     connect(m_btn_install, &QPushButton::clicked, this,
             &PluginMarketDialog::on_install_clicked);
@@ -355,10 +373,10 @@ void PluginMarketDialog::setup_ui() {
     m_readme->setOpenExternalLinks(false);
     connect(m_readme, &QTextBrowser::anchorClicked, this,
             &PluginMarketDialog::on_readme_anchor_clicked);
-    m_tabs->addTab(m_readme, trl::L("README"));
+    m_tabs->addTab(m_readme, toolbar_icons::icon(ToolbarIcon::Readme), trl::L("README"));
     m_settings_scroll = new QScrollArea(m_tabs);
     m_settings_scroll->setWidgetResizable(true);
-    m_tabs->addTab(m_settings_scroll, trl::L("设置"));
+    m_tabs->addTab(m_settings_scroll, toolbar_icons::icon(ToolbarIcon::Settings), trl::L("设置"));
     m_env_table = new QTableWidget(m_tabs);
     m_env_table->setColumnCount(3);
     m_env_table->setHorizontalHeaderLabels(
@@ -367,7 +385,7 @@ void PluginMarketDialog::setup_ui() {
         2, QHeaderView::Stretch);
     m_env_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_env_table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_tabs->addTab(m_env_table, trl::L("环境变量"));
+    m_tabs->addTab(m_env_table, toolbar_icons::icon(ToolbarIcon::EnvVar), trl::L("环境变量"));
     dl->addWidget(m_tabs, 1);
     m_d_versions = new QLabel(detail);
     m_d_versions->setProperty("panelNote", true);
@@ -387,8 +405,11 @@ void PluginMarketDialog::setup_ui() {
 
     auto* bottom = new QHBoxLayout();
     auto* btn_file = new QPushButton(trl::L("从文件安装..."), this);
+    btn_icon(btn_file, ToolbarIcon::InstallFile);
     auto* btn_refresh = new QPushButton(trl::L("刷新"), this);
+    btn_icon(btn_refresh, ToolbarIcon::Refresh);
     auto* btn_close = new QPushButton(trl::L("关闭"), this);
+    btn_icon(btn_close, ToolbarIcon::Close);
     connect(btn_file, &QPushButton::clicked, this,
             &PluginMarketDialog::on_install_from_file);
     connect(btn_refresh, &QPushButton::clicked, this,
@@ -490,9 +511,10 @@ QWidget* make_card(const QString& icon_key, const QString& title,
     // 状态/更新:固定在卡片最右侧,不被长文本挤出
     if (badge_update && update_btn_out) {
         auto* btn = new QPushButton(trl::L("更新"), w);
+        btn_icon(btn, ToolbarIcon::Update);
         btn->setStyleSheet(QStringLiteral(
             "QPushButton { background-color: #1a72bb; color: #ffffff; "
-            "border: none; border-radius: 8px; padding: 3px 14px; "
+            "border: none; border-radius: 8px; padding: 4px 14px; "
             "font-weight: bold; }"
             "QPushButton:hover { background-color: #259ae9; }"
             "QPushButton:pressed { background-color: #0f5a99; }"));
@@ -820,6 +842,7 @@ void PluginMarketDialog::rebuild_settings_tab(const InstalledPlugin* ip) {
         vl->addLayout(form);
         auto* btn_row = new QHBoxLayout();
         auto* save = new QPushButton(trl::L("保存"), page);
+        btn_icon(save, ToolbarIcon::Save);
         connect(save, &QPushButton::clicked, this,
                 &PluginMarketDialog::on_settings_save);
         btn_row->addStretch(1);

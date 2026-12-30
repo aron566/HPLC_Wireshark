@@ -2,7 +2,7 @@
 /// @brief 彩色多色字体图标实现:嵌入子集字体 + 分层叠色绘制
 /// @details 码点表(Material Icons Regular 1.017,Apache-2.0,子集仅含下表):
 ///            pause U+E034 / play_arrow U+E037 / play_circle_filled U+E038
-///            replay U+E042 / stop U+E047 / bar_chart U+E26B(备用未用)
+///            replay U+E042 / stop U+E047 / bar_chart U+E26B(说明页签三柱)
 ///            file_upload U+E2C6 / lens U+E3FA / check U+E5CA / sync U+E627
 ///            share U+E80D / check_circle U+E86C / delete U+E872
 ///            settings U+E8B8 / view_column U+E8EC / hub U+E9F4(星形布局)
@@ -25,6 +25,7 @@ constexpr ushort kPlayArrow = 0xE037;
 constexpr ushort kPlayCircle = 0xE038;
 constexpr ushort kReplay = 0xE042;
 constexpr ushort kStop = 0xE047;
+constexpr ushort kBarChart = 0xE26B;
 constexpr ushort kFileUpload = 0xE2C6;
 constexpr ushort kLens = 0xE3FA;
 constexpr ushort kCheck = 0xE5CA;
@@ -77,6 +78,7 @@ struct Layer {
     qreal dx = 0.0;      ///< 中心偏移(画布边长比例,右为正)
     qreal dy = 0.0;      ///< 中心偏移(画布边长比例,下为正)
     QRectF clip{};       ///< 裁剪带(画布比例坐标);空=不裁剪
+    qreal rotate = 0.0;  ///< 旋转角度(度,关闭图标斜双杠成叉用)
 };
 
 /// @brief 画一层字形(字体绘制,非位图贴图)
@@ -87,6 +89,7 @@ void draw_layer(QPainter& p, const QString& family, int size, const Layer& layer
                              layer.clip.width() * size, layer.clip.height() * size));
     }
     p.translate(size / 2.0 + layer.dx * size, size / 2.0 + layer.dy * size);
+    if (layer.rotate != 0.0) p.rotate(layer.rotate);
     p.scale(layer.scale, layer.scale);
     QFont font(family);
     font.setPixelSize(size);
@@ -156,6 +159,36 @@ QList<Layer> layers_of(ToolbarIcon which) {
         // sync 双弧:青为底,下半裁蓝色
         return {{kSync, kCyan, 1.05},
                 {kSync, kBlue, 1.05, 0.0, 0.0, QRectF(0.0, 0.52, 1.0, 0.48)}};
+    case ToolbarIcon::Install:
+        return {{kLens, kBlue, 1.08},
+                {kCheck, kWhite, 0.72, 0.0, 0.02}};
+    case ToolbarIcon::Uninstall:
+        return {{kDelete, kRed, 1.05},
+                {kDelete, kPurple, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 1.0, 0.30)}};
+    case ToolbarIcon::Reload:
+        return {{kSync, kPurple, 1.05},
+                {kSync, kCyan, 1.05, 0.0, 0.0, QRectF(0.0, 0.52, 1.0, 0.48)}};
+    case ToolbarIcon::Refresh:
+        return {{kReplay, kGreen, 1.02, -0.03, 0.02},
+                {kPlayArrow, kSky, 0.34, 0.21, -0.30}};
+    case ToolbarIcon::InstallFile:
+        return {{kFileUpload, kPurple, 1.05},
+                {kFileUpload, kAmber, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 1.0, 0.72)}};
+    case ToolbarIcon::Close:
+        // pause 双杠旋转 45 度成叉,玫红圆底
+        return {{kLens, kRose, 1.08},
+                {kPause, kWhite, 0.78, 0.0, 0.0, QRectF(), 45.0}};
+    case ToolbarIcon::Save:
+        return {{kLens, kPurple, 1.08},
+                {kCheck, kWhite, 0.72, 0.0, 0.02}};
+    case ToolbarIcon::Readme:
+        return {{kBarChart, kPurple, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.34, 1.0)},
+                {kBarChart, kSky, 1.05, 0.0, 0.0, QRectF(0.34, 0.0, 0.32, 1.0)},
+                {kBarChart, kGreen, 1.05, 0.0, 0.0, QRectF(0.66, 0.0, 0.34, 1.0)}};
+    case ToolbarIcon::EnvVar:
+        return {{kViewColumn, kCyan, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.34, 1.0)},
+                {kViewColumn, kBlue, 1.05, 0.0, 0.0, QRectF(0.34, 0.0, 0.32, 1.0)},
+                {kViewColumn, kOrange, 1.05, 0.0, 0.0, QRectF(0.66, 0.0, 0.34, 1.0)}};
     }
     return {};
 }

@@ -234,7 +234,7 @@ MainWindow::~MainWindow() = default;
 void MainWindow::build_ui() {
     m_toolbar = addToolBar(QStringLiteral("Main"));
     m_toolbar->setMovable(false);
-    m_toolbar->setIconSize(QSize(16, 16));
+    m_toolbar->setIconSize(QSize(18, 18));
     // 彩色多色字体图标 + 文字并排(固定配色,主题切换不重刷;禁用转灰)
     m_toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     auto set_btn_icon = [](QToolButton* btn, ToolbarIcon which) {
@@ -243,7 +243,20 @@ void MainWindow::build_ui() {
     };
 
     m_btn_start = new QToolButton(m_toolbar); m_btn_start->setText(trl::L("开始"));       set_btn_icon(m_btn_start, ToolbarIcon::Start);    m_toolbar->addWidget(m_btn_start);
+    // 捕获主操作:开始绿描边淡底、停止红描边淡底,深浅通用,圆角同心 8px 不裁图标文字
+    m_btn_start->setStyleSheet(QStringLiteral(
+        "QToolButton { border: 1px solid #22c55e; border-radius: 8px;"
+        " background-color: rgba(34, 197, 94, 0.16); padding: 4px 10px; }"
+        "QToolButton:hover { background-color: rgba(34, 197, 94, 0.28); }"
+        "QToolButton:disabled { border-color: palette(mid);"
+        " background-color: transparent; }"));
     m_btn_stop  = new QToolButton(m_toolbar); m_btn_stop->setText(trl::L("停止"));        set_btn_icon(m_btn_stop, ToolbarIcon::Stop);      m_toolbar->addWidget(m_btn_stop);
+    m_btn_stop->setStyleSheet(QStringLiteral(
+        "QToolButton { border: 1px solid #ef4444; border-radius: 8px;"
+        " background-color: rgba(239, 68, 68, 0.14); padding: 4px 10px; }"
+        "QToolButton:hover { background-color: rgba(239, 68, 68, 0.26); }"
+        "QToolButton:disabled { border-color: palette(mid);"
+        " background-color: transparent; }"));
     m_btn_pause = new QToolButton(m_toolbar); m_btn_pause->setText(trl::L("暂停"));
     m_btn_pause->setCheckable(true);
     set_btn_icon(m_btn_pause, ToolbarIcon::Pause);

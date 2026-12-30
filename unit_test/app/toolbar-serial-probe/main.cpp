@@ -16,6 +16,9 @@
 #include <QMainWindow>
 #include <QDockWidget>
 #include <QLabel>
+#include <QComboBox>
+#include <QPushButton>
+#include <QVBoxLayout>
 #include <cstdio>
 
 #include "serialwatch.h"
@@ -79,6 +82,9 @@ int main(int argc, char* argv[]) {
         ToolbarIcon::Clear, ToolbarIcon::Export, ToolbarIcon::Settings,
         ToolbarIcon::Topology, ToolbarIcon::AutoFit, ToolbarIcon::Apply,
         ToolbarIcon::Goto, ToolbarIcon::Update, ToolbarIcon::StarLayout,
+        ToolbarIcon::Install, ToolbarIcon::Uninstall, ToolbarIcon::Reload,
+        ToolbarIcon::Refresh, ToolbarIcon::InstallFile, ToolbarIcon::Close,
+        ToolbarIcon::Save, ToolbarIcon::Readme, ToolbarIcon::EnvVar,
     };
     for (const ToolbarIcon which : all) {
         const QImage normal = toolbar_icons::render(which, 64).toImage();
@@ -344,6 +350,53 @@ int main(int argc, char* argv[]) {
                   && vis_face(vr.left() + 2, vlast_bottom - 2)
                   && !vis_face(vr.left() + 3, vlast_bottom + 10),
               "vertical header last section bottom arc rounded");
+    }
+
+    // ---- 捕获按钮/下拉框/主按钮圆角:四角弧让开不裁,弧内面色,
+    //      下拉长选项文字区不钻箭头底(宽度够容纳文本加箭头位) ----
+    for (const char* name : {"dark", "light"}) {
+        theme::apply(QString::fromLatin1(name));
+        QWidget w;
+        auto* lay = new QVBoxLayout(&w);
+        auto* btn = new QPushButton(QStringLiteral("Install"), &w);
+        btn->setProperty("primaryButton", true);
+        btn->setIcon(toolbar_icons::icon(ToolbarIcon::Install));
+        btn->setIconSize(QSize(18, 18));
+        auto* combo = new QComboBox(&w);
+        combo->addItems({QStringLiteral("COM3 - USB Serial Port"),
+                         QStringLiteral("COM10")});
+        combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+        lay->addWidget(btn);
+        lay->addWidget(combo);
+        w.resize(420, 140);
+        w.show();
+        app.processEvents();
+        const QImage img = w.grab().toImage();
+        const QRect br = btn->geometry();
+        const QRgb bface = img.pixel(br.left() + 4, br.center().y());
+        auto near = [](QRgb a, QRgb b) {
+            return qAbs(qRed(a) - qRed(b)) < 16
+                && qAbs(qGreen(a) - qGreen(b)) < 16
+                && qAbs(qBlue(a) - qBlue(b)) < 16;
+        };
+        check(!near(img.pixel(br.left(), br.top()), bface)
+                  && near(img.pixel(br.left() + 3, br.top() + 3), bface),
+              "primary button top-left arc rounded not clipped");
+        check(!near(img.pixel(br.right(), br.bottom()), bface)
+                  && near(img.pixel(br.right() - 3, br.bottom() - 3), bface),
+              "primary button bottom-right arc rounded not clipped");
+        const QRect cr = combo->geometry();
+        const QRgb cface = img.pixel(cr.left() + 4, cr.center().y());
+                check(img.pixel(cr.left(), cr.top()) != cface
+                  && near(img.pixel(cr.left() + 3, cr.top() + 3), cface),
+              "combo top-left arc rounded not clipped");
+        check(img.pixel(cr.right(), cr.bottom()) != cface,
+              "combo bottom-right arc rounded before drop-down");
+        check(combo->width() > combo->fontMetrics().horizontalAdvance(
+                  QStringLiteral("COM3 - USB Serial Port")) + 28,
+              "combo width leaves drop-down arrow room for text");
+        check(!btn->icon().isNull() && btn->iconSize() == QSize(18, 18),
+              "market primary button carries color icon");
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
