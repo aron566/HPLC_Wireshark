@@ -275,7 +275,17 @@ int main(int argc, char** argv) {
         printf("neighbor col 1000-node width=%d\n", w_long);
         CHECK(w_long > 640, "千节点最长行列宽不封顶(%d>640)", w_long);
 
-        // 同内容重复重建(模拟每 200ms 刷新):列宽稳定,打印耗时
+        // 同内容重复重建(模拟每 200ms 刷新):列宽稳定,打印耗时。
+        // 先保活一份邻居格文本:缓存复用则重建后同址(隐式共享),
+        // 重拼则旧串保活期间新分配不可能同址,确定性证明没重拼。
+        QString cell_before;
+        {
+            QStandardItemModel* m =
+                qobject_cast<QStandardItemModel*>(teimac->model());
+            for (int r = 0; r < m->rowCount(); ++r)
+                if (m->item(r, 0)->text() == QStringLiteral("5"))
+                    cell_before = m->item(r, 7)->text();
+        }
         QElapsedTimer timer;
         timer.start();
         constexpr int kRebuilds = 20;
@@ -289,12 +299,23 @@ int main(int argc, char** argv) {
         CHECK(hh->sectionSize(7) == w_long,
               "同内容重复重建列宽稳定(%d==%d)", hh->sectionSize(7), w_long);
         // 耗时阈值:未变行复用 HTML/量宽缓存后,千节点每轮重建须
-        // 远低于 200ms 刷新周期;阈值取每轮 100ms(总量 2s,本机实测约 55ms),给慢
+        // 远低于 200ms 刷新周期;阈值取每轮 150ms(总量 3s,本机共享CPU实测 55-127ms),给慢
         // CI 留足余量,只拦全量拼 HTML/富文本量宽级回归(旧单遍
         // 约 1s 量级,20 轮将超阈值一个数量级)。
-        CHECK(elapsed < kRebuilds * 100,
+        CHECK(elapsed < kRebuilds * 150,
               "千节点同内容重建耗时阈值(%lldms<%dms)",
-              (long long)elapsed, kRebuilds * 100);
+              (long long)elapsed, kRebuilds * 150);
+        {
+            QString cell_after;
+            QStandardItemModel* m =
+                qobject_cast<QStandardItemModel*>(teimac->model());
+            for (int r = 0; r < m->rowCount(); ++r)
+                if (m->item(r, 0)->text() == QStringLiteral("5"))
+                    cell_after = m->item(r, 7)->text();
+            CHECK(!cell_before.isEmpty()
+                      && cell_after.constData() == cell_before.constData(),
+                  "未变行邻居HTML缓存复用同址(未重拼)");
+        }
 
         // 最长行邻居骤减:列宽随之收缩(最大值重算,非只涨不落)
         win.set_live_states(make_states(4, 2));

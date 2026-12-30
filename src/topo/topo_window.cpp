@@ -2659,50 +2659,58 @@ void TopoWindow::rebuild_teimac_table() {
         // 白色主题下整体加深保证可读,深色主题下提亮保证可见
         QString s_neighbors;
         {
-            const QVector<quint16> raw_nbs = st->neighbors.value(tei);
+            QVector<quint16> nbs = st->neighbors.value(tei);
             const QHash<quint16, int> counts = st->neighbor_counts.value(tei);
-            if (!raw_nbs.isEmpty()) {
+            if (!nbs.isEmpty()) {
                 const bool light_bg = m_teimac_table->palette()
                     .color(QPalette::Base).lightness() > 128;
+                // 先建(计数,TEI)数对排序,比较器不做哈希查找;
+                // 最大计数即排序后首个。
+                QVector<QPair<int, quint16>> scored;
+                scored.reserve(nbs.size());
+                for (quint16 nb : nbs)
+                    scored.append({counts.value(nb, 0), nb});
+                std::sort(scored.begin(), scored.end(),
+                          [](const QPair<int, quint16>& a,
+                             const QPair<int, quint16>& b) {
+                              return a.first > b.first;
+                          });
+                const int max_c = scored.first().first;
+                const int g_bright = light_bg ? 144 : 224;
+                const int g_dark   = light_bg ? 64  : 160;
+                QVector<int> greens;
+                greens.reserve(scored.size());
+                for (int i = 0; i < scored.size(); ++i) {
+                    nbs[i] = scored[i].second;
+                    const double ratio = max_c > 0
+                        ? (double)scored[i].first / (double)max_c : 0.0;
+                    greens.append(g_dark
+                                  + (int)((g_bright - g_dark) * ratio));
+                }
                 neighbor_seen.insert(tei);
                 auto cit = m_neighbor_width_cache.constFind(tei);
                 const bool cache_hit =
                     cit != m_neighbor_width_cache.constEnd()
-                    && cit->raw_neighbors == raw_nbs
-                    && cit->counts == counts
+                    && cit->neighbors == nbs
+                    && cit->greens == greens
                     && cit->light_bg == light_bg
                     && !cit->html.isEmpty();
                 if (cache_hit) {
                     // 未变行复用已拼 HTML 与缓存宽:每 200ms 刷新不再
-                    // 对全行重排序、全量拼富文本字符串。
+                    // 全量拼富文本。键用排序序列加量化绿色分量,计数
+                    // 每帧漂移而绿色不变时 HTML 逐字相同,命中正确。
                     s_neighbors = cit->html;
                     if (col7_auto)
                         neighbor_max_text_w =
                             qMax(neighbor_max_text_w, cit->text_width);
                 } else {
-                    QVector<quint16> nbs = raw_nbs;
-                    std::sort(nbs.begin(), nbs.end(),
-                              [&](quint16 a, quint16 b) {
-                                  return counts.value(a, 0)
-                                       > counts.value(b, 0);
-                              });
-                    int max_c = 0;
-                    for (quint16 nb : nbs)
-                        max_c = qMax(max_c, counts.value(nb, 0));
-                    const int g_bright = light_bg ? 144 : 224;
-                    const int g_dark   = light_bg ? 64  : 160;
                     QStringList parts;
                     parts.reserve(nbs.size());
-                    for (quint16 nb : nbs) {
-                        const double ratio = max_c > 0
-                            ? (double)counts.value(nb, 0) / (double)max_c
-                            : 0.0;
-                        const int g = g_dark
-                            + (int)((g_bright - g_dark) * ratio);
+                    for (int i = 0; i < nbs.size(); ++i)
                         parts << QStringLiteral(
                                      "<span style=\"color:%1;\">TEI%2</span>")
-                                     .arg(QColor(0, g, 0).name()).arg(nb);
-                    }
+                                     .arg(QColor(0, greens[i], 0).name())
+                                     .arg(nbs[i]);
                     s_neighbors = parts.join(QStringLiteral(","));
                     int text_w = 0;
                     if (col7_auto) {
@@ -2732,8 +2740,7 @@ void TopoWindow::rebuild_teimac_table() {
                     }
                     NeighborWidthEntry entry;
                     entry.neighbors = nbs;
-                    entry.raw_neighbors = raw_nbs;
-                    entry.counts = counts;
+                    entry.greens = greens;
                     entry.light_bg = light_bg;
                     entry.html = s_neighbors;
                     entry.text_width = text_w;
