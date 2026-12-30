@@ -280,7 +280,34 @@ static MsduInfo make_msdu() {
     extra.kind = TopoEventKind::LeaveInd;
     extra.frame_index = 4243;
     m.topo_extra_events = {extra};
+    BeaconSlotPlan& sp = m.slot_plan;
+    sp.present = true; sp.period_start_ntb = 0x89ABCDEF; sp.period_us = 200000;
+    sp.beacon_slot_us = 5000; sp.cco_slots = 3; sp.noncco_slots = 5;
+    sp.pco_slots = 2; sp.tdma_slot_us = 10000; sp.csma_split_us = 10000;
+    sp.csma = {{1, 30000}, {2, 20000}, {3, 10000}};
+    sp.bind = {{1, 5000}};
+    sp.noncco_types = {1, 0, 1, 0, 0};
+    sp.cco_mac = 0x112233445566ULL;
+    sp.tdma_after_csma = true; sp.complete = true;
     return m;
+}
+static bool slot_plan_equal(const BeaconSlotPlan& a, const BeaconSlotPlan& b) {
+    auto lines = [](const QVector<SlotLine>& x, const QVector<SlotLine>& y) {
+        if (x.size() != y.size()) return false;
+        for (int i = 0; i < x.size(); ++i)
+            if (x[i].line != y[i].line || x[i].len_us != y[i].len_us) return false;
+        return true;
+    };
+    return a.present == b.present
+        && a.period_start_ntb == b.period_start_ntb
+        && a.period_us == b.period_us && a.beacon_slot_us == b.beacon_slot_us
+        && a.cco_slots == b.cco_slots && a.noncco_slots == b.noncco_slots
+        && a.pco_slots == b.pco_slots && a.tdma_slot_us == b.tdma_slot_us
+        && a.csma_split_us == b.csma_split_us
+        && lines(a.csma, b.csma) && lines(a.bind, b.bind)
+        && a.noncco_types == b.noncco_types && a.cco_mac == b.cco_mac
+        && a.tdma_after_csma == b.tdma_after_csma
+        && a.complete == b.complete;
 }
 static bool msdu_equal(const MsduInfo& a, const MsduInfo& b, bool with_tree) {
     auto pairs = [](const QVector<TeiMacPair>& x, const QVector<TeiMacPair>& y) {
@@ -313,7 +340,8 @@ static bool msdu_equal(const MsduInfo& a, const MsduInfo& b, bool with_tree) {
         && a.summary == b.summary && tree
         && pairs(a.tei_mac_pairs, b.tei_mac_pairs)
         && pairs(a.orig_srcs, b.orig_srcs) && pairs(a.orig_dsts, b.orig_dsts)
-        && topo_equal(a.topo_event, b.topo_event) && extra;
+        && topo_equal(a.topo_event, b.topo_event) && extra
+        && slot_plan_equal(a.slot_plan, b.slot_plan);
 }
 
 int main(int argc, char** argv) {
@@ -372,6 +400,24 @@ int main(int argc, char** argv) {
         check(to_proto(a, &p, opt) && p.tree_size() == 0
               && from_proto(p, &c) && msdu_equal(a, c, false),
               "MsduInfo feed option excludes tree");
+        // slot_plan 缺席 = 无规划;present=false 不上线空 message
+        MsduInfo bare; bare.present = true;
+        wire::MsduInfo bp;
+        MsduInfo bare2; bare2.slot_plan.present = true;
+        check(to_proto(bare, &bp) && !bp.has_slot_plan()
+              && from_proto(bp, &bare2) && !bare2.slot_plan.present,
+              "slot_plan absent when not present");
+        // 回程封顶:超限 repeated 截断且 complete 置 false
+        wire::MsduInfo big;
+        auto* sp = big.mutable_slot_plan();
+        sp->set_present(true); sp->set_complete(true);
+        for (int i = 0; i < 200; ++i) sp->add_csma()->set_line(1);
+        for (int i = 0; i < 600; ++i) sp->add_noncco_types(1);
+        MsduInfo capped;
+        check(from_proto(big, &capped) && capped.slot_plan.csma.size() == 64
+              && capped.slot_plan.noncco_types.size() == 256
+              && !capped.slot_plan.complete,
+              "slot_plan repeated capped on intake");
     }
     {   // BplcFrame
         BplcFrame a;

@@ -242,6 +242,38 @@ message TopoEvent {
 // record --
 // fill the sender identity and counter truthfully, or leave
 // msdu_src_mac=0 / restart_count=0xFF when unknown.
+// One phase line's total CSMA / bind-CSMA length in a beacon slot plan.
+message SlotLine {
+  uint32 line = 1;    // phase line: 0 = unknown, 1 = A, 2 = B, 3 = C
+  uint32 len_us = 2;  // total length of this phase line, microseconds
+}
+
+// CCO beacon slot-allocation entry, structured (durations in
+// microseconds). Filled by the parser on central/discovery beacons
+// carrying a slot-allocation entry; present=false (or the message
+// absent) = no slot plan in this frame. Segment order is beacon ->
+// TDMA -> CSMA -> bind CSMA, except tdma_after_csma=true (NW) where
+// TDMA follows CSMA. complete=false means the entry was too short
+// for the declared non-CCO/CSMA/bind information (truncated entries
+// exist in the field); only the beacon segment is then trustworthy.
+message BeaconSlotPlan {
+  bool present = 1;
+  uint32 period_start_ntb = 2;  // beacon period start NTB (25 MHz tick)
+  uint32 period_us = 3;         // beacon period length
+  uint32 beacon_slot_us = 4;    // length of one beacon slot
+  uint32 cco_slots = 5;         // central beacon slot count
+  uint32 noncco_slots = 6;      // non-central beacon slots (proxy + discovery)
+  uint32 pco_slots = 7;         // proxy beacon slot count
+  uint32 tdma_slot_us = 8;      // length of one TDMA slot, 0 = none
+  uint32 csma_split_us = 9;     // CSMA split length, 0 = no split
+  repeated SlotLine csma = 10;  // CSMA total per phase line
+  repeated SlotLine bind = 11;  // bind CSMA total per phase line
+  repeated uint32 noncco_types = 12;  // per non-CCO slot type: 0 = discovery, 1 = proxy
+  uint64 cco_mac = 13;          // CCO MAC, 0 = unknown
+  bool tdma_after_csma = 14;    // NW rule: TDMA after CSMA (also selects NW balancing)
+  bool complete = 15;           // entry held all declared information
+}
+
 message MsduInfo {
   bool present = 1;       // a complete MSDU was reassembled/parsed in this frame;
                           // the feed only carries present=true items
@@ -285,6 +317,14 @@ message MsduInfo {
                                            // frame (multi-station); empty
                                            // elements normalize to OTHER
   bytes msdu_body = 29;  // reserved slot enabled; body travels in ParseResult.msdu_body, feed leaves empty
+  BeaconSlotPlan slot_plan = 30;  // beacon slot plan (beacon payloads only);
+                                  // absent = no slot plan. Append-only: old
+                                  // wire-11 plugins ignore it, no wire bump;
+                                  // declare min_app_version if you need it.
+                                  // Note the feed still only carries
+                                  // present=true MSDU items, so beacon
+                                  // frames (and their slot plans) do not
+                                  // reach feed subscribers.
 }
 
 // Correlation / context for one feed item. (epoch_ms, ntb_timestamp,

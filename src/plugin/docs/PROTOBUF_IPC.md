@@ -162,6 +162,10 @@ manager 只信线上的值；未声明按 0 对待。已知位：
 - 只发被接受且 `msdu.present == true` 的帧；拒帧与 present=false
   不发。内容为标量 + 摘要 + TEI/MAC 学习对 + 拓扑事件，不含字段树
   （`tree`）与原始 MSDU 体（`msdu_body`），两槽在 feed 里恒空。
+  信标时隙规划 `slot_plan`（`MsduInfo` 字段 30，append-only、不升
+  wire，旧插件忽略）随 `ParseResult.msdu`/`beacon` 双向转换，脚本侧
+  为 `slotPlan`；但信标帧不进 feed（门控不变），feed 订阅者目前
+  收不到时隙规划，需要它的插件在清单声明 `min_app_version`。
 - 内置与外置解析器都发：外置（Ext）解析器
   生效时，广播的是其 `ParseResult` 里带的 `MsduInfo`，选外置解析器
   看帧不影响其他订阅者拿数据。来源看 `FrameMeta.protocol` 的插件位

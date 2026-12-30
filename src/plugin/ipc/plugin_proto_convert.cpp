@@ -49,6 +49,68 @@ void fill_pairs_proto(const QVector<TeiMacPair>& in,
         q->set_mac(p.mac);
     }
 }
+// 信标时隙规划:相线条目真实上限个位数,非中央类型为 8-bit 计数;
+// 回程封顶防插件灌大 repeated,截断则 complete 置 false 明示不完整。
+constexpr int kMaxSlotLines = 64;
+constexpr int kMaxNonccoTypes = 256;
+
+void slot_plan_to_proto(const BeaconSlotPlan& in, pb::BeaconSlotPlan* out) {
+    out->set_present(in.present);
+    out->set_period_start_ntb(in.period_start_ntb);
+    out->set_period_us(in.period_us);
+    out->set_beacon_slot_us(in.beacon_slot_us);
+    out->set_cco_slots(in.cco_slots);
+    out->set_noncco_slots(in.noncco_slots);
+    out->set_pco_slots(in.pco_slots);
+    out->set_tdma_slot_us(in.tdma_slot_us);
+    out->set_csma_split_us(in.csma_split_us);
+    for (const SlotLine& l : in.csma) {
+        pb::SlotLine* q = out->add_csma();
+        q->set_line(l.line);
+        q->set_len_us(l.len_us);
+    }
+    for (const SlotLine& l : in.bind) {
+        pb::SlotLine* q = out->add_bind();
+        q->set_line(l.line);
+        q->set_len_us(l.len_us);
+    }
+    for (quint8 t : in.noncco_types) out->add_noncco_types(t);
+    out->set_cco_mac(in.cco_mac);
+    out->set_tdma_after_csma(in.tdma_after_csma);
+    out->set_complete(in.complete);
+}
+
+void slot_plan_from_proto(const pb::BeaconSlotPlan& in, BeaconSlotPlan* out) {
+    out->present = in.present();
+    out->period_start_ntb = in.period_start_ntb();
+    out->period_us = in.period_us();
+    out->beacon_slot_us = in.beacon_slot_us();
+    out->cco_slots = quint16(in.cco_slots());
+    out->noncco_slots = quint16(in.noncco_slots());
+    out->pco_slots = quint16(in.pco_slots());
+    out->tdma_slot_us = in.tdma_slot_us();
+    out->csma_split_us = in.csma_split_us();
+    bool truncated = false;
+    out->csma.clear();
+    for (const pb::SlotLine& l : in.csma()) {
+        if (out->csma.size() >= kMaxSlotLines) { truncated = true; break; }
+        out->csma.append(SlotLine{quint8(l.line()), l.len_us()});
+    }
+    out->bind.clear();
+    for (const pb::SlotLine& l : in.bind()) {
+        if (out->bind.size() >= kMaxSlotLines) { truncated = true; break; }
+        out->bind.append(SlotLine{quint8(l.line()), l.len_us()});
+    }
+    out->noncco_types.clear();
+    for (uint32_t t : in.noncco_types()) {
+        if (out->noncco_types.size() >= kMaxNonccoTypes) { truncated = true; break; }
+        out->noncco_types.append(quint8(t));
+    }
+    out->cco_mac = in.cco_mac();
+    out->tdma_after_csma = in.tdma_after_csma();
+    out->complete = in.complete() && !truncated;
+}
+
 template <typename T>
 void fill_value_pairs_proto(const QVector<QPair<quint16, T>>& in,
                             ::google::protobuf::RepeatedPtrField<pb::TeiValuePair>* out) {
@@ -520,6 +582,10 @@ bool to_proto(const MsduInfo& in, pb::MsduInfo* out, MsduConvertOptions opt) {
     for (const TopoEvent& e : in.topo_extra_events)
         to_proto(e, out->add_topo_extra_events());
     // msdu_body 槽(29)不在此填:本体走 ParseResult.msdu_body,feed 不带。
+    // slot_plan(30)只在 present 时填:无规划的帧不带空 message,
+    // 与 topo_event 缺席口径一致;feed 门控不变(只发 present=true)。
+    if (in.slot_plan.present)
+        slot_plan_to_proto(in.slot_plan, out->mutable_slot_plan());
     return true;
 }
 // topo_event 缺席或全缺省(空 message)时保留 C++ 默认(kind=Other 及
@@ -584,6 +650,11 @@ bool from_proto(const pb::MsduInfo& in, MsduInfo* out) {
         topo_event_from_proto_or_default(true, q, &e);
         out->topo_extra_events.append(std::move(e));
     }
+    // slot_plan 缺席 = 无规划,保留 C++ 默认(present=false)
+    if (in.has_slot_plan())
+        slot_plan_from_proto(in.slot_plan(), &out->slot_plan);
+    else
+        out->slot_plan = BeaconSlotPlan{};
     return true;
 }
 

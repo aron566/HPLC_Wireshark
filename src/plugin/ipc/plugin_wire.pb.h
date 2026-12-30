@@ -53,6 +53,14 @@ enum GraphicsEventType : int;
 extern const uint32_t GraphicsEventType_internal_data_[];
 enum TopoEventKind : int;
 extern const uint32_t TopoEventKind_internal_data_[];
+class BeaconSlotPlan;
+struct BeaconSlotPlanGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern BeaconSlotPlanGlobalsTypeInternal BeaconSlotPlan_globals_;
+extern const ::google::protobuf::internal::ClassDataFull BeaconSlotPlan_class_data_;
+#else
+extern const BeaconSlotPlanGlobalsTypeInternal BeaconSlotPlan_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
 class BplcFrame;
 struct BplcFrameGlobalsTypeInternal;
 #ifndef PROTOBUF_MESSAGE_GLOBALS
@@ -357,6 +365,14 @@ extern const ::google::protobuf::internal::ClassDataFull Shutdown_class_data_;
 #else
 extern const ShutdownGlobalsTypeInternal Shutdown_globals_;
 #endif  // PROTOBUF_MESSAGE_GLOBALS
+class SlotLine;
+struct SlotLineGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern SlotLineGlobalsTypeInternal SlotLine_globals_;
+extern const ::google::protobuf::internal::ClassDataFull SlotLine_class_data_;
+#else
+extern const SlotLineGlobalsTypeInternal SlotLine_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
 class SofStationPb;
 struct SofStationPbGlobalsTypeInternal;
 #ifndef PROTOBUF_MESSAGE_GLOBALS
@@ -602,7 +618,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED UiEnvironment final : public ::goog
   [[nodiscard]] static const UiEnvironment& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<UiEnvironment>(&UiEnvironment_globals_);
   }
-  static constexpr int kIndexInFileMessages = 38;
+  static constexpr int kIndexInFileMessages = 40;
   friend void swap(UiEnvironment& a, UiEnvironment& b) { a.Swap(&b); }
   inline void Swap(UiEnvironment* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -815,7 +831,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED TextResponse final : public ::googl
   [[nodiscard]] static const TextResponse& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<TextResponse>(&TextResponse_globals_);
   }
-  static constexpr int kIndexInFileMessages = 36;
+  static constexpr int kIndexInFileMessages = 38;
   friend void swap(TextResponse& a, TextResponse& b) { a.Swap(&b); }
   inline void Swap(TextResponse* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -1045,7 +1061,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED TextRequest final : public ::google
   [[nodiscard]] static const TextRequest& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<TextRequest>(&TextRequest_globals_);
   }
-  static constexpr int kIndexInFileMessages = 35;
+  static constexpr int kIndexInFileMessages = 37;
   friend void swap(TextRequest& a, TextRequest& b) { a.Swap(&b); }
   inline void Swap(TextRequest* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -1689,7 +1705,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED TableRow final : public ::google::p
   [[nodiscard]] static const TableRow& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<TableRow>(&TableRow_globals_);
   }
-  static constexpr int kIndexInFileMessages = 40;
+  static constexpr int kIndexInFileMessages = 42;
   friend void swap(TableRow& a, TableRow& b) { a.Swap(&b); }
   inline void Swap(TableRow* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -1906,7 +1922,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED SofStationPb final : public ::googl
   [[nodiscard]] static const SofStationPb& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<SofStationPb>(&SofStationPb_globals_);
   }
-  static constexpr int kIndexInFileMessages = 10;
+  static constexpr int kIndexInFileMessages = 12;
   friend void swap(SofStationPb& a, SofStationPb& b) { a.Swap(&b); }
   inline void Swap(SofStationPb* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -2152,6 +2168,219 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED SofStationPb final : public ::googl
 };
 // -------------------------------------------------------------------
 
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED SlotLine final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.SlotLine) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline SlotLine() : SlotLine(nullptr) {}
+  ~SlotLine() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(SlotLine* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(SlotLine));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr SlotLine(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline SlotLine(const SlotLine& from) : SlotLine(nullptr, from) {}
+  inline SlotLine(SlotLine&& from) noexcept : SlotLine(nullptr, ::std::move(from)) {}
+  inline SlotLine& operator=(const SlotLine& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline SlotLine& operator=(SlotLine&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const SlotLine& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<SlotLine>(&SlotLine_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 5;
+  friend void swap(SlotLine& a, SlotLine& b) { a.Swap(&b); }
+  inline void Swap(SlotLine* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(SlotLine* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] SlotLine* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<SlotLine>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const SlotLine& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const SlotLine& from) { SlotLine::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(SlotLine* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.SlotLine"; }
+
+  explicit SlotLine(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  SlotLine(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const SlotLine& from);
+  SlotLine(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, SlotLine&& from) noexcept
+      : SlotLine(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kLineFieldNumber = 1,
+    kLenUsFieldNumber = 2,
+  };
+  // uint32 line = 1;
+  void clear_line() ;
+  [[nodiscard]] ::uint32_t line() const;
+  void set_line(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_line() const;
+  void _internal_set_line(::uint32_t value);
+
+  public:
+  // uint32 len_us = 2;
+  void clear_len_us() ;
+  [[nodiscard]] ::uint32_t len_us() const;
+  void set_len_us(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_len_us() const;
+  void _internal_set_len_us(::uint32_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.SlotLine)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<1, 2,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const SlotLine& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::uint32_t line_;
+    ::uint32_t len_us_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
 class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Shutdown final : public ::google::protobuf::internal::ZeroFieldsBase
 /* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.Shutdown) */ {
   using Super_ = ::google::protobuf::internal::ZeroFieldsBase;
@@ -2209,7 +2438,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Shutdown final : public ::google::p
   [[nodiscard]] static const Shutdown& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<Shutdown>(&Shutdown_globals_);
   }
-  static constexpr int kIndexInFileMessages = 26;
+  static constexpr int kIndexInFileMessages = 28;
   friend void swap(Shutdown& a, Shutdown& b) { a.Swap(&b); }
   inline void Swap(Shutdown* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -2347,7 +2576,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ResetDissector final : public ::goo
   [[nodiscard]] static const ResetDissector& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ResetDissector>(&ResetDissector_globals_);
   }
-  static constexpr int kIndexInFileMessages = 27;
+  static constexpr int kIndexInFileMessages = 29;
   friend void swap(ResetDissector& a, ResetDissector& b) { a.Swap(&b); }
   inline void Swap(ResetDissector* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -2485,7 +2714,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED RequestRedraw final : public ::goog
   [[nodiscard]] static const RequestRedraw& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<RequestRedraw>(&RequestRedraw_globals_);
   }
-  static constexpr int kIndexInFileMessages = 32;
+  static constexpr int kIndexInFileMessages = 34;
   friend void swap(RequestRedraw& a, RequestRedraw& b) { a.Swap(&b); }
   inline void Swap(RequestRedraw* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -2624,7 +2853,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED RenderResponse final : public ::goo
   [[nodiscard]] static const RenderResponse& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<RenderResponse>(&RenderResponse_globals_);
   }
-  static constexpr int kIndexInFileMessages = 29;
+  static constexpr int kIndexInFileMessages = 31;
   friend void swap(RenderResponse& a, RenderResponse& b) { a.Swap(&b); }
   inline void Swap(RenderResponse* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -2854,7 +3083,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED RenderRequest final : public ::goog
   [[nodiscard]] static const RenderRequest& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<RenderRequest>(&RenderRequest_globals_);
   }
-  static constexpr int kIndexInFileMessages = 28;
+  static constexpr int kIndexInFileMessages = 30;
   friend void swap(RenderRequest& a, RenderRequest& b) { a.Swap(&b); }
   inline void Swap(RenderRequest* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -3079,7 +3308,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Pong final : public ::google::proto
   [[nodiscard]] static const Pong& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<Pong>(&Pong_globals_);
   }
-  static constexpr int kIndexInFileMessages = 25;
+  static constexpr int kIndexInFileMessages = 27;
   friend void swap(Pong& a, Pong& b) { a.Swap(&b); }
   inline void Swap(Pong* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -3280,7 +3509,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED PluginStats final : public ::google
   [[nodiscard]] static const PluginStats& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<PluginStats>(&PluginStats_globals_);
   }
-  static constexpr int kIndexInFileMessages = 42;
+  static constexpr int kIndexInFileMessages = 44;
   friend void swap(PluginStats& a, PluginStats& b) { a.Swap(&b); }
   inline void Swap(PluginStats* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -3493,7 +3722,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED PluginMessage final : public ::goog
   [[nodiscard]] static const PluginMessage& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<PluginMessage>(&PluginMessage_globals_);
   }
-  static constexpr int kIndexInFileMessages = 33;
+  static constexpr int kIndexInFileMessages = 35;
   friend void swap(PluginMessage& a, PluginMessage& b) { a.Swap(&b); }
   inline void Swap(PluginMessage* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -3750,7 +3979,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Ping final : public ::google::proto
   [[nodiscard]] static const Ping& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<Ping>(&Ping_globals_);
   }
-  static constexpr int kIndexInFileMessages = 24;
+  static constexpr int kIndexInFileMessages = 26;
   friend void swap(Ping& a, Ping& b) { a.Swap(&b); }
   inline void Swap(Ping* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -3951,7 +4180,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED PhysicalMeta final : public ::googl
   [[nodiscard]] static const PhysicalMeta& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<PhysicalMeta>(&PhysicalMeta_globals_);
   }
-  static constexpr int kIndexInFileMessages = 8;
+  static constexpr int kIndexInFileMessages = 10;
   friend void swap(PhysicalMeta& a, PhysicalMeta& b) { a.Swap(&b); }
   inline void Swap(PhysicalMeta* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -4272,7 +4501,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ParserActivated final : public ::go
   [[nodiscard]] static const ParserActivated& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ParserActivated>(&ParserActivated_globals_);
   }
-  static constexpr int kIndexInFileMessages = 23;
+  static constexpr int kIndexInFileMessages = 25;
   friend void swap(ParserActivated& a, ParserActivated& b) { a.Swap(&b); }
   inline void Swap(ParserActivated* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -4473,7 +4702,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ParseFilter final : public ::google
   [[nodiscard]] static const ParseFilter& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ParseFilter>(&ParseFilter_globals_);
   }
-  static constexpr int kIndexInFileMessages = 15;
+  static constexpr int kIndexInFileMessages = 17;
   friend void swap(ParseFilter& a, ParseFilter& b) { a.Swap(&b); }
   inline void Swap(ParseFilter* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -4825,7 +5054,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED PanelReset final : public ::google:
   [[nodiscard]] static const PanelReset& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<PanelReset>(&PanelReset_globals_);
   }
-  static constexpr int kIndexInFileMessages = 45;
+  static constexpr int kIndexInFileMessages = 47;
   friend void swap(PanelReset& a, PanelReset& b) { a.Swap(&b); }
   inline void Swap(PanelReset* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -4964,7 +5193,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduState final : public ::google::
   [[nodiscard]] static const MsduState& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<MsduState>(&MsduState_globals_);
   }
-  static constexpr int kIndexInFileMessages = 9;
+  static constexpr int kIndexInFileMessages = 11;
   friend void swap(MsduState& a, MsduState& b) { a.Swap(&b); }
   inline void Swap(MsduState* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -5218,7 +5447,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED HostJumpToFrame final : public ::go
   [[nodiscard]] static const HostJumpToFrame& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<HostJumpToFrame>(&HostJumpToFrame_globals_);
   }
-  static constexpr int kIndexInFileMessages = 39;
+  static constexpr int kIndexInFileMessages = 41;
   friend void swap(HostJumpToFrame& a, HostJumpToFrame& b) { a.Swap(&b); }
   inline void Swap(HostJumpToFrame* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -5419,7 +5648,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED HelloAck final : public ::google::p
   [[nodiscard]] static const HelloAck& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<HelloAck>(&HelloAck_globals_);
   }
-  static constexpr int kIndexInFileMessages = 20;
+  static constexpr int kIndexInFileMessages = 22;
   friend void swap(HelloAck& a, HelloAck& b) { a.Swap(&b); }
   inline void Swap(HelloAck* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -5678,7 +5907,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Hello final : public ::google::prot
   [[nodiscard]] static const Hello& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<Hello>(&Hello_globals_);
   }
-  static constexpr int kIndexInFileMessages = 19;
+  static constexpr int kIndexInFileMessages = 21;
   friend void swap(Hello& a, Hello& b) { a.Swap(&b); }
   inline void Swap(Hello* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -5961,7 +6190,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED GraphicsEvent final : public ::goog
   [[nodiscard]] static const GraphicsEvent& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<GraphicsEvent>(&GraphicsEvent_globals_);
   }
-  static constexpr int kIndexInFileMessages = 17;
+  static constexpr int kIndexInFileMessages = 19;
   friend void swap(GraphicsEvent& a, GraphicsEvent& b) { a.Swap(&b); }
   inline void Swap(GraphicsEvent* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -6246,7 +6475,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED FrameSelected final : public ::goog
   [[nodiscard]] static const FrameSelected& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<FrameSelected>(&FrameSelected_globals_);
   }
-  static constexpr int kIndexInFileMessages = 37;
+  static constexpr int kIndexInFileMessages = 39;
   friend void swap(FrameSelected& a, FrameSelected& b) { a.Swap(&b); }
   inline void Swap(FrameSelected* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -6459,7 +6688,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED FrameMeta final : public ::google::
   [[nodiscard]] static const FrameMeta& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<FrameMeta>(&FrameMeta_globals_);
   }
-  static constexpr int kIndexInFileMessages = 6;
+  static constexpr int kIndexInFileMessages = 8;
   friend void swap(FrameMeta& a, FrameMeta& b) { a.Swap(&b); }
   inline void Swap(FrameMeta* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -6756,7 +6985,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED FieldNode final : public ::google::
   [[nodiscard]] static const FieldNode& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<FieldNode>(&FieldNode_globals_);
   }
-  static constexpr int kIndexInFileMessages = 12;
+  static constexpr int kIndexInFileMessages = 14;
   friend void swap(FieldNode& a, FieldNode& b) { a.Swap(&b); }
   inline void Swap(FieldNode* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -7054,7 +7283,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED EventAck final : public ::google::p
   [[nodiscard]] static const EventAck& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<EventAck>(&EventAck_globals_);
   }
-  static constexpr int kIndexInFileMessages = 31;
+  static constexpr int kIndexInFileMessages = 33;
   friend void swap(EventAck& a, EventAck& b) { a.Swap(&b); }
   inline void Swap(EventAck* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -7497,7 +7726,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED DissectField final : public ::googl
   [[nodiscard]] static const DissectField& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<DissectField>(&DissectField_globals_);
   }
-  static constexpr int kIndexInFileMessages = 13;
+  static constexpr int kIndexInFileMessages = 15;
   friend void swap(DissectField& a, DissectField& b) { a.Swap(&b); }
   inline void Swap(DissectField* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -7778,7 +8007,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED DisplayContext final : public ::goo
   [[nodiscard]] static const DisplayContext& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<DisplayContext>(&DisplayContext_globals_);
   }
-  static constexpr int kIndexInFileMessages = 18;
+  static constexpr int kIndexInFileMessages = 20;
   friend void swap(DisplayContext& a, DisplayContext& b) { a.Swap(&b); }
   inline void Swap(DisplayContext* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -7991,7 +8220,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED DiagAlarm final : public ::google::
   [[nodiscard]] static const DiagAlarm& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<DiagAlarm>(&DiagAlarm_globals_);
   }
-  static constexpr int kIndexInFileMessages = 43;
+  static constexpr int kIndexInFileMessages = 45;
   friend void swap(DiagAlarm& a, DiagAlarm& b) { a.Swap(&b); }
   inline void Swap(DiagAlarm* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -9163,7 +9392,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MpduInfo final : public ::google::p
   [[nodiscard]] static const MpduInfo& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<MpduInfo>(&MpduInfo_globals_);
   }
-  static constexpr int kIndexInFileMessages = 11;
+  static constexpr int kIndexInFileMessages = 13;
   friend void swap(MpduInfo& a, MpduInfo& b) { a.Swap(&b); }
   inline void Swap(MpduInfo* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -10276,7 +10505,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED HostShowTable final : public ::goog
   [[nodiscard]] static const HostShowTable& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<HostShowTable>(&HostShowTable_globals_);
   }
-  static constexpr int kIndexInFileMessages = 41;
+  static constexpr int kIndexInFileMessages = 43;
   friend void swap(HostShowTable& a, HostShowTable& b) { a.Swap(&b); }
   inline void Swap(HostShowTable* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -10532,7 +10761,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED GraphicsEventMsg final : public ::g
   [[nodiscard]] static const GraphicsEventMsg& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<GraphicsEventMsg>(&GraphicsEventMsg_globals_);
   }
-  static constexpr int kIndexInFileMessages = 30;
+  static constexpr int kIndexInFileMessages = 32;
   friend void swap(GraphicsEventMsg& a, GraphicsEventMsg& b) { a.Swap(&b); }
   inline void Swap(GraphicsEventMsg* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -10750,7 +10979,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED DiagAlarms final : public ::google:
   [[nodiscard]] static const DiagAlarms& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<DiagAlarms>(&DiagAlarms_globals_);
   }
-  static constexpr int kIndexInFileMessages = 44;
+  static constexpr int kIndexInFileMessages = 46;
   friend void swap(DiagAlarms& a, DiagAlarms& b) { a.Swap(&b); }
   inline void Swap(DiagAlarms* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -10903,6 +11132,405 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED DiagAlarms final : public ::google:
 };
 // -------------------------------------------------------------------
 
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED BeaconSlotPlan final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.BeaconSlotPlan) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline BeaconSlotPlan() : BeaconSlotPlan(nullptr) {}
+  ~BeaconSlotPlan() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(BeaconSlotPlan* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(BeaconSlotPlan));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr BeaconSlotPlan(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline BeaconSlotPlan(const BeaconSlotPlan& from) : BeaconSlotPlan(nullptr, from) {}
+  inline BeaconSlotPlan(BeaconSlotPlan&& from) noexcept : BeaconSlotPlan(nullptr, ::std::move(from)) {}
+  inline BeaconSlotPlan& operator=(const BeaconSlotPlan& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline BeaconSlotPlan& operator=(BeaconSlotPlan&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const BeaconSlotPlan& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<BeaconSlotPlan>(&BeaconSlotPlan_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 6;
+  friend void swap(BeaconSlotPlan& a, BeaconSlotPlan& b) { a.Swap(&b); }
+  inline void Swap(BeaconSlotPlan* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(BeaconSlotPlan* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] BeaconSlotPlan* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<BeaconSlotPlan>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const BeaconSlotPlan& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const BeaconSlotPlan& from) { BeaconSlotPlan::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(BeaconSlotPlan* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.BeaconSlotPlan"; }
+
+  explicit BeaconSlotPlan(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  BeaconSlotPlan(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const BeaconSlotPlan& from);
+  BeaconSlotPlan(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, BeaconSlotPlan&& from) noexcept
+      : BeaconSlotPlan(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kCsmaFieldNumber = 10,
+    kBindFieldNumber = 11,
+    kNonccoTypesFieldNumber = 12,
+    kPeriodStartNtbFieldNumber = 2,
+    kPeriodUsFieldNumber = 3,
+    kBeaconSlotUsFieldNumber = 4,
+    kCcoSlotsFieldNumber = 5,
+    kNonccoSlotsFieldNumber = 6,
+    kPcoSlotsFieldNumber = 7,
+    kTdmaSlotUsFieldNumber = 8,
+    kCsmaSplitUsFieldNumber = 9,
+    kCcoMacFieldNumber = 13,
+    kPresentFieldNumber = 1,
+    kTdmaAfterCsmaFieldNumber = 14,
+    kCompleteFieldNumber = 15,
+  };
+  // repeated .bplc.plugin.ipc.SlotLine csma = 10;
+  [[nodiscard]] int csma_size() const;
+  private:
+  int _internal_csma_size() const;
+
+  public:
+  void clear_csma() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::SlotLine& csma(int index) const;
+  [[nodiscard]] ::bplc::plugin::ipc::SlotLine* PROTOBUF_NONNULL mutable_csma(int index);
+  ::bplc::plugin::ipc::SlotLine* PROTOBUF_NONNULL add_csma();
+  [[nodiscard]] const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>&
+  csma() const;
+  [[nodiscard]] ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>* PROTOBUF_NONNULL
+  mutable_csma();
+
+  private:
+  const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>& _internal_csma() const;
+  ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>* PROTOBUF_NONNULL _internal_mutable_csma();
+
+  public:
+  // repeated .bplc.plugin.ipc.SlotLine bind = 11;
+  [[nodiscard]] int bind_size() const;
+  private:
+  int _internal_bind_size() const;
+
+  public:
+  void clear_bind() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::SlotLine& bind(int index) const;
+  [[nodiscard]] ::bplc::plugin::ipc::SlotLine* PROTOBUF_NONNULL mutable_bind(int index);
+  ::bplc::plugin::ipc::SlotLine* PROTOBUF_NONNULL add_bind();
+  [[nodiscard]] const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>&
+  bind() const;
+  [[nodiscard]] ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>* PROTOBUF_NONNULL
+  mutable_bind();
+
+  private:
+  const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>& _internal_bind() const;
+  ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>* PROTOBUF_NONNULL _internal_mutable_bind();
+
+  public:
+  // repeated uint32 noncco_types = 12;
+  [[nodiscard]] int noncco_types_size() const;
+  private:
+  int _internal_noncco_types_size() const;
+
+  public:
+  void clear_noncco_types() ;
+  [[nodiscard]] ::uint32_t noncco_types(int index) const;
+  void set_noncco_types(int index, ::uint32_t value);
+  void add_noncco_types(::uint32_t value);
+  [[nodiscard]] const ::google::protobuf::RepeatedField<::uint32_t>& noncco_types()
+      const;
+  ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL mutable_noncco_types();
+
+  private:
+  const ::google::protobuf::RepeatedField<::uint32_t>& _internal_noncco_types() const;
+  ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL _internal_mutable_noncco_types();
+
+  public:
+  // uint32 period_start_ntb = 2;
+  void clear_period_start_ntb() ;
+  [[nodiscard]] ::uint32_t period_start_ntb() const;
+  void set_period_start_ntb(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_period_start_ntb() const;
+  void _internal_set_period_start_ntb(::uint32_t value);
+
+  public:
+  // uint32 period_us = 3;
+  void clear_period_us() ;
+  [[nodiscard]] ::uint32_t period_us() const;
+  void set_period_us(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_period_us() const;
+  void _internal_set_period_us(::uint32_t value);
+
+  public:
+  // uint32 beacon_slot_us = 4;
+  void clear_beacon_slot_us() ;
+  [[nodiscard]] ::uint32_t beacon_slot_us() const;
+  void set_beacon_slot_us(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_slot_us() const;
+  void _internal_set_beacon_slot_us(::uint32_t value);
+
+  public:
+  // uint32 cco_slots = 5;
+  void clear_cco_slots() ;
+  [[nodiscard]] ::uint32_t cco_slots() const;
+  void set_cco_slots(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_cco_slots() const;
+  void _internal_set_cco_slots(::uint32_t value);
+
+  public:
+  // uint32 noncco_slots = 6;
+  void clear_noncco_slots() ;
+  [[nodiscard]] ::uint32_t noncco_slots() const;
+  void set_noncco_slots(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_noncco_slots() const;
+  void _internal_set_noncco_slots(::uint32_t value);
+
+  public:
+  // uint32 pco_slots = 7;
+  void clear_pco_slots() ;
+  [[nodiscard]] ::uint32_t pco_slots() const;
+  void set_pco_slots(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_pco_slots() const;
+  void _internal_set_pco_slots(::uint32_t value);
+
+  public:
+  // uint32 tdma_slot_us = 8;
+  void clear_tdma_slot_us() ;
+  [[nodiscard]] ::uint32_t tdma_slot_us() const;
+  void set_tdma_slot_us(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_tdma_slot_us() const;
+  void _internal_set_tdma_slot_us(::uint32_t value);
+
+  public:
+  // uint32 csma_split_us = 9;
+  void clear_csma_split_us() ;
+  [[nodiscard]] ::uint32_t csma_split_us() const;
+  void set_csma_split_us(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_csma_split_us() const;
+  void _internal_set_csma_split_us(::uint32_t value);
+
+  public:
+  // uint64 cco_mac = 13;
+  void clear_cco_mac() ;
+  [[nodiscard]] ::uint64_t cco_mac() const;
+  void set_cco_mac(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_cco_mac() const;
+  void _internal_set_cco_mac(::uint64_t value);
+
+  public:
+  // bool present = 1;
+  void clear_present() ;
+  [[nodiscard]] bool present() const;
+  void set_present(bool value);
+
+  private:
+  bool _internal_present() const;
+  void _internal_set_present(bool value);
+
+  public:
+  // bool tdma_after_csma = 14;
+  void clear_tdma_after_csma() ;
+  [[nodiscard]] bool tdma_after_csma() const;
+  void set_tdma_after_csma(bool value);
+
+  private:
+  bool _internal_tdma_after_csma() const;
+  void _internal_set_tdma_after_csma(bool value);
+
+  public:
+  // bool complete = 15;
+  void clear_complete() ;
+  [[nodiscard]] bool complete() const;
+  void set_complete(bool value);
+
+  private:
+  bool _internal_complete() const;
+  void _internal_set_complete(bool value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.BeaconSlotPlan)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<4, 15,
+                          2, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const BeaconSlotPlan& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::SlotLine > csma_;
+    ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::SlotLine > bind_;
+    ::google::protobuf::RepeatedField<::uint32_t> noncco_types_;
+    ::uint32_t period_start_ntb_;
+    ::uint32_t period_us_;
+    ::uint32_t beacon_slot_us_;
+    ::uint32_t cco_slots_;
+    ::uint32_t noncco_slots_;
+    ::uint32_t pco_slots_;
+    ::uint32_t tdma_slot_us_;
+    ::uint32_t csma_split_us_;
+    ::uint64_t cco_mac_;
+    bool present_;
+    bool tdma_after_csma_;
+    bool complete_;
+    ::google::protobuf::internal::CachedSize _noncco_types_cached_byte_size_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
 class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::protobuf::Message
 /* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.MsduInfo) */ {
   using Super_ = ::google::protobuf::Message;
@@ -10961,7 +11589,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
   [[nodiscard]] static const MsduInfo& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<MsduInfo>(&MsduInfo_globals_);
   }
-  static constexpr int kIndexInFileMessages = 5;
+  static constexpr int kIndexInFileMessages = 7;
   friend void swap(MsduInfo& a, MsduInfo& b) { a.Swap(&b); }
   inline void Swap(MsduInfo* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -11059,6 +11687,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
     kSummaryFieldNumber = 22,
     kMsduBodyFieldNumber = 29,
     kTopoEventFieldNumber = 27,
+    kSlotPlanFieldNumber = 30,
     kMsduSeqFieldNumber = 3,
     kMsduSrcTeiFieldNumber = 4,
     kMsduDstTeiFieldNumber = 5,
@@ -11224,6 +11853,21 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
   private:
   const ::bplc::plugin::ipc::TopoEvent& _internal_topo_event() const;
   ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NONNULL _internal_mutable_topo_event();
+
+  public:
+  // .bplc.plugin.ipc.BeaconSlotPlan slot_plan = 30;
+  [[nodiscard]] bool has_slot_plan() const;
+  void clear_slot_plan() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::BeaconSlotPlan& slot_plan() const;
+  [[nodiscard]] ::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NULLABLE release_slot_plan();
+  ::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NONNULL mutable_slot_plan();
+  void set_allocated_slot_plan(::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_slot_plan(::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NULLABLE unsafe_arena_release_slot_plan();
+
+  private:
+  const ::bplc::plugin::ipc::BeaconSlotPlan& _internal_slot_plan() const;
+  ::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NONNULL _internal_mutable_slot_plan();
 
   public:
   // uint32 msdu_seq = 3;
@@ -11440,8 +12084,8 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
  private:
   class _Internal;
   using ParseTableT_ =
-      ::google::protobuf::internal::TcParseTable<5, 29,
-                          6, 64,
+      ::google::protobuf::internal::TcParseTable<5, 30,
+                          7, 64,
                           2>;
   static constexpr ParseTableT_ InternalGenerateParseTable_(
       const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
@@ -11477,6 +12121,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
     ::google::protobuf::internal::ArenaStringPtr summary_;
     ::google::protobuf::internal::ArenaStringPtr msdu_body_;
     ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE topo_event_;
+    ::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NULLABLE slot_plan_;
     ::uint32_t msdu_seq_;
     ::int32_t msdu_src_tei_;
     ::int32_t msdu_dst_tei_;
@@ -11563,7 +12208,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED BplcFrame final : public ::google::
   [[nodiscard]] static const BplcFrame& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<BplcFrame>(&BplcFrame_globals_);
   }
-  static constexpr int kIndexInFileMessages = 14;
+  static constexpr int kIndexInFileMessages = 16;
   friend void swap(BplcFrame& a, BplcFrame& b) { a.Swap(&b); }
   inline void Swap(BplcFrame* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -11931,7 +12576,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ParseResult final : public ::google
   [[nodiscard]] static const ParseResult& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ParseResult>(&ParseResult_globals_);
   }
-  static constexpr int kIndexInFileMessages = 16;
+  static constexpr int kIndexInFileMessages = 18;
   friend void swap(ParseResult& a, ParseResult& b) { a.Swap(&b); }
   inline void Swap(ParseResult* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -12338,7 +12983,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ParseRequest final : public ::googl
   [[nodiscard]] static const ParseRequest& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ParseRequest>(&ParseRequest_globals_);
   }
-  static constexpr int kIndexInFileMessages = 21;
+  static constexpr int kIndexInFileMessages = 23;
   friend void swap(ParseRequest& a, ParseRequest& b) { a.Swap(&b); }
   inline void Swap(ParseRequest* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -12619,7 +13264,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED PanelFrame final : public ::google:
   [[nodiscard]] static const PanelFrame& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<PanelFrame>(&PanelFrame_globals_);
   }
-  static constexpr int kIndexInFileMessages = 34;
+  static constexpr int kIndexInFileMessages = 36;
   friend void swap(PanelFrame& a, PanelFrame& b) { a.Swap(&b); }
   inline void Swap(PanelFrame* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -12825,7 +13470,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfoFeed final : public ::googl
   [[nodiscard]] static const MsduInfoFeed& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<MsduInfoFeed>(&MsduInfoFeed_globals_);
   }
-  static constexpr int kIndexInFileMessages = 7;
+  static constexpr int kIndexInFileMessages = 9;
   friend void swap(MsduInfoFeed& a, MsduInfoFeed& b) { a.Swap(&b); }
   inline void Swap(MsduInfoFeed* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -13048,7 +13693,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ParseResponse final : public ::goog
   [[nodiscard]] static const ParseResponse& default_instance() {
     return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ParseResponse>(&ParseResponse_globals_);
   }
-  static constexpr int kIndexInFileMessages = 22;
+  static constexpr int kIndexInFileMessages = 24;
   friend void swap(ParseResponse& a, ParseResponse& b) { a.Swap(&b); }
   inline void Swap(ParseResponse* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -14735,13 +15380,518 @@ inline void TopoEvent::_internal_set_frame_index(::int64_t value) {
 
 // -------------------------------------------------------------------
 
+// SlotLine
+
+// uint32 line = 1;
+inline void SlotLine::clear_line() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.line_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline ::uint32_t SlotLine::line() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.SlotLine.line)
+  return _internal_line();
+}
+inline void SlotLine::set_line(::uint32_t value) {
+  _internal_set_line(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.SlotLine.line)
+}
+inline ::uint32_t SlotLine::_internal_line() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.line_;
+}
+inline void SlotLine::_internal_set_line(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.line_ = value;
+}
+
+// uint32 len_us = 2;
+inline void SlotLine::clear_len_us() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.len_us_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline ::uint32_t SlotLine::len_us() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.SlotLine.len_us)
+  return _internal_len_us();
+}
+inline void SlotLine::set_len_us(::uint32_t value) {
+  _internal_set_len_us(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.SlotLine.len_us)
+}
+inline ::uint32_t SlotLine::_internal_len_us() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.len_us_;
+}
+inline void SlotLine::_internal_set_len_us(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.len_us_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// BeaconSlotPlan
+
+// bool present = 1;
+inline void BeaconSlotPlan::clear_present() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.present_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00001000U);
+}
+inline bool BeaconSlotPlan::present() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.present)
+  return _internal_present();
+}
+inline void BeaconSlotPlan::set_present(bool value) {
+  _internal_set_present(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00001000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.present)
+}
+inline bool BeaconSlotPlan::_internal_present() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.present_;
+}
+inline void BeaconSlotPlan::_internal_set_present(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.present_ = value;
+}
+
+// uint32 period_start_ntb = 2;
+inline void BeaconSlotPlan::clear_period_start_ntb() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.period_start_ntb_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline ::uint32_t BeaconSlotPlan::period_start_ntb() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.period_start_ntb)
+  return _internal_period_start_ntb();
+}
+inline void BeaconSlotPlan::set_period_start_ntb(::uint32_t value) {
+  _internal_set_period_start_ntb(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.period_start_ntb)
+}
+inline ::uint32_t BeaconSlotPlan::_internal_period_start_ntb() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.period_start_ntb_;
+}
+inline void BeaconSlotPlan::_internal_set_period_start_ntb(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.period_start_ntb_ = value;
+}
+
+// uint32 period_us = 3;
+inline void BeaconSlotPlan::clear_period_us() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.period_us_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::uint32_t BeaconSlotPlan::period_us() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.period_us)
+  return _internal_period_us();
+}
+inline void BeaconSlotPlan::set_period_us(::uint32_t value) {
+  _internal_set_period_us(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.period_us)
+}
+inline ::uint32_t BeaconSlotPlan::_internal_period_us() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.period_us_;
+}
+inline void BeaconSlotPlan::_internal_set_period_us(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.period_us_ = value;
+}
+
+// uint32 beacon_slot_us = 4;
+inline void BeaconSlotPlan::clear_beacon_slot_us() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_slot_us_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline ::uint32_t BeaconSlotPlan::beacon_slot_us() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.beacon_slot_us)
+  return _internal_beacon_slot_us();
+}
+inline void BeaconSlotPlan::set_beacon_slot_us(::uint32_t value) {
+  _internal_set_beacon_slot_us(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.beacon_slot_us)
+}
+inline ::uint32_t BeaconSlotPlan::_internal_beacon_slot_us() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_slot_us_;
+}
+inline void BeaconSlotPlan::_internal_set_beacon_slot_us(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_slot_us_ = value;
+}
+
+// uint32 cco_slots = 5;
+inline void BeaconSlotPlan::clear_cco_slots() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.cco_slots_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+}
+inline ::uint32_t BeaconSlotPlan::cco_slots() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.cco_slots)
+  return _internal_cco_slots();
+}
+inline void BeaconSlotPlan::set_cco_slots(::uint32_t value) {
+  _internal_set_cco_slots(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.cco_slots)
+}
+inline ::uint32_t BeaconSlotPlan::_internal_cco_slots() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.cco_slots_;
+}
+inline void BeaconSlotPlan::_internal_set_cco_slots(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.cco_slots_ = value;
+}
+
+// uint32 noncco_slots = 6;
+inline void BeaconSlotPlan::clear_noncco_slots() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.noncco_slots_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+}
+inline ::uint32_t BeaconSlotPlan::noncco_slots() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.noncco_slots)
+  return _internal_noncco_slots();
+}
+inline void BeaconSlotPlan::set_noncco_slots(::uint32_t value) {
+  _internal_set_noncco_slots(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.noncco_slots)
+}
+inline ::uint32_t BeaconSlotPlan::_internal_noncco_slots() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.noncco_slots_;
+}
+inline void BeaconSlotPlan::_internal_set_noncco_slots(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.noncco_slots_ = value;
+}
+
+// uint32 pco_slots = 7;
+inline void BeaconSlotPlan::clear_pco_slots() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pco_slots_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+}
+inline ::uint32_t BeaconSlotPlan::pco_slots() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.pco_slots)
+  return _internal_pco_slots();
+}
+inline void BeaconSlotPlan::set_pco_slots(::uint32_t value) {
+  _internal_set_pco_slots(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.pco_slots)
+}
+inline ::uint32_t BeaconSlotPlan::_internal_pco_slots() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pco_slots_;
+}
+inline void BeaconSlotPlan::_internal_set_pco_slots(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pco_slots_ = value;
+}
+
+// uint32 tdma_slot_us = 8;
+inline void BeaconSlotPlan::clear_tdma_slot_us() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tdma_slot_us_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000200U);
+}
+inline ::uint32_t BeaconSlotPlan::tdma_slot_us() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.tdma_slot_us)
+  return _internal_tdma_slot_us();
+}
+inline void BeaconSlotPlan::set_tdma_slot_us(::uint32_t value) {
+  _internal_set_tdma_slot_us(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000200U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.tdma_slot_us)
+}
+inline ::uint32_t BeaconSlotPlan::_internal_tdma_slot_us() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.tdma_slot_us_;
+}
+inline void BeaconSlotPlan::_internal_set_tdma_slot_us(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tdma_slot_us_ = value;
+}
+
+// uint32 csma_split_us = 9;
+inline void BeaconSlotPlan::clear_csma_split_us() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.csma_split_us_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000400U);
+}
+inline ::uint32_t BeaconSlotPlan::csma_split_us() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.csma_split_us)
+  return _internal_csma_split_us();
+}
+inline void BeaconSlotPlan::set_csma_split_us(::uint32_t value) {
+  _internal_set_csma_split_us(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000400U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.csma_split_us)
+}
+inline ::uint32_t BeaconSlotPlan::_internal_csma_split_us() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.csma_split_us_;
+}
+inline void BeaconSlotPlan::_internal_set_csma_split_us(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.csma_split_us_ = value;
+}
+
+// repeated .bplc.plugin.ipc.SlotLine csma = 10;
+inline int BeaconSlotPlan::_internal_csma_size() const {
+  return _internal_csma().size();
+}
+inline int BeaconSlotPlan::csma_size() const {
+  return _internal_csma_size();
+}
+inline void BeaconSlotPlan::clear_csma() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.csma_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::bplc::plugin::ipc::SlotLine& BeaconSlotPlan::csma(int index) const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.csma)
+  return _internal_csma().Get(index);
+}
+inline ::bplc::plugin::ipc::SlotLine* PROTOBUF_NONNULL BeaconSlotPlan::mutable_csma(int index)
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.BeaconSlotPlan.csma)
+  return _internal_mutable_csma()->Mutable(index);
+}
+inline ::bplc::plugin::ipc::SlotLine* PROTOBUF_NONNULL BeaconSlotPlan::add_csma()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::bplc::plugin::ipc::SlotLine* _add =
+      _internal_mutable_csma()->InternalAddWithArena(
+          ::google::protobuf::MessageLite::internal_visibility(), GetArena());
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.BeaconSlotPlan.csma)
+  return _add;
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>& BeaconSlotPlan::csma() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.BeaconSlotPlan.csma)
+  return _internal_csma();
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>* PROTOBUF_NONNULL
+BeaconSlotPlan::mutable_csma() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.BeaconSlotPlan.csma)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_csma();
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>&
+BeaconSlotPlan::_internal_csma() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.csma_;
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>* PROTOBUF_NONNULL
+BeaconSlotPlan::_internal_mutable_csma() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.csma_;
+}
+
+// repeated .bplc.plugin.ipc.SlotLine bind = 11;
+inline int BeaconSlotPlan::_internal_bind_size() const {
+  return _internal_bind().size();
+}
+inline int BeaconSlotPlan::bind_size() const {
+  return _internal_bind_size();
+}
+inline void BeaconSlotPlan::clear_bind() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.bind_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::bplc::plugin::ipc::SlotLine& BeaconSlotPlan::bind(int index) const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.bind)
+  return _internal_bind().Get(index);
+}
+inline ::bplc::plugin::ipc::SlotLine* PROTOBUF_NONNULL BeaconSlotPlan::mutable_bind(int index)
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.BeaconSlotPlan.bind)
+  return _internal_mutable_bind()->Mutable(index);
+}
+inline ::bplc::plugin::ipc::SlotLine* PROTOBUF_NONNULL BeaconSlotPlan::add_bind()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::bplc::plugin::ipc::SlotLine* _add =
+      _internal_mutable_bind()->InternalAddWithArena(
+          ::google::protobuf::MessageLite::internal_visibility(), GetArena());
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.BeaconSlotPlan.bind)
+  return _add;
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>& BeaconSlotPlan::bind() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.BeaconSlotPlan.bind)
+  return _internal_bind();
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>* PROTOBUF_NONNULL
+BeaconSlotPlan::mutable_bind() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.BeaconSlotPlan.bind)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_bind();
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>&
+BeaconSlotPlan::_internal_bind() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.bind_;
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SlotLine>* PROTOBUF_NONNULL
+BeaconSlotPlan::_internal_mutable_bind() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.bind_;
+}
+
+// repeated uint32 noncco_types = 12;
+inline int BeaconSlotPlan::_internal_noncco_types_size() const {
+  return _internal_noncco_types().size();
+}
+inline int BeaconSlotPlan::noncco_types_size() const {
+  return _internal_noncco_types_size();
+}
+inline void BeaconSlotPlan::clear_noncco_types() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.noncco_types_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline ::uint32_t BeaconSlotPlan::noncco_types(int index) const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.noncco_types)
+  return _internal_noncco_types().Get(index);
+}
+inline void BeaconSlotPlan::set_noncco_types(int index, ::uint32_t value) {
+  _internal_mutable_noncco_types()->Set(index, value);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.noncco_types)
+}
+inline void BeaconSlotPlan::add_noncco_types(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _internal_mutable_noncco_types()
+      ->InternalAddWithArena<const ::google::protobuf::MessageLite*>(
+          internal_visibility(), this, value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.BeaconSlotPlan.noncco_types)
+}
+inline const ::google::protobuf::RepeatedField<::uint32_t>& BeaconSlotPlan::noncco_types() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.BeaconSlotPlan.noncco_types)
+  return _internal_noncco_types();
+}
+inline ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL BeaconSlotPlan::mutable_noncco_types()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.BeaconSlotPlan.noncco_types)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_noncco_types();
+}
+inline const ::google::protobuf::RepeatedField<::uint32_t>&
+BeaconSlotPlan::_internal_noncco_types() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.noncco_types_;
+}
+inline ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL
+BeaconSlotPlan::_internal_mutable_noncco_types() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.noncco_types_;
+}
+
+// uint64 cco_mac = 13;
+inline void BeaconSlotPlan::clear_cco_mac() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.cco_mac_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000800U);
+}
+inline ::uint64_t BeaconSlotPlan::cco_mac() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.cco_mac)
+  return _internal_cco_mac();
+}
+inline void BeaconSlotPlan::set_cco_mac(::uint64_t value) {
+  _internal_set_cco_mac(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000800U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.cco_mac)
+}
+inline ::uint64_t BeaconSlotPlan::_internal_cco_mac() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.cco_mac_;
+}
+inline void BeaconSlotPlan::_internal_set_cco_mac(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.cco_mac_ = value;
+}
+
+// bool tdma_after_csma = 14;
+inline void BeaconSlotPlan::clear_tdma_after_csma() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tdma_after_csma_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00002000U);
+}
+inline bool BeaconSlotPlan::tdma_after_csma() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.tdma_after_csma)
+  return _internal_tdma_after_csma();
+}
+inline void BeaconSlotPlan::set_tdma_after_csma(bool value) {
+  _internal_set_tdma_after_csma(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00002000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.tdma_after_csma)
+}
+inline bool BeaconSlotPlan::_internal_tdma_after_csma() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.tdma_after_csma_;
+}
+inline void BeaconSlotPlan::_internal_set_tdma_after_csma(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tdma_after_csma_ = value;
+}
+
+// bool complete = 15;
+inline void BeaconSlotPlan::clear_complete() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.complete_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00004000U);
+}
+inline bool BeaconSlotPlan::complete() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BeaconSlotPlan.complete)
+  return _internal_complete();
+}
+inline void BeaconSlotPlan::set_complete(bool value) {
+  _internal_set_complete(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00004000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BeaconSlotPlan.complete)
+}
+inline bool BeaconSlotPlan::_internal_complete() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.complete_;
+}
+inline void BeaconSlotPlan::_internal_set_complete(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.complete_ = value;
+}
+
+// -------------------------------------------------------------------
+
 // MsduInfo
 
 // bool present = 1;
 inline void MsduInfo::clear_present() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.present_ = false;
-  ClearHasBit(_impl_._has_bits_[0], 0x00004000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00008000U);
 }
 inline bool MsduInfo::present() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.present)
@@ -14749,7 +15899,7 @@ inline bool MsduInfo::present() const {
 }
 inline void MsduInfo::set_present(bool value) {
   _internal_set_present(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00004000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00008000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.present)
 }
 inline bool MsduInfo::_internal_present() const {
@@ -14765,7 +15915,7 @@ inline void MsduInfo::_internal_set_present(bool value) {
 inline void MsduInfo::clear_simple_head() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.simple_head_ = false;
-  ClearHasBit(_impl_._has_bits_[0], 0x00008000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00010000U);
 }
 inline bool MsduInfo::simple_head() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.simple_head)
@@ -14773,7 +15923,7 @@ inline bool MsduInfo::simple_head() const {
 }
 inline void MsduInfo::set_simple_head(bool value) {
   _internal_set_simple_head(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00008000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00010000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.simple_head)
 }
 inline bool MsduInfo::_internal_simple_head() const {
@@ -14789,7 +15939,7 @@ inline void MsduInfo::_internal_set_simple_head(bool value) {
 inline void MsduInfo::clear_msdu_seq() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_seq_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000200U);
 }
 inline ::uint32_t MsduInfo::msdu_seq() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_seq)
@@ -14797,7 +15947,7 @@ inline ::uint32_t MsduInfo::msdu_seq() const {
 }
 inline void MsduInfo::set_msdu_seq(::uint32_t value) {
   _internal_set_msdu_seq(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000200U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_seq)
 }
 inline ::uint32_t MsduInfo::_internal_msdu_seq() const {
@@ -14813,7 +15963,7 @@ inline void MsduInfo::_internal_set_msdu_seq(::uint32_t value) {
 inline void MsduInfo::clear_msdu_src_tei() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_src_tei_ = 0;
-  ClearHasBit(_impl_._has_bits_[0], 0x00000200U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000400U);
 }
 inline ::int32_t MsduInfo::msdu_src_tei() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_src_tei)
@@ -14821,7 +15971,7 @@ inline ::int32_t MsduInfo::msdu_src_tei() const {
 }
 inline void MsduInfo::set_msdu_src_tei(::int32_t value) {
   _internal_set_msdu_src_tei(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00000200U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000400U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_src_tei)
 }
 inline ::int32_t MsduInfo::_internal_msdu_src_tei() const {
@@ -14837,7 +15987,7 @@ inline void MsduInfo::_internal_set_msdu_src_tei(::int32_t value) {
 inline void MsduInfo::clear_msdu_dst_tei() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_dst_tei_ = 0;
-  ClearHasBit(_impl_._has_bits_[0], 0x00000400U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000800U);
 }
 inline ::int32_t MsduInfo::msdu_dst_tei() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_dst_tei)
@@ -14845,7 +15995,7 @@ inline ::int32_t MsduInfo::msdu_dst_tei() const {
 }
 inline void MsduInfo::set_msdu_dst_tei(::int32_t value) {
   _internal_set_msdu_dst_tei(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00000400U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000800U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_dst_tei)
 }
 inline ::int32_t MsduInfo::_internal_msdu_dst_tei() const {
@@ -14861,7 +16011,7 @@ inline void MsduInfo::_internal_set_msdu_dst_tei(::int32_t value) {
 inline void MsduInfo::clear_msdu_send_type() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_send_type_ = 0;
-  ClearHasBit(_impl_._has_bits_[0], 0x00000800U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00001000U);
 }
 inline ::int32_t MsduInfo::msdu_send_type() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_send_type)
@@ -14869,7 +16019,7 @@ inline ::int32_t MsduInfo::msdu_send_type() const {
 }
 inline void MsduInfo::set_msdu_send_type(::int32_t value) {
   _internal_set_msdu_send_type(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00000800U);
+  SetHasBit(_impl_._has_bits_[0], 0x00001000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_send_type)
 }
 inline ::int32_t MsduInfo::_internal_msdu_send_type() const {
@@ -14885,7 +16035,7 @@ inline void MsduInfo::_internal_set_msdu_send_type(::int32_t value) {
 inline void MsduInfo::clear_msdu_src_mac() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_src_mac_ = ::uint64_t{0u};
-  ClearHasBit(_impl_._has_bits_[0], 0x00001000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00002000U);
 }
 inline ::uint64_t MsduInfo::msdu_src_mac() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_src_mac)
@@ -14893,7 +16043,7 @@ inline ::uint64_t MsduInfo::msdu_src_mac() const {
 }
 inline void MsduInfo::set_msdu_src_mac(::uint64_t value) {
   _internal_set_msdu_src_mac(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00001000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00002000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_src_mac)
 }
 inline ::uint64_t MsduInfo::_internal_msdu_src_mac() const {
@@ -14909,7 +16059,7 @@ inline void MsduInfo::_internal_set_msdu_src_mac(::uint64_t value) {
 inline void MsduInfo::clear_msdu_dst_mac() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_dst_mac_ = ::uint64_t{0u};
-  ClearHasBit(_impl_._has_bits_[0], 0x00002000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00004000U);
 }
 inline ::uint64_t MsduInfo::msdu_dst_mac() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_dst_mac)
@@ -14917,7 +16067,7 @@ inline ::uint64_t MsduInfo::msdu_dst_mac() const {
 }
 inline void MsduInfo::set_msdu_dst_mac(::uint64_t value) {
   _internal_set_msdu_dst_mac(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00002000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00004000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_dst_mac)
 }
 inline ::uint64_t MsduInfo::_internal_msdu_dst_mac() const {
@@ -14933,7 +16083,7 @@ inline void MsduInfo::_internal_set_msdu_dst_mac(::uint64_t value) {
 inline void MsduInfo::clear_sta_mac() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.sta_mac_ = ::uint64_t{0u};
-  ClearHasBit(_impl_._has_bits_[0], 0x00040000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00080000U);
 }
 inline ::uint64_t MsduInfo::sta_mac() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.sta_mac)
@@ -14941,7 +16091,7 @@ inline ::uint64_t MsduInfo::sta_mac() const {
 }
 inline void MsduInfo::set_sta_mac(::uint64_t value) {
   _internal_set_sta_mac(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00040000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00080000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.sta_mac)
 }
 inline ::uint64_t MsduInfo::_internal_sta_mac() const {
@@ -14957,7 +16107,7 @@ inline void MsduInfo::_internal_set_sta_mac(::uint64_t value) {
 inline void MsduInfo::clear_vlan_tag() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.vlan_tag_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00020000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00040000U);
 }
 inline ::uint32_t MsduInfo::vlan_tag() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.vlan_tag)
@@ -14965,7 +16115,7 @@ inline ::uint32_t MsduInfo::vlan_tag() const {
 }
 inline void MsduInfo::set_vlan_tag(::uint32_t value) {
   _internal_set_vlan_tag(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00020000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00040000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.vlan_tag)
 }
 inline ::uint32_t MsduInfo::_internal_vlan_tag() const {
@@ -14981,7 +16131,7 @@ inline void MsduInfo::_internal_set_vlan_tag(::uint32_t value) {
 inline void MsduInfo::clear_msdu_type() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_type_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00080000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00100000U);
 }
 inline ::uint32_t MsduInfo::msdu_type() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_type)
@@ -14989,7 +16139,7 @@ inline ::uint32_t MsduInfo::msdu_type() const {
 }
 inline void MsduInfo::set_msdu_type(::uint32_t value) {
   _internal_set_msdu_type(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00080000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00100000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_type)
 }
 inline ::uint32_t MsduInfo::_internal_msdu_type() const {
@@ -15005,7 +16155,7 @@ inline void MsduInfo::_internal_set_msdu_type(::uint32_t value) {
 inline void MsduInfo::clear_restart_count() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.restart_count_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00100000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00200000U);
 }
 inline ::uint32_t MsduInfo::restart_count() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.restart_count)
@@ -15013,7 +16163,7 @@ inline ::uint32_t MsduInfo::restart_count() const {
 }
 inline void MsduInfo::set_restart_count(::uint32_t value) {
   _internal_set_restart_count(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00100000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00200000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.restart_count)
 }
 inline ::uint32_t MsduInfo::_internal_restart_count() const {
@@ -15029,7 +16179,7 @@ inline void MsduInfo::_internal_set_restart_count(::uint32_t value) {
 inline void MsduInfo::clear_broadcast_direction() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.broadcast_direction_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00200000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00400000U);
 }
 inline ::uint32_t MsduInfo::broadcast_direction() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.broadcast_direction)
@@ -15037,7 +16187,7 @@ inline ::uint32_t MsduInfo::broadcast_direction() const {
 }
 inline void MsduInfo::set_broadcast_direction(::uint32_t value) {
   _internal_set_broadcast_direction(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00200000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00400000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.broadcast_direction)
 }
 inline ::uint32_t MsduInfo::_internal_broadcast_direction() const {
@@ -15053,7 +16203,7 @@ inline void MsduInfo::_internal_set_broadcast_direction(::uint32_t value) {
 inline void MsduInfo::clear_route_hops_left() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.route_hops_left_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00400000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00800000U);
 }
 inline ::uint32_t MsduInfo::route_hops_left() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.route_hops_left)
@@ -15061,7 +16211,7 @@ inline ::uint32_t MsduInfo::route_hops_left() const {
 }
 inline void MsduInfo::set_route_hops_left(::uint32_t value) {
   _internal_set_route_hops_left(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00400000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00800000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.route_hops_left)
 }
 inline ::uint32_t MsduInfo::_internal_route_hops_left() const {
@@ -15077,7 +16227,7 @@ inline void MsduInfo::_internal_set_route_hops_left(::uint32_t value) {
 inline void MsduInfo::clear_business_id() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.business_id_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00800000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x01000000U);
 }
 inline ::uint32_t MsduInfo::business_id() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.business_id)
@@ -15085,7 +16235,7 @@ inline ::uint32_t MsduInfo::business_id() const {
 }
 inline void MsduInfo::set_business_id(::uint32_t value) {
   _internal_set_business_id(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00800000U);
+  SetHasBit(_impl_._has_bits_[0], 0x01000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.business_id)
 }
 inline ::uint32_t MsduInfo::_internal_business_id() const {
@@ -15101,7 +16251,7 @@ inline void MsduInfo::_internal_set_business_id(::uint32_t value) {
 inline void MsduInfo::clear_app_packet_type() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.app_packet_type_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x01000000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x02000000U);
 }
 inline ::uint32_t MsduInfo::app_packet_type() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.app_packet_type)
@@ -15109,7 +16259,7 @@ inline ::uint32_t MsduInfo::app_packet_type() const {
 }
 inline void MsduInfo::set_app_packet_type(::uint32_t value) {
   _internal_set_app_packet_type(value);
-  SetHasBit(_impl_._has_bits_[0], 0x01000000U);
+  SetHasBit(_impl_._has_bits_[0], 0x02000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.app_packet_type)
 }
 inline ::uint32_t MsduInfo::_internal_app_packet_type() const {
@@ -15125,7 +16275,7 @@ inline void MsduInfo::_internal_set_app_packet_type(::uint32_t value) {
 inline void MsduInfo::clear_mme_type() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.mme_type_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x02000000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x04000000U);
 }
 inline ::uint32_t MsduInfo::mme_type() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.mme_type)
@@ -15133,7 +16283,7 @@ inline ::uint32_t MsduInfo::mme_type() const {
 }
 inline void MsduInfo::set_mme_type(::uint32_t value) {
   _internal_set_mme_type(value);
-  SetHasBit(_impl_._has_bits_[0], 0x02000000U);
+  SetHasBit(_impl_._has_bits_[0], 0x04000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.mme_type)
 }
 inline ::uint32_t MsduInfo::_internal_mme_type() const {
@@ -15149,7 +16299,7 @@ inline void MsduInfo::_internal_set_mme_type(::uint32_t value) {
 inline void MsduInfo::clear_trans_direction_flag() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.trans_direction_flag_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x04000000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x08000000U);
 }
 inline ::uint32_t MsduInfo::trans_direction_flag() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.trans_direction_flag)
@@ -15157,7 +16307,7 @@ inline ::uint32_t MsduInfo::trans_direction_flag() const {
 }
 inline void MsduInfo::set_trans_direction_flag(::uint32_t value) {
   _internal_set_trans_direction_flag(value);
-  SetHasBit(_impl_._has_bits_[0], 0x04000000U);
+  SetHasBit(_impl_._has_bits_[0], 0x08000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.trans_direction_flag)
 }
 inline ::uint32_t MsduInfo::_internal_trans_direction_flag() const {
@@ -15173,7 +16323,7 @@ inline void MsduInfo::_internal_set_trans_direction_flag(::uint32_t value) {
 inline void MsduInfo::clear_total_len() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.total_len_ = 0;
-  ClearHasBit(_impl_._has_bits_[0], 0x08000000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x10000000U);
 }
 inline ::int32_t MsduInfo::total_len() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.total_len)
@@ -15181,7 +16331,7 @@ inline ::int32_t MsduInfo::total_len() const {
 }
 inline void MsduInfo::set_total_len(::int32_t value) {
   _internal_set_total_len(value);
-  SetHasBit(_impl_._has_bits_[0], 0x08000000U);
+  SetHasBit(_impl_._has_bits_[0], 0x10000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.total_len)
 }
 inline ::int32_t MsduInfo::_internal_total_len() const {
@@ -15197,7 +16347,7 @@ inline void MsduInfo::_internal_set_total_len(::int32_t value) {
 inline void MsduInfo::clear_cascade() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.cascade_ = false;
-  ClearHasBit(_impl_._has_bits_[0], 0x00010000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00020000U);
 }
 inline bool MsduInfo::cascade() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.cascade)
@@ -15205,7 +16355,7 @@ inline bool MsduInfo::cascade() const {
 }
 inline void MsduInfo::set_cascade(bool value) {
   _internal_set_cascade(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00010000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00020000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.cascade)
 }
 inline bool MsduInfo::_internal_cascade() const {
@@ -15221,7 +16371,7 @@ inline void MsduInfo::_internal_set_cascade(bool value) {
 inline void MsduInfo::clear_cascade_break_len() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.cascade_break_len_ = 0;
-  ClearHasBit(_impl_._has_bits_[0], 0x10000000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x20000000U);
 }
 inline ::int32_t MsduInfo::cascade_break_len() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.cascade_break_len)
@@ -15229,7 +16379,7 @@ inline ::int32_t MsduInfo::cascade_break_len() const {
 }
 inline void MsduInfo::set_cascade_break_len(::int32_t value) {
   _internal_set_cascade_break_len(value);
-  SetHasBit(_impl_._has_bits_[0], 0x10000000U);
+  SetHasBit(_impl_._has_bits_[0], 0x20000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.cascade_break_len)
 }
 inline ::int32_t MsduInfo::_internal_cascade_break_len() const {
@@ -15740,6 +16890,104 @@ inline void MsduInfo::set_allocated_msdu_body(::std::string* PROTOBUF_NULLABLE v
     _impl_.msdu_body_.Set("", GetArena());
   }
   // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.MsduInfo.msdu_body)
+}
+
+// .bplc.plugin.ipc.BeaconSlotPlan slot_plan = 30;
+inline bool MsduInfo::has_slot_plan() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000100U);
+  PROTOBUF_ASSUME(!value || _impl_.slot_plan_ != nullptr);
+  return value;
+}
+inline void MsduInfo::clear_slot_plan() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.slot_plan_ != nullptr) _impl_.slot_plan_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+}
+inline const ::bplc::plugin::ipc::BeaconSlotPlan& MsduInfo::_internal_slot_plan() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::BeaconSlotPlan* p = _impl_.slot_plan_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::BeaconSlotPlan>(&::bplc::plugin::ipc::BeaconSlotPlan_globals_);
+}
+inline const ::bplc::plugin::ipc::BeaconSlotPlan& MsduInfo::slot_plan() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.slot_plan)
+  return _internal_slot_plan();
+}
+inline void MsduInfo::unsafe_arena_set_allocated_slot_plan(
+    ::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.slot_plan_);
+  }
+  _impl_.slot_plan_ = reinterpret_cast<::bplc::plugin::ipc::BeaconSlotPlan*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.MsduInfo.slot_plan)
+}
+inline ::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NULLABLE MsduInfo::release_slot_plan() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+  ::bplc::plugin::ipc::BeaconSlotPlan* released = _impl_.slot_plan_;
+  _impl_.slot_plan_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NULLABLE MsduInfo::unsafe_arena_release_slot_plan() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.MsduInfo.slot_plan)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+  ::bplc::plugin::ipc::BeaconSlotPlan* temp = _impl_.slot_plan_;
+  _impl_.slot_plan_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NONNULL MsduInfo::_internal_mutable_slot_plan() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.slot_plan_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::BeaconSlotPlan>(GetArena());
+    _impl_.slot_plan_ = reinterpret_cast<::bplc::plugin::ipc::BeaconSlotPlan*>(p);
+  }
+  return _impl_.slot_plan_;
+}
+inline ::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NONNULL MsduInfo::mutable_slot_plan()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  ::bplc::plugin::ipc::BeaconSlotPlan* _msg = _internal_mutable_slot_plan();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.MsduInfo.slot_plan)
+  return _msg;
+}
+inline void MsduInfo::set_allocated_slot_plan(::bplc::plugin::ipc::BeaconSlotPlan* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.slot_plan_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+  }
+
+  _impl_.slot_plan_ = reinterpret_cast<::bplc::plugin::ipc::BeaconSlotPlan*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.MsduInfo.slot_plan)
 }
 
 // -------------------------------------------------------------------

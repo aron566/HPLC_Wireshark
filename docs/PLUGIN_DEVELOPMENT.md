@@ -266,6 +266,9 @@ camelCase（新字段自动出现），另有 `index`/`epochMs`/`arrivalUs`/
   `summary`、`tei_mac_pairs` 学习对、`topo_event` 等（§6.3）。
   feed 广播的就是这份 `MsduInfo`（不含 tree/msdu_body 两槽）。
 - `result.beacon` 是 BEACON 载荷解析，其 `topo_event` 不进 TOPO。
+  信标时隙规划填 `beacon.slot_plan`（脚本 `slotPlan`，字段 30，
+  append-only 不升 wire）；feed 只发 `present=true` 的 MSDU，
+  信标帧时隙规划不进 feed。
 - `result.display_delta_us`：-1 = 宿主回退 NTB 差算法。
 - 脚本返回可带 `accept/rejectReason/summary/mpdu/fields/msduState/
   msdu/topoEvent`：`msdu` 为 `MsduInfo` 全字段 camelCase，顶层
