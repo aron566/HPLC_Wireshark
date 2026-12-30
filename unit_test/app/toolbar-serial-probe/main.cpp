@@ -1027,6 +1027,16 @@ int main(int argc, char* argv[]) {
                 "btn_icon(btn_close, ToolbarIcon::Close)",
                 "btn_icon(btn, ToolbarIcon::Update)",
                 "btn_icon(save, ToolbarIcon::Save)"});
+        wiring(read_source("src/app/theme.cpp"),
+               "src/app/theme.cpp",
+               {"styleHint(SH_UnderlineShortcut, item, widget)",
+                "checked_bg(!light)",
+                "checked_bg(true).name()",
+                "checked_bg(false).name()"});
+        wiring(read_source("src/topo/topo_window.cpp"),
+               "src/topo/topo_window.cpp",
+               {"state->nodes.constFind(a)",
+                "topo_anim::neighbor_order_less("});
         wiring(read_source("src/plugin/app_integration/plugin_panels.cpp"),
                "src/plugin/app_integration/plugin_panels.cpp",
                {"stats_icon->setPixmap(toolbar_icons::render(ToolbarIcon::PluginPanel, 18))",

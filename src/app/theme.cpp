@@ -32,6 +32,12 @@
 
 namespace {
 
+/// @brief 选中/勾选底色单源:QSS @CHECKED@ 与菜单栏代理样式共用,
+///        不再两处各写一份十六进制(改色只改这里)
+QColor checked_bg(bool dark) {
+    return dark ? QColor(0x34, 0x67, 0x92) : QColor(0xD9, 0xE9, 0xF8);
+}
+
 /// @brief 菜单栏条目代理样式:图标与标题文字并排绘制
 /// @details Qt 原生菜单栏条目有图标时只画图标不画文字(CE_MenuBarItem
 ///          二选一),菜单挂彩色图标后标题会消失;且样式表里只要有
@@ -93,14 +99,19 @@ public:
                          enabled ? QIcon::Normal : QIcon::Disabled,
                          (item->state & State_On) ? QIcon::On : QIcon::Off);
         const QRect text_rect = item->rect.adjusted(10 + icon_w + 6, 0, -10, 0);
+        // 助记符下划线按需显示:跟随平台样式提示(Windows 按 Alt
+        // 才显),不写死 TextShowMnemonic 一直显示
+        const int mnemonic_flag =
+            styleHint(SH_UnderlineShortcut, item, widget)
+                ? Qt::TextShowMnemonic : Qt::TextHideMnemonic;
         drawItemText(painter, text_rect,
-                     Qt::AlignLeft | Qt::AlignVCenter | Qt::TextShowMnemonic,
+                     Qt::AlignLeft | Qt::AlignVCenter | mnemonic_flag,
                      item->palette, enabled, item->text,
                      QPalette::WindowText);
     }
 
 private:
-    QColor m_selected_bg;  ///< 选中/按下底色(同 QSS @CHECKED@)
+    QColor m_selected_bg;  ///< 选中/按下底色(checked_bg 单源)
 };
 
 /// @brief 深色 QSS 本地追加修正(置于上游样式之后):
@@ -601,7 +612,8 @@ QToolBar { border: none; spacing: 4px; padding: 2px 4px; }
     if (dark) {
         sub("@BORDER@", "#455364");    sub("@BTN@", "#37414F");
         sub("@BTN_HOVER@", "#424F61"); sub("@BTN_PRESS@", "#2E3844");
-        sub("@CHECKED@", "#346792");   sub("@INPUT@", "#1E2A36");
+        qss.replace(QLatin1String("@CHECKED@"), checked_bg(true).name());
+        sub("@INPUT@", "#1E2A36");
         sub("@MENU@", "#26313F");      sub("@ACCENT@", "#1A72BB");
         sub("@PRIMARY_HOVER@", "#1E78BC"); sub("@PRIMARY_PRESS@", "#12527F");
         sub("@HANDLE@", "#455364");   sub("@ALT@", "#1E2A36");
@@ -612,7 +624,8 @@ QToolBar { border: none; spacing: 4px; padding: 2px 4px; }
     } else {
         sub("@BORDER@", "#D6DAE0");    sub("@BTN@", "#FFFFFF");
         sub("@BTN_HOVER@", "#EEF3F9"); sub("@BTN_PRESS@", "#E1EBF5");
-        sub("@CHECKED@", "#D9E9F8");   sub("@INPUT@", "#FFFFFF");
+        qss.replace(QLatin1String("@CHECKED@"), checked_bg(false).name());
+        sub("@INPUT@", "#FFFFFF");
         sub("@MENU@", "#FFFFFF");      sub("@ACCENT@", "#3D6F9F");
         sub("@PRIMARY_HOVER@", "#35648F"); sub("@PRIMARY_PRESS@", "#2A5073");
         sub("@HANDLE@", "#C3CAD3");   sub("@ALT@", "#F7F8FA");
@@ -656,7 +669,7 @@ QPalette dark_palette() {
     const QColor borderish(0x45, 0x53, 0x64); // #455364
     const QColor text(0xDF, 0xE1, 0xE2);     // #DFE1E2 同 qss 前景
     const QColor disabled(0x78, 0x8D, 0x9C); // #788D9C
-    const QColor highlight(0x34, 0x67, 0x92);// #346792
+    const QColor highlight = checked_bg(true);
     QPalette p;
     p.setColor(QPalette::Window,          window);
     p.setColor(QPalette::WindowText,      text);
@@ -758,7 +771,7 @@ void apply(const QString& name) {
     const bool light = n == QLatin1String("light");
     app->setStyle(new MenuBarIconStyle(
         QStyleFactory::create(QStringLiteral("Fusion")),
-        light ? QColor(0xD9, 0xE9, 0xF8) : QColor(0x34, 0x67, 0x92)));
+        checked_bg(!light)));
     if (pre_qlementine_font) {
         app->setFont(*pre_qlementine_font);
         pre_qlementine_font.reset();

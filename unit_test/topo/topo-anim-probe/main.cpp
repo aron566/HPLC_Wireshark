@@ -1015,12 +1015,11 @@ int main(int argc, char** argv) {
               "evicting outbound reports cancelled queued return");
     }
     {
-        // 光子光点:沿网络连线直线快速移动,等距排布
+        // 光子光点:一帧一个沿网络连线移动
         using topo_anim::TopoAnimEffect;
-        check(topo_anim::kPhotonDots == 1, "one photon dot per frame");
-        check(topo_anim::photon_dot_progress(0.0, 0) == 0.0
-              && topo_anim::photon_dot_progress(0.5, 0) == 0.5
-              && topo_anim::photon_dot_progress(1.0, 0) == 1.0,
+        check(topo_anim::photon_progress(0.0) == 0.0
+              && topo_anim::photon_progress(0.5) == 0.5
+              && topo_anim::photon_progress(1.0) == 1.0,
               "single photon dot travels link once");
         // 落在实际绘制连线上:层级布局连线是上节点下沿中心到
         // 下节点上沿中心(非中心连线),星形是中心到中心;
@@ -1059,15 +1058,29 @@ int main(int argc, char** argv) {
             }
         }
         check(on_line, "photon dots move on the drawn link segment");
-        // 快速:蜜蜂一趟内光点走数趟,蜜蜂节奏不变;
+        // 一趟:光点随动画进度走一趟,蜜蜂节奏不变;
         // 光点进度随时间单调推进并回源端再出发
-        check(topo_anim::kPhotonCycles == 1.0,
+        check(topo_anim::photon_progress(2.0) == 1.0
+              && topo_anim::photon_progress(-1.0) == 0.0,
               "one photon trip per frame, bee pace unchanged");
+        // 邻居排序同计数按 TEI 决胜:任意输入序结果恒定不跳
+        {
+            QVector<QPair<int, quint16>> scored{{5, 9}, {5, 3}, {7, 8}, {5, 6}};
+            std::sort(scored.begin(), scored.end(),
+                      [](const QPair<int, quint16>& a,
+                         const QPair<int, quint16>& b) {
+                          return topo_anim::neighbor_order_less(
+                              a.first, a.second, b.first, b.second);
+                      });
+            check(scored == QVector<QPair<int, quint16>>{
+                      {7, 8}, {5, 3}, {5, 6}, {5, 9}},
+                  "neighbor tie count orders by TEI stably");
+        }
         int wraps = 0;
-        qreal prev = topo_anim::photon_dot_progress(0.0, 0);
+        qreal prev = topo_anim::photon_progress(0.0);
         bool monotonic = true;
         for (int i = 1; i <= 200; ++i) {
-            const qreal cur = topo_anim::photon_dot_progress(i / 200.0, 0);
+            const qreal cur = topo_anim::photon_progress(i / 200.0);
             if (cur < prev - 1e-9) ++wraps;
             else if (cur < prev) monotonic = false;
             prev = cur;

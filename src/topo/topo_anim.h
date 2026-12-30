@@ -452,17 +452,22 @@ inline TopoAnimEffect anim_effect_from_string(const QString& s) {
 ///          本实现独立编写,不抄其代码。光点沿源到目的的
 ///          拓扑连线(直线)从源向目的快速
 ///          穿梭,一帧报文一个光点沿连线走一趟(蜜蜂
-///          是无线动画,速度不变)。光点数固定封顶,同屏动画
-///          已有采样上限,总绘制量有界。光点不遮挡徽标;
+///          是无线动画,速度不变)。同屏动画已有采样上限,
+///          总绘制量有界。光点不遮挡徽标;
 ///          两端淡入淡出,不在节点上爆亮。位置为世界坐标,
 ///          随视图缩放与节点同比例。
-inline constexpr int kPhotonDots = 1;        ///< 每帧报文一个光点
-inline constexpr qreal kPhotonCycles = 1.0;  ///< 一帧一光点沿连线走一趟
-/// @brief 第 index 个光点在动画进度 bee_t 时的连线进度 0..1
-/// @details 一帧一光点,沿连线向目的移动一趟。
-inline qreal photon_dot_progress(qreal bee_t, int index) {
-    (void)index;  // 每帧只有一个光点
-    return qBound(0.0, bee_t * kPhotonCycles, 1.0);
+/// @brief 光点在动画进度 t 时的连线进度 0..1
+/// @details 一帧报文一个光点,沿连线向目的移动一趟。
+inline qreal photon_progress(qreal t) {
+    return qBound(0.0, t, 1.0);
+}
+/// @brief 邻居排序判据:计数降序,计数相同按 TEI 升序
+/// @details 只比计数时同计数顺序随输入序(哈希/发现序)跳变,
+///          刷新时行内邻居次序抖动;TEI 作决胜键顺序恒定。
+inline bool neighbor_order_less(int count_a, quint16 tei_a,
+                                int count_b, quint16 tei_b) {
+    if (count_a != count_b) return count_a > count_b;
+    return tei_a < tei_b;
 }
 /// @brief 拓扑连线实际绘制线段两端(静态连线与光点共用同一口径)
 /// @details 星形布局连线为中心到中心;层级布局连线为上节点

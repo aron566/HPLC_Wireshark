@@ -51,8 +51,12 @@ namespace {
 /// @brief 两站点是否为当前拓扑树父子边(光点只沿实际绘制连线)
 inline bool anim_on_tree_edge(const TopoState* state, quint16 a, quint16 b) {
     if (!state) return false;
-    return topo_anim::is_tree_edge(a, b, state->nodes.value(a).parent_tei,
-                                   state->nodes.value(b).parent_tei);
+    // 迭代器引用取 parent,不用 value() 每次拷贝整个节点
+    const auto ia = state->nodes.constFind(a);
+    const auto ib = state->nodes.constFind(b);
+    if (ia == state->nodes.constEnd() || ib == state->nodes.constEnd())
+        return false;
+    return topo_anim::is_tree_edge(a, b, ia->parent_tei, ib->parent_tei);
 }
 
 /// @brief QTableView Ctrl+C 复制选中单元格为 TSV(制表符分隔,可粘贴到 Excel)
@@ -1242,10 +1246,9 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                        : QColor(74, 222, 128))
                 : ev.is_relay ? QColor(216, 180, 254)
                               : QColor(56, 189, 248);
-            for (int i = 0; i < topo_anim::kPhotonDots; ++i) {
-                const qreal pr = topo_anim::photon_dot_progress(t, i);
-                const qreal fade = topo_anim::photon_alpha(pr);
-                if (fade <= 0.02) continue;
+            const qreal pr = topo_anim::photon_progress(t);
+            const qreal fade = topo_anim::photon_alpha(pr);
+            if (fade > 0.02) {
                 // 行程收拢到连线可见段,光点不压节点与标签
                 const qreal seg_pr = 0.14 + 0.72 * pr;
                 const QPointF pt = topo_anim::photon_dot_point(
@@ -2426,7 +2429,8 @@ void TopoWindow::on_teimac_double_clicked(const QModelIndex& idx) {
     std::sort(rows.begin(), rows.end(), [](const NeighborRow& a, const NeighborRow& b) {
         if (a.r != b.r) return a.r > b.r;
         if (a.cnt_sum != b.cnt_sum) return a.cnt_sum > b.cnt_sum;
-        return a.rssi > b.rssi;
+        if (a.rssi != b.rssi) return a.rssi > b.rssi;
+        return a.tei < b.tei;  // 全同按 TEI 决胜,顺序不跳
     });
 
     auto* dlg = new QDialog(this);
@@ -2673,7 +2677,8 @@ void TopoWindow::rebuild_teimac_table() {
                 std::sort(scored.begin(), scored.end(),
                           [](const QPair<int, quint16>& a,
                              const QPair<int, quint16>& b) {
-                              return a.first > b.first;
+                              return topo_anim::neighbor_order_less(
+                                  a.first, a.second, b.first, b.second);
                           });
                 const int max_c = scored.first().first;
                 const int g_bright = light_bg ? 144 : 224;
