@@ -888,43 +888,51 @@ int main(int argc, char** argv) {
               "evicting outbound reports cancelled queued return");
     }
     {
-        // 光子流线:多条细线源端展开向目的汇聚,亮段快速流动
+        // 光子光点:沿网络连线直线快速移动,等距排布
         using topo_anim::TopoAnimEffect;
-        const auto lanes = topo_anim::photon_lanes();
-        check(lanes.size() == topo_anim::kPhotonLanes
-              && topo_anim::kPhotonLanes >= 5
-              && topo_anim::kPhotonLanes <= 12,
-              "photon streamline count bounded");
-        bool symmetric = true;
-        for (int i = 0; i < lanes.size(); ++i)
-            if (std::abs(lanes[i].offset + lanes[lanes.size() - 1 - i].offset)
-                    > 1e-9
-                || lanes[i].alpha <= 0.0 || lanes[i].alpha > 1.0)
-                symmetric = false;
-        check(symmetric, "photon lanes symmetric around arc");
-        // 汇聚:同一外侧线离弧线距离随进度单调收拢,目的端归零
-        const QPointF pf(0, 0), pt(600, 0);
-        auto lane_dist = [&](qreal pr) {
-            return std::abs(topo_anim::photon_lane_point(pf, pt, pr, 1.0).y()
-                            - topo_anim::arc_point(pf, pt, pr).y());
-        };
-        check(lane_dist(0.05) > lane_dist(0.5)
-              && lane_dist(0.5) > lane_dist(0.9)
-              && lane_dist(1.0) < 1e-9
-              && lane_dist(0.05) > topo_anim::kPhotonSpread * 0.7,
-              "photon streamlines converge toward destination");
-        // 快速流动:亮段相位随蜜蜂进度推进数个波长,蜜蜂节奏不变;
-        // 同一进度处亮灭随时间翻转且亮段向目的移动
-        check(topo_anim::kPhotonCycles >= 3.0,
-              "photon flow faster than bee, bee pace unchanged");
-        int flips = 0;
-        bool prev = topo_anim::photon_flow_on(0.5, 0.0, 0);
-        for (int i = 1; i <= 100; ++i) {
-            const bool on = topo_anim::photon_flow_on(0.5, i / 100.0, 0);
-            if (on != prev) ++flips;
-            prev = on;
+        check(topo_anim::kPhotonDots >= 3
+              && topo_anim::kPhotonDots <= 8,
+              "photon dot count bounded");
+        // 等距:同一时刻相邻光点进度差恒为 1/点数(取模)
+        bool spaced = true;
+        for (int i = 0; i < topo_anim::kPhotonDots; ++i) {
+            const qreal a = topo_anim::photon_dot_progress(0.37, i);
+            const qreal b = topo_anim::photon_dot_progress(
+                0.37, (i + 1) % topo_anim::kPhotonDots);
+            qreal d = b - a;
+            if (d < 0.0) d += 1.0;
+            if (std::abs(d - 1.0 / topo_anim::kPhotonDots) > 1e-9)
+                spaced = false;
+            if (a < 0.0 || a >= 1.0) spaced = false;
         }
-        check(flips >= 4, "photon bright segments keep flowing past");
+        check(spaced, "photon dots evenly spaced along link");
+        // 落在连线上:任意进度点与源目的共线且在两端之间
+        const QPointF pf(10, 20), pt(610, 320);
+        bool on_line = true;
+        for (int i = 0; i <= 20; ++i) {
+            const QPointF q = topo_anim::photon_dot_point(pf, pt, i / 20.0);
+            const qreal cross = (q.x() - pf.x()) * (pt.y() - pf.y())
+                              - (q.y() - pf.y()) * (pt.x() - pf.x());
+            if (std::abs(cross) > 1e-6) on_line = false;
+            if (q.x() < pf.x() - 1e-9 || q.x() > pt.x() + 1e-9)
+                on_line = false;
+        }
+        check(on_line, "photon dots move on the network link line");
+        // 快速:蜜蜂一趟内光点走数趟,蜜蜂节奏不变;
+        // 光点进度随时间单调推进并回源端再出发
+        check(topo_anim::kPhotonCycles >= 3.0,
+              "photon dots faster than bee, bee pace unchanged");
+        int wraps = 0;
+        qreal prev = topo_anim::photon_dot_progress(0.0, 0);
+        bool monotonic = true;
+        for (int i = 1; i <= 200; ++i) {
+            const qreal cur = topo_anim::photon_dot_progress(i / 200.0, 0);
+            if (cur < prev - 1e-9) ++wraps;
+            else if (cur < prev) monotonic = false;
+            prev = cur;
+        }
+        check(wraps >= 2 && monotonic,
+              "photon dots keep travelling along link");
         bool alpha_ok = true;
         for (int i = 0; i <= 100; ++i) {
             const qreal a = topo_anim::photon_alpha(i / 100.0);
@@ -970,10 +978,10 @@ int main(int argc, char** argv) {
               && !topo_anim::effect_shows_bee(TopoAnimEffect::Off, true)
               && !topo_anim::effect_shows_photon(TopoAnimEffect::Off, false),
               "bee wireless only, photon carrier only");
-        // 流线位置随视图缩放:同一世界点两档缩放屏幕距成比例
-        const QPointF wp = topo_anim::arc_point(QPointF(0, 0),
-                                                QPointF(400, 0),
-                                                0.3);
+        // 光点位置随视图缩放:同一世界点两档缩放屏幕距成比例
+        const QPointF wp = topo_anim::photon_dot_point(QPointF(0, 0),
+                                                       QPointF(400, 0),
+                                                       0.3);
         const topo_anim::ViewTransform v1{1.0, QPointF(0, 0)};
         const topo_anim::ViewTransform v2{2.0, QPointF(0, 0)};
         check(std::abs(v2.to_screen(wp).x() - 2.0 * v1.to_screen(wp).x()) < 1e-9,

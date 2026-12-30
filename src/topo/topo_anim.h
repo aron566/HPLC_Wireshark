@@ -388,8 +388,8 @@ inline QPointF arc_point(const QPointF& from, const QPointF& to, qreal t,
 enum class TopoAnimEffect {
     Off,     ///< 关
     Bee,     ///< 仅蜜蜂(无线信道动画;载波帧不播)
-    Photon,  ///< 仅光子(载波信道流线;无线帧不播)
-    Both,    ///< 按媒介分派:无线帧蜜蜂,载波帧光子流线
+    Photon,  ///< 仅光子(载波信道光点;无线帧不播)
+    Both,    ///< 按媒介分派:无线帧蜜蜂,载波帧光点沿连线
 };
 
 /// @brief 效果是否画蜜蜂
@@ -425,60 +425,34 @@ inline TopoAnimEffect anim_effect_from_string(const QString& s) {
     return TopoAnimEffect::Both;
 }
 
-/// @brief 光子流线:载波信道多条细流线沿链路汇聚快速流动
-/// @details 参考汇聚流线动画:一束细线在源端展开、沿链路弧线
-///          向目的端收拢汇聚,亮段沿线快速向目的流动(蜜蜂飞
-///          一趟内亮段走数个波长;蜜蜂是无线动画,速度不变)。流线
-///          数固定封顶,同屏动画已有采样上限,总绘制量有界。
-///          流线不遮挡徽标;两端淡入淡出,
-///          不在节点上爆亮。位置为世界坐标,随视图缩放与节点
-///          同比例。
-struct PhotonLane {
-    qreal offset = 0.0;  ///< 法向偏移归一值 -1..1(0=弧线本身)
-    qreal alpha = 0.0;   ///< 该线相对不透明度 0..1(中央最亮)
-};
-inline constexpr int kPhotonLanes = 9;       ///< 每条动画流线数(封顶)
-inline constexpr qreal kPhotonSpread = 36.0; ///< 源端展开半宽(世界坐标)
-inline constexpr qreal kPhotonCycles = 4.0;  ///< 蜜蜂一趟内亮段流动波数
-inline constexpr qreal kPhotonWaves = 2.0;   ///< 沿链路同时存在的亮段波数
-inline QVector<PhotonLane> photon_lanes() {
-    QVector<PhotonLane> out;
-    out.reserve(kPhotonLanes);
-    for (int i = 0; i < kPhotonLanes; ++i) {
-        PhotonLane lane;
-        lane.offset = kPhotonLanes > 1
-            ? -1.0 + 2.0 * qreal(i) / qreal(kPhotonLanes - 1) : 0.0;
-        lane.alpha = 1.0 - 0.55 * std::abs(lane.offset);
-        out.append(lane);
-    }
-    return out;
+/// @brief 光子光点:载波信道光点沿网络连线快速移动
+/// @details 算法参考 yetone/magpie 官网与脱敏界面的流线动画
+///          (路径几何先行、光点按路径进度取点、单时钟驱动),
+///          本实现独立编写,不抄其代码。光点沿源到目的的
+///          拓扑连线(直线)从源向目的快速
+///          穿梭,多个光点等距排布、蜜蜂飞一趟内走数趟(蜜蜂
+///          是无线动画,速度不变)。光点数固定封顶,同屏动画
+///          已有采样上限,总绘制量有界。光点不遮挡徽标;
+///          两端淡入淡出,不在节点上爆亮。位置为世界坐标,
+///          随视图缩放与节点同比例。
+inline constexpr int kPhotonDots = 5;        ///< 每条动画光点数(封顶)
+inline constexpr qreal kPhotonCycles = 3.0;  ///< 蜜蜂一趟内光点走的趟数
+/// @brief 第 index 个光点在动画进度 bee_t 时的连线进度 0..1
+/// @details 光点等距错开相位,沿连线快速向目的移动,到目的
+///          后回源端再出发,连线上始终有光点在途。
+inline qreal photon_dot_progress(qreal bee_t, int index) {
+    qreal pr = bee_t * kPhotonCycles
+             + qreal(index) / qreal(kPhotonDots);
+    pr -= std::floor(pr);
+    return pr;
 }
-/// @brief 流线在某进度处的世界坐标:法向偏移随进度收拢至零(汇聚)
-inline QPointF photon_lane_point(const QPointF& from, const QPointF& to,
-                                 qreal progress, qreal offset) {
+/// @brief 光点在连线某进度处的世界坐标:落在源目的连线直线上
+inline QPointF photon_dot_point(const QPointF& from, const QPointF& to,
+                                qreal progress) {
     const qreal p = qBound(0.0, progress, 1.0);
-    const QPointF base = arc_point(from, to, p);
-    if (offset == 0.0) return base;
-    const QPointF ahead = arc_point(from, to, qMin(1.0, p + 0.01));
-    const QPointF behind = arc_point(from, to, qMax(0.0, p - 0.01));
-    QPointF tangent = ahead - behind;
-    const qreal len = std::hypot(tangent.x(), tangent.y());
-    if (len <= 0.0) return base;
-    tangent /= len;
-    const QPointF normal(-tangent.y(), tangent.x());
-    // 源端展开、目的端汇聚:偏移按 (1-p) 的幂收拢,越近目的越贴弧线
-    const qreal spread = kPhotonSpread * std::pow(1.0 - p, 1.35);
-    return base + normal * (offset * spread);
+    return from + (to - from) * p;
 }
-/// @brief 某进度处是否落在流动亮段内(亮段随蜜蜂进度快速向目的走)
-/// @param lane_index 流线序号,相邻线相位错开,流动不齐步闪烁
-inline bool photon_flow_on(qreal progress, qreal bee_t, int lane_index) {
-    qreal phase = progress * kPhotonWaves - bee_t * kPhotonCycles
-                + qreal(lane_index) * 0.13;
-    phase -= std::floor(phase);
-    return phase < 0.55;
-}
-/// @brief 流线不透明度包络:两端淡入淡出
+/// @brief 光点不透明度包络:两端淡入淡出
 inline qreal photon_alpha(qreal progress) {
     constexpr qreal kPi = 3.14159265358979323846;
     return std::pow(std::sin(kPi * qBound(0.0, progress, 1.0)), 0.7);
