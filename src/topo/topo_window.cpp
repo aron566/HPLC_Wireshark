@@ -2659,62 +2659,85 @@ void TopoWindow::rebuild_teimac_table() {
         // 白色主题下整体加深保证可读,深色主题下提亮保证可见
         QString s_neighbors;
         {
-            QVector<quint16> nbs = st->neighbors.value(tei);
+            const QVector<quint16> raw_nbs = st->neighbors.value(tei);
             const QHash<quint16, int> counts = st->neighbor_counts.value(tei);
-            if (!nbs.isEmpty()) {
-                std::sort(nbs.begin(), nbs.end(), [&](quint16 a, quint16 b) {
-                    return counts.value(a, 0) > counts.value(b, 0);
-                });
-                int max_c = 0;
-                for (quint16 nb : nbs) max_c = qMax(max_c, counts.value(nb, 0));
-                // 按表格背景明暗选择绿色区间
+            if (!raw_nbs.isEmpty()) {
                 const bool light_bg = m_teimac_table->palette()
                     .color(QPalette::Base).lightness() > 128;
-                // 亮端/暗端的 G 分量:白底用 (144→64),黑底用 (224→160)
-                const int g_bright = light_bg ? 144 : 224;
-                const int g_dark   = light_bg ? 64  : 160;
-                QStringList parts;
-                // 全部邻居都显示(已按出现次数降序),列宽随内容自动扩展
-                // 不封顶:折叠成前几个加计数会把内容宽钳在有限值,列无从
-                // 随邻居数扩展。列宽由下方增量量宽按全量邻居定,不换行;
-                // 超出视口横向滚动。双击弹窗看明细不变。
-                parts.reserve(nbs.size());
-                for (int i = 0; i < nbs.size(); ++i) {
-                    const quint16 nb = nbs[i];
-                    const double ratio = max_c > 0
-                        ? (double)counts.value(nb, 0) / (double)max_c : 0.0;
-                    const int g = g_dark + (int)((g_bright - g_dark) * ratio);
-                    const QString color = QColor(0, g, 0).name();
-                    parts << QStringLiteral("<span style=\"color:%1;\">TEI%2</span>")
-                                 .arg(color).arg(nb);
-                }
-                s_neighbors = parts.join(QStringLiteral(","));
-                // 增量量宽:邻居序列未变的行复用缓存宽,变化行才量;
-                // 量宽逐 "TEIx" 纯文本分词度量(词宽按邻居 TEI 缓存),
-                // 不建富文本文档。颜色随计数变不影响宽度,不进缓存键。
-                if (col7_auto) {
-                    neighbor_seen.insert(tei);
-                    auto cit = m_neighbor_width_cache.constFind(tei);
-                    int text_w = 0;
-                    if (cit != m_neighbor_width_cache.constEnd() &&
-                        cit->neighbors == nbs) {
-                        text_w = cit->text_width;
-                    } else {
-                        const QFontMetricsF fm(cell_font);
-                        qreal sum = fm.horizontalAdvance(QStringLiteral(","))
-                                    * (nbs.size() - 1);
-                        for (quint16 nb : nbs) {
-                            auto tit = m_neighbor_token_widths.constFind(nb);
-                            if (tit == m_neighbor_token_widths.constEnd())
-                                tit = m_neighbor_token_widths.insert(
-                                    nb, fm.horizontalAdvance(
-                                            QStringLiteral("TEI%1").arg(nb)));
-                            sum += tit.value();
-                        }
-                        text_w = static_cast<int>(sum) + 9;
-                        m_neighbor_width_cache.insert(tei, {nbs, text_w});
+                neighbor_seen.insert(tei);
+                auto cit = m_neighbor_width_cache.constFind(tei);
+                const bool cache_hit =
+                    cit != m_neighbor_width_cache.constEnd()
+                    && cit->raw_neighbors == raw_nbs
+                    && cit->counts == counts
+                    && cit->light_bg == light_bg
+                    && !cit->html.isEmpty();
+                if (cache_hit) {
+                    // 未变行复用已拼 HTML 与缓存宽:每 200ms 刷新不再
+                    // 对全行重排序、全量拼富文本字符串。
+                    s_neighbors = cit->html;
+                    if (col7_auto)
+                        neighbor_max_text_w =
+                            qMax(neighbor_max_text_w, cit->text_width);
+                } else {
+                    QVector<quint16> nbs = raw_nbs;
+                    std::sort(nbs.begin(), nbs.end(),
+                              [&](quint16 a, quint16 b) {
+                                  return counts.value(a, 0)
+                                       > counts.value(b, 0);
+                              });
+                    int max_c = 0;
+                    for (quint16 nb : nbs)
+                        max_c = qMax(max_c, counts.value(nb, 0));
+                    const int g_bright = light_bg ? 144 : 224;
+                    const int g_dark   = light_bg ? 64  : 160;
+                    QStringList parts;
+                    parts.reserve(nbs.size());
+                    for (quint16 nb : nbs) {
+                        const double ratio = max_c > 0
+                            ? (double)counts.value(nb, 0) / (double)max_c
+                            : 0.0;
+                        const int g = g_dark
+                            + (int)((g_bright - g_dark) * ratio);
+                        parts << QStringLiteral(
+                                     "<span style=\"color:%1;\">TEI%2</span>")
+                                     .arg(QColor(0, g, 0).name()).arg(nb);
                     }
-                    neighbor_max_text_w = qMax(neighbor_max_text_w, text_w);
+                    s_neighbors = parts.join(QStringLiteral(","));
+                    int text_w = 0;
+                    if (col7_auto) {
+                        if (cit != m_neighbor_width_cache.constEnd()
+                            && cit->neighbors == nbs
+                            && cit->text_width > 0) {
+                            text_w = cit->text_width;
+                        } else {
+                            const QFontMetricsF fm(cell_font);
+                            qreal sum = fm.horizontalAdvance(
+                                            QStringLiteral(","))
+                                        * (nbs.size() - 1);
+                            for (quint16 nb : nbs) {
+                                auto tit =
+                                    m_neighbor_token_widths.constFind(nb);
+                                if (tit == m_neighbor_token_widths.constEnd())
+                                    tit = m_neighbor_token_widths.insert(
+                                        nb, fm.horizontalAdvance(
+                                                QStringLiteral("TEI%1")
+                                                    .arg(nb)));
+                                sum += tit.value();
+                            }
+                            text_w = static_cast<int>(sum) + 9;
+                        }
+                        neighbor_max_text_w =
+                            qMax(neighbor_max_text_w, text_w);
+                    }
+                    NeighborWidthEntry entry;
+                    entry.neighbors = nbs;
+                    entry.raw_neighbors = raw_nbs;
+                    entry.counts = counts;
+                    entry.light_bg = light_bg;
+                    entry.html = s_neighbors;
+                    entry.text_width = text_w;
+                    m_neighbor_width_cache.insert(tei, entry);
                 }
             } else {
                 s_neighbors = QStringLiteral("-");
@@ -2772,8 +2795,7 @@ void TopoWindow::rebuild_teimac_table() {
 
     // 缓存修剪:条目远多于本轮可见行时丢弃不在场的(切 NID/搜索收窄
     // 后旧条目不无限累积;被丢行下次出现重新量一次)
-    if (col7_auto &&
-        m_neighbor_width_cache.size() > neighbor_seen.size() * 2 + 128) {
+    if (m_neighbor_width_cache.size() > neighbor_seen.size() * 2 + 128) {
         for (auto it = m_neighbor_width_cache.begin();
              it != m_neighbor_width_cache.end();) {
             if (!neighbor_seen.contains(it.key()))

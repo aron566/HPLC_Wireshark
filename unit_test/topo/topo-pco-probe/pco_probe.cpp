@@ -288,6 +288,13 @@ int main(int argc, char** argv) {
                double(elapsed) / kRebuilds);
         CHECK(hh->sectionSize(7) == w_long,
               "同内容重复重建列宽稳定(%d==%d)", hh->sectionSize(7), w_long);
+        // 耗时阈值:未变行复用 HTML/量宽缓存后,千节点每轮重建须
+        // 远低于 200ms 刷新周期;阈值取每轮 100ms(总量 2s,本机实测约 55ms),给慢
+        // CI 留足余量,只拦全量拼 HTML/富文本量宽级回归(旧单遍
+        // 约 1s 量级,20 轮将超阈值一个数量级)。
+        CHECK(elapsed < kRebuilds * 100,
+              "千节点同内容重建耗时阈值(%lldms<%dms)",
+              (long long)elapsed, kRebuilds * 100);
 
         // 最长行邻居骤减:列宽随之收缩(最大值重算,非只涨不落)
         win.set_live_states(make_states(4, 2));

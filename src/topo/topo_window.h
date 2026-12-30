@@ -278,6 +278,10 @@ private:
     ///          字体变化时整表失效。邻居全部显示、列宽不封顶不变。
     struct NeighborWidthEntry {
         QVector<quint16> neighbors; ///< 上次量宽时的邻居序列(与显示同序)
+        QVector<quint16> raw_neighbors; ///< 未排序邻居序列(缓存键)
+        QHash<quint16, int> counts;     ///< 出现次数(颜色与排序键)
+        bool light_bg = false;          ///< 拼 HTML 时的背景明暗
+        QString html;                   ///< 已拼邻居 HTML(未变行复用,不每 200ms 全量重拼)
         int text_width = 0;         ///< 该行邻居文本宽(不含列内边距)
     };
     QHash<quint16, NeighborWidthEntry> m_neighbor_width_cache;

@@ -529,7 +529,16 @@ public:
             || !ev.frame_time_valid || !ev.playback_played)
             return;
         m_pending.append(ev);
-        while (m_pending.size() > kMaxPending) m_pending.removeFirst();
+        while (m_pending.size() > kMaxPending) {
+            // 超限优先淘汰被效果过滤的登记(playback_id==0,仅供失败
+            // 红叉推断):被过滤南网帧洪泛不得挤掉已播放可见帧的
+            // 配对登记,否则无线失败确认配不上、红叉丢失。
+            int victim = 0;
+            for (int i = 0; i < m_pending.size(); ++i) {
+                if (m_pending[i].playback_id == 0) { victim = i; break; }
+            }
+            m_pending.remove(victim);
+        }
     }
 
     /// @brief 为发送方未知的南网 ACK 找配对数据帧并回填发送方

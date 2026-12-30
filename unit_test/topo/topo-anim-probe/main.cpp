@@ -467,6 +467,22 @@ void test_nw_ack_pairer() {
     TopoFrameAnimEvent past_win = nw_ack(1, 40000, TopoAckOutcome::AllOk);
     check(!p10.resolve_ack(past_win),
           "nw ack past reservation window no pair");
+    // 被过滤南网帧洪泛不挤掉已播放可见帧:超限优先淘汰过滤登记
+    // (playback_id==0),无线失败确认仍配得上、红叉不丢
+    Pairer p11;
+    TopoFrameAnimEvent rf_data = nw_data(1, 5, 0);
+    rf_data.is_rf = true;
+    p11.observe_data(rf_data);
+    for (int i = 0; i < Pairer::kMaxPending + 64; ++i) {
+        TopoFrameAnimEvent filtered = nw_data(1, quint16(100 + i), i);
+        filtered.playback_id = 0;  // 效果过滤登记,仅供红叉推断
+        p11.observe_data(filtered);
+    }
+    TopoFrameAnimEvent rf_fail = nw_ack(1, 5000, TopoAckOutcome::PbFailed);
+    rf_fail.is_rf = true;
+    check(p11.pending_count() == Pairer::kMaxPending
+              && p11.resolve_ack(rf_fail) && rf_fail.src_tei == 5,
+          "nw pairer filtered flood keeps played rf data");
     // 国网数据不登记(配对只认南网)
     Pairer p8;
     TopoFrameAnimEvent gw = nw_data(1, 5, 0);

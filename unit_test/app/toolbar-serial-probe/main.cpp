@@ -1004,9 +1004,18 @@ int main(int argc, char* argv[]) {
                 "ptype == QLatin1String(\"report\") ? ToolbarIcon::Export"});
         wiring(read_source("src/plugin/market/market_dialog.cpp"),
                "src/plugin/market/market_dialog.cpp",
-               {"btn_icon(m_btn_install, ToolbarIcon::Install)",
+               {"btn_icon(m_btn_restart, ToolbarIcon::Reload)",
+                "btn_icon(m_btn_install, ToolbarIcon::Install)",
                 "m_btn_install->setProperty(\"primaryButton\", true)",
-                "btn_icon(m_btn_uninstall, ToolbarIcon::Uninstall)"});
+                "btn_icon(m_btn_uninstall, ToolbarIcon::Uninstall)",
+                "m_tabs->addTab(m_readme, toolbar_icons::icon(ToolbarIcon::Readme)",
+                "m_tabs->addTab(m_settings_scroll, toolbar_icons::icon(ToolbarIcon::Settings)",
+                "m_tabs->addTab(m_env_table, toolbar_icons::icon(ToolbarIcon::EnvVar)",
+                "btn_icon(btn_file, ToolbarIcon::InstallFile)",
+                "btn_icon(btn_refresh, ToolbarIcon::Refresh)",
+                "btn_icon(btn_close, ToolbarIcon::Close)",
+                "btn_icon(btn, ToolbarIcon::Update)",
+                "btn_icon(save, ToolbarIcon::Save)"});
         wiring(read_source("src/plugin/app_integration/plugin_panels.cpp"),
                "src/plugin/app_integration/plugin_panels.cpp",
                {"stats_icon->setPixmap(toolbar_icons::render(ToolbarIcon::PluginPanel, 18))",
