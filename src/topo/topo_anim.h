@@ -917,6 +917,32 @@ private:
     quint64 m_key = 0;
 };
 
+/// @brief HUD 条目里 TEI 的显示类别:CCO/广播不显裸编号
+enum class HudTeiLabel {
+    Cco,       ///< TEI=1,显「TEI 1 (CCO)」
+    Broadcast, ///< TEI=0xFFF 广播地址,显「广播」而非 TEI 4095
+    Node,      ///< 普通站点,显「TEI N」
+};
+
+/// @brief TEI → HUD 显示类别(值同 bplcframe.h 的 kTeiCco/kTeiBroadcast,
+///        此处不引该头以保持纯逻辑头轻量)
+inline HudTeiLabel hud_tei_label(quint16 tei) {
+    if (tei == 1) return HudTeiLabel::Cco;
+    if (tei == 0xFFF) return HudTeiLabel::Broadcast;
+    return HudTeiLabel::Node;
+}
+
+/// @brief 一条在途动画是否计入 HUD 面板(标题总数与堆叠条目同口径)
+/// @details 只计画面上真画得出的动画:源节点不在图上不计;广播只画
+///          发送方喇叭,不要求目的在图上;数据/ACK 蜜蜂要飞向目的,
+///          目的不在图上不计。否则面板会报「N 条在途」却无对应蜜蜂,
+///          还占掉至多 5 条的堆叠名额。
+inline bool hud_counts_in_panel(TopoFrameAnimKind kind, bool src_in_graph,
+                                bool dst_in_graph) {
+    return src_in_graph
+        && (kind == TopoFrameAnimKind::Broadcast || dst_in_graph);
+}
+
 }  // namespace topo_anim
 
 #endif  // BPLC_TOPO_ANIM_H

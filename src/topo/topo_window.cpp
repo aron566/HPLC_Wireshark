@@ -375,10 +375,19 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         f.setPixelSize(12);
         f.setBold(true);
         p.setFont(f);
-        const QString src = (ev.src_tei == kTeiCco)
-            ? QStringLiteral("TEI 1 (CCO)") : QStringLiteral("TEI %1").arg(ev.src_tei);
-        const QString dst = (ev.dst_tei == kTeiCco)
-            ? QStringLiteral("TEI 1 (CCO)") : QStringLiteral("TEI %1").arg(ev.dst_tei);
+        auto tei_label = [](quint16 tei) {
+            switch (topo_anim::hud_tei_label(tei)) {
+                case topo_anim::HudTeiLabel::Cco:
+                    return QStringLiteral("TEI 1 (CCO)");
+                case topo_anim::HudTeiLabel::Broadcast:
+                    return trl::L("广播");
+                case topo_anim::HudTeiLabel::Node:
+                    return QStringLiteral("TEI %1").arg(tei);
+            }
+            return QStringLiteral("TEI %1").arg(tei);
+        };
+        const QString src = tei_label(ev.src_tei);
+        const QString dst = tei_label(ev.dst_tei);
         const QRectF row(box.left() + 12, y + 3, w - 24, 16);
         p.setPen(QColor(250, 197, 46));
         p.drawText(row, Qt::AlignLeft | Qt::AlignVCenter, src);
@@ -418,9 +427,11 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
             f.setBold(false);
             p.setFont(f);
             p.setPen(QColor(170, 190, 210));
-            const QString mac_line = (e.src_mac.isEmpty() && e.dst_mac.isEmpty())
-                ? QString()
-                : QStringLiteral("%1 \u2192 %2").arg(e.src_mac, e.dst_mac);
+            // 广播无目的 MAC、节点未学到 MAC 时只显有的一侧,不留空箭头
+            QStringList macs;
+            if (!e.src_mac.isEmpty()) macs << e.src_mac;
+            if (!e.dst_mac.isEmpty()) macs << e.dst_mac;
+            const QString mac_line = macs.join(QStringLiteral(" \u2192 "));
             p.drawText(QRectF(box.left() + 12, y + 19, w - 24, 14),
                        Qt::AlignLeft | Qt::AlignVCenter, mac_line);
         }
@@ -602,6 +613,12 @@ struct I18nRegTopoWindow {
         trl::register_en("帧动画", "Frame animation");
         trl::register_en("帧动画 · %1 条在途", "Frame animation \u00b7 %1 in flight");
         trl::register_en("+%1 条", "+%1 more");
+        trl::register_en("广播", "Broadcast");
+        trl::register_en("频段", "Band");
+        trl::register_en("帧动画进度 HUD:画布左上角堆叠显示在途帧源/目的与进度",
+                         "Frame animation progress HUD: stacked in-flight frame source/destination and progress at the top-left of the canvas");
+        trl::register_en("HUD 中显示源/目的 MAC 地址",
+                         "Show source/destination MAC addresses in the HUD");
         trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭(信标与网间协调算广播)/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回;播放中缩放平移动画随节点跟随", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning as a green or red bee; animation follows zoom and pan with the nodes");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
@@ -1290,7 +1307,12 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
         const qreal t = qBound(0.0, qreal(now_ms - a.start_ms)
                                          / qreal(qMax<qint64>(1, a.duration_ms)),
                                1.0);
-        if (m_hud_enabled) {
+        auto sit = m_pos.constFind(ev.src_tei);
+        // 面板只计画得出的动画(源/目的不在图上的不占名额、不进总数)
+        if (m_hud_enabled
+            && topo_anim::hud_counts_in_panel(
+                   ev.kind, sit != m_pos.constEnd(),
+                   m_pos.contains(ev.dst_tei))) {
             ++hud_total;
             if (hud_entries.size() < 5) {
                 HudEntry he{&ev, t, a.merged_count, QString(), QString()};
@@ -1307,7 +1329,6 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                 hud_entries.push_back(he);
             }
         }
-        auto sit = m_pos.constFind(ev.src_tei);
         if (sit == m_pos.constEnd()) continue;
         // 中继出发光环:中继节点先亮一圈紫环再出发,表明本跳由它转发
         if (ev.is_relay && t < 0.45) {

@@ -693,6 +693,29 @@ void test_classify() {
               .anim_events.isEmpty(), "classify invalid dst none");
 }
 
+void test_hud() {
+    using topo_anim::HudTeiLabel;
+    using topo_anim::hud_counts_in_panel;
+    using topo_anim::hud_tei_label;
+    // 广播目的显「广播」不显裸编号 4095;CCO 与普通站点各归其类
+    check(hud_tei_label(1) == HudTeiLabel::Cco, "hud label cco");
+    check(hud_tei_label(0xFFF) == HudTeiLabel::Broadcast,
+          "hud label broadcast not tei 4095");
+    check(hud_tei_label(7) == HudTeiLabel::Node, "hud label node");
+    // 面板计数只计画得出的动画:广播不要求目的在图上,
+    // 数据/ACK 目的不在图上不计,源不在图上一律不计
+    check(hud_counts_in_panel(TopoFrameAnimKind::Broadcast, true, false),
+          "hud counts broadcast without dst node");
+    check(!hud_counts_in_panel(TopoFrameAnimKind::Broadcast, false, false),
+          "hud skips broadcast without src node");
+    check(hud_counts_in_panel(TopoFrameAnimKind::Data, true, true),
+          "hud counts data both in graph");
+    check(!hud_counts_in_panel(TopoFrameAnimKind::Data, true, false),
+          "hud skips data dst off graph");
+    check(!hud_counts_in_panel(TopoFrameAnimKind::Ack, true, false),
+          "hud skips ack dst off graph");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -703,6 +726,7 @@ int main(int argc, char** argv) {
     test_nw_ack_pairer();
     test_playback_sequencing();
     test_classify();
+    test_hud();
     {
         // 千节点星形布局(工作线程计算的纯逻辑部分):零重叠且确定性
         QVector<int> parents;
