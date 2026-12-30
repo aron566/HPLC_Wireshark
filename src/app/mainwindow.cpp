@@ -1650,6 +1650,9 @@ void MainWindow::setup_plugin_ui() {
     m_plugin_dock = new QDockWidget(trl::L("插件"), this);
     m_plugin_dock->setObjectName(QStringLiteral("PluginDock"));
     m_plugin_tabs = new QTabWidget(m_plugin_dock);
+    m_plugin_tabs->setIconSize(QSize(18, 18));  // 页签彩色图标同工具栏档
+    m_plugin_tabs->setMovable(true);
+    m_plugin_tabs->setElideMode(Qt::ElideRight);
     // 插件面板同口径装进圆角方块,四周留间隙
     auto* plugin_wrap = new QWidget(m_plugin_dock);
     auto* plugin_wrap_lay = new QVBoxLayout(plugin_wrap);
@@ -1785,7 +1788,16 @@ void MainWindow::on_plugin_loaded(const PluginLoadedInfo& info) {
     }
     if (m_plugin_panels.contains(info.plugin_id)) return;
     PluginPanel* panel = create_plugin_panel(m_plugin_engine, info, m_plugin_tabs);
-    m_plugin_tabs->addTab(panel, info.display_name);
+    // 页签图标按面板类型:拓扑/回放/诊断/报表/统计各一彩色字体图标
+    const QString ptype = info.panel.toLower();
+    const ToolbarIcon tab_icon =
+        ptype == QLatin1String("topo")   ? ToolbarIcon::Topology
+        : ptype == QLatin1String("replay") ? ToolbarIcon::Refresh
+        : ptype == QLatin1String("diag")   ? ToolbarIcon::AnalyzeMenu
+        : ptype == QLatin1String("report") ? ToolbarIcon::Export
+                                           : ToolbarIcon::PluginMenu;
+    m_plugin_tabs->addTab(panel, toolbar_icons::icon(tab_icon),
+                          info.display_name);
     m_plugin_panels.insert(info.plugin_id, panel);
     if (!m_plugin_dock->isVisible()) {
         m_plugin_dock->setVisible(true);

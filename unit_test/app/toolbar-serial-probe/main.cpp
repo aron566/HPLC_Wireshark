@@ -26,6 +26,8 @@
 #include <QMenuBar>
 #include <QAction>
 #include <QVBoxLayout>
+#include <QTabWidget>
+#include <QHBoxLayout>
 #include <cstdio>
 
 #include "serialwatch.h"
@@ -736,6 +738,62 @@ int main(int argc, char* argv[]) {
                             wimg.pixel(dr2.left() + 4, dr2.center().y())),
               "submenu right arrow and datetime up-down arrows drawn");
         menu2.hide();
+    }
+
+    // ---- 插件面板:五类页签图标 + 统计条图标 + 报表主按钮图标,
+    //      深浅真实渲染页签栏与按钮有彩色像素 ----
+    for (int theme_i = 0; theme_i < 2; ++theme_i) {
+        theme::apply(QString::fromLatin1(theme_i == 0 ? "dark" : "light"));
+        QWidget host;
+        auto* lay = new QVBoxLayout(&host);
+        auto* tabs = new QTabWidget(&host);
+        tabs->setIconSize(QSize(18, 18));
+        const ToolbarIcon tab_icons[] = {ToolbarIcon::Topology,
+            ToolbarIcon::Refresh, ToolbarIcon::AnalyzeMenu,
+            ToolbarIcon::Export, ToolbarIcon::PluginMenu};
+        const char* names[] = {"Topo", "Replay", "Diag", "Report", "Stats"};
+        for (int i = 0; i < 5; ++i)
+            tabs->addTab(new QWidget(tabs),
+                         toolbar_icons::icon(tab_icons[i]),
+                         QString::fromLatin1(names[i]));
+        lay->addWidget(tabs);
+        auto* row = new QHBoxLayout();
+        auto* stats_icon = new QLabel(&host);
+        stats_icon->setPixmap(toolbar_icons::render(ToolbarIcon::PluginPanel, 18));
+        row->addWidget(stats_icon);
+        auto* stats = new QLabel(QStringLiteral("Accept: 3  Reject: 1"), &host);
+        stats->setProperty("panelTitle", true);
+        row->addWidget(stats, 1);
+        lay->addLayout(row);
+        auto* btn = new QPushButton(QStringLiteral("Generate report"), &host);
+        btn->setIcon(toolbar_icons::icon(ToolbarIcon::Export));
+        btn->setIconSize(QSize(18, 18));
+        btn->setProperty("primaryButton", true);
+        lay->addWidget(btn);
+        host.resize(520, 260);
+        host.show();
+        app.processEvents();
+        const QImage img = host.grab().toImage();
+        auto colorful = [&img](const QRect& r) {
+            int n = 0;
+            for (int y = r.top(); y <= r.bottom() && y < img.height(); ++y)
+                for (int x = r.left(); x <= r.right() && x < img.width(); ++x) {
+                    const QRgb px = img.pixel(x, y);
+                    const int mx = qMax(qRed(px), qMax(qGreen(px), qBlue(px)));
+                    const int mn = qMin(qRed(px), qMin(qGreen(px), qBlue(px)));
+                    if (mx - mn > 60) ++n;
+                }
+            return n;
+        };
+        const QRect tab_bar = tabs->tabBar()->geometry().translated(
+            tabs->geometry().topLeft());
+        check(colorful(tab_bar) > 40,
+              "plugin panel tab icons colorful");
+        check(colorful(stats_icon->geometry()) > 10,
+              "plugin panel stats icon colorful");
+        check(colorful(btn->geometry()) > 40,
+              "plugin panel report button icon colorful");
+        host.hide();
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
