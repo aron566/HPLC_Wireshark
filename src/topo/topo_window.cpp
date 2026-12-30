@@ -293,6 +293,128 @@ void draw_merged_badge(QPainter& p, const QPointF& c, int merged_count,
     p.restore();
 }
 
+/// @brief 到达光环:蜜蜂飞抵目的节点时,目的节点外圈扩散一圈并淡出
+/// @param t 去程/回程进度 0..1;仅最后 18% 绘制(到达前收束)
+/// @param color 环色(数据帧黄、ACK 绿/红,与蜜蜂同色)
+/// @param node_w/node_h 节点框尺寸(世界坐标,环随视图缩放)
+void draw_arrival_ring(QPainter& p, const QPointF& center, qreal t,
+                       const QColor& color, qreal node_w, qreal node_h) {
+    constexpr qreal kStart = 0.82;  // 到达前 18% 起环
+    if (t < kStart) return;
+    const qreal rt = qBound(0.0, (t - kStart) / (1.0 - kStart), 1.0);
+    QColor ring = color;
+    ring.setAlpha(int(210 * (1.0 - rt)));
+    p.save();
+    p.setPen(QPen(ring, 3.5));
+    p.setBrush(Qt::NoBrush);
+    const qreal rr = node_w * (0.30 + 0.42 * rt);
+    p.drawEllipse(center, rr, rr * node_h / node_w);
+    p.restore();
+}
+
+/// @brief 帧动画进度 HUD:画布左上角圆角面板,显示源/目的 TEI、
+///        媒介/频段/帧长、进度条与阶段文字
+/// @details 在屏幕坐标绘制(paint_animations 调用时画笔已做世界变换,
+///          这里 resetTransform 回到控件坐标,不随缩放平移移动)。
+/// @param ev 当前动画事件
+/// @param t 进度 0..1
+/// @param merged_count 合并帧数(>1 时标题带 ×N)
+void draw_progress_hud(QPainter& p, const TopoFrameAnimEvent& ev, qreal t,
+                       int merged_count) {
+    const qreal margin = 14.0;
+    const qreal w = 232.0, h = 92.0;
+    const QRectF box(margin, margin, w, h);
+    p.save();
+    p.resetTransform();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    // 面板底与描边(与深色主题一致)
+    p.setPen(QPen(QColor(51, 61, 74), 1.0));
+    p.setBrush(QColor(26, 32, 38, 232));
+    p.drawRoundedRect(box, 6.0, 6.0);
+
+    QFont f = p.font();
+    f.setPixelSize(11);
+    f.setBold(true);
+    p.setFont(f);
+    p.setPen(QColor(143, 160, 176));
+    QString title;
+    if (ev.kind == TopoFrameAnimKind::Ack)
+        title = trl::L("帧动画 · 确认帧");
+    else if (ev.kind == TopoFrameAnimKind::Broadcast)
+        title = trl::L("帧动画 · 广播帧");
+    else
+        title = trl::L("帧动画 · 数据帧");
+    if (merged_count > 1)
+        title += QStringLiteral("  \u00d7%1").arg(merged_count);
+    p.drawText(QRectF(box.left() + 12, box.top() + 8, w - 24, 16),
+               Qt::AlignLeft | Qt::AlignVCenter, title);
+
+    // 源 → 目的
+    f.setPixelSize(13);
+    f.setBold(true);
+    p.setFont(f);
+    const QString src = (ev.src_tei == kTeiCco)
+        ? QStringLiteral("TEI 1 (CCO)") : QStringLiteral("TEI %1").arg(ev.src_tei);
+    const QString dst = (ev.dst_tei == kTeiCco)
+        ? QStringLiteral("TEI 1 (CCO)") : QStringLiteral("TEI %1").arg(ev.dst_tei);
+    const QRectF row1(box.left() + 12, box.top() + 26, w - 24, 18);
+    p.setPen(QColor(250, 197, 46));
+    p.drawText(row1, Qt::AlignLeft | Qt::AlignVCenter, src);
+    const qreal src_w = p.fontMetrics().horizontalAdvance(src);
+    p.setPen(QColor(111, 130, 150));
+    p.drawText(QRectF(row1.left() + src_w + 6, row1.top(), 24, 18),
+               Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("\u2192"));
+    p.setPen(QColor(77, 163, 232));
+    p.drawText(QRectF(row1.left() + src_w + 30, row1.top(),
+                      row1.width() - src_w - 30, 18),
+               Qt::AlignLeft | Qt::AlignVCenter, dst);
+
+    // 媒介 · 频段 · 帧长
+    f.setPixelSize(11);
+    f.setBold(false);
+    p.setFont(f);
+    QStringList meta;
+    meta << (ev.is_rf ? trl::L("无线") : trl::L("载波"));
+    meta << QStringLiteral("%1 %2").arg(trl::L("频段")).arg(ev.channel);
+    if (ev.frame_time_valid && ev.frame_duration_us > 0)
+        meta << QStringLiteral("%1 %2 ms").arg(trl::L("帧长"))
+                    .arg(ev.frame_duration_us / 1000.0, 0, 'f', 1);
+    p.setPen(QColor(159, 176, 192));
+    p.drawText(QRectF(box.left() + 12, box.top() + 46, w - 24, 14),
+               Qt::AlignLeft | Qt::AlignVCenter, meta.join(QStringLiteral(" \u00b7 ")));
+
+    // 进度条
+    const QRectF bar(box.left() + 12, box.top() + 64, w - 24, 4);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(43, 56, 70));
+    p.drawRoundedRect(bar, 2.0, 2.0);
+    const QColor bar_color = (ev.kind == TopoFrameAnimKind::Ack)
+        ? (ev.ack_outcome == TopoAckOutcome::PbFailed
+               ? QColor(239, 68, 68) : QColor(34, 197, 94))
+        : QColor(250, 197, 46);
+    p.setBrush(bar_color);
+    p.drawRoundedRect(QRectF(bar.left(), bar.top(),
+                             bar.width() * qBound(0.0, t, 1.0), bar.height()),
+                      2.0, 2.0);
+
+    // 阶段文字 + 百分比
+    QString phase;
+    if (ev.kind == TopoFrameAnimKind::Ack)
+        phase = (ev.ack_outcome == TopoAckOutcome::PbFailed)
+            ? trl::L("回程 · ACK 没收对") : trl::L("回程 · ACK 接收成功");
+    else if (ev.kind == TopoFrameAnimKind::Broadcast)
+        phase = trl::L("广播 · 声波扩散中");
+    else
+        phase = trl::L("去程 · 蜜蜂飞行中");
+    p.setPen(QColor(159, 176, 192));
+    p.drawText(QRectF(box.left() + 12, box.top() + 72, w - 60, 14),
+               Qt::AlignLeft | Qt::AlignVCenter, phase);
+    p.drawText(QRectF(box.right() - 52, box.top() + 72, 40, 14),
+               Qt::AlignRight | Qt::AlignVCenter,
+               QStringLiteral("%1%").arg(int(qBound(0.0, t, 1.0) * 100.0)));
+    p.restore();
+}
+
 QString event_kind_name(TopoEventKind k) {
     switch (k) {
         // 可读英文标签,不走共用词典键(parser 侧同键英文为 MMe 标识符)
@@ -1114,12 +1236,14 @@ void TopoGraphWidget::paint_static(QPainter& p) {
 void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
     using Geom = topo_anim::AnimGeom;
     const qreal node_w = Geom::kNodeW, node_h = Geom::kNodeH;
+    const topo_anim::AnimSampler::Active* hud_a = nullptr;  // 进度 HUD 取最先可见的一条
     for (const topo_anim::AnimSampler::Active& a : m_sampler.active()) {
         if (!a.visible_at(now_ms)) continue;  // 排队等去程到达,未起飞不画
         const TopoFrameAnimEvent& ev = a.event;
         const qreal t = qBound(0.0, qreal(now_ms - a.start_ms)
                                          / qreal(qMax<qint64>(1, a.duration_ms)),
                                1.0);
+        if (!hud_a) hud_a = &a;
         auto sit = m_pos.constFind(ev.src_tei);
         if (sit == m_pos.constEnd()) continue;
         // 中继出发光环:中继节点先亮一圈紫环再出发,表明本跳由它转发
@@ -1179,6 +1303,15 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                              Geom::kBadgeR);
         draw_merged_badge(p, pos + Geom::bee_merged_offset(),
                           a.merged_count, Geom::kBadgeR);
+        // 到达光环:飞抵目的节点前 18% 起,目的节点外圈扩散淡出
+        draw_arrival_ring(p, to, t, bee_color, node_w, node_h);
+    }
+    // 进度 HUD:画布左上角,屏幕坐标绘制(不随缩放平移)
+    if (hud_a) {
+        const qreal ht = qBound(0.0, qreal(now_ms - hud_a->start_ms)
+                                         / qreal(qMax<qint64>(1, hud_a->duration_ms)),
+                                1.0);
+        draw_progress_hud(p, hud_a->event, ht, hud_a->merged_count);
     }
     // ACK 没收对红叉徽标:接收节点右上角,停留约 1.5s 后段淡出
     for (const auto& b : m_badges.visible(now_ms)) {
