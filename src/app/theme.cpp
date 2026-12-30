@@ -38,14 +38,93 @@ QColor checked_bg(bool dark) {
     return dark ? QColor(0x34, 0x67, 0x92) : QColor(0xD9, 0xE9, 0xF8);
 }
 
-/// @brief 菜单栏条目代理样式:图标与标题文字并排绘制
+/// @brief 助记符文本转显示文本:&& 是字面 &,单 & 是助记符标记不占宽
+QString mnemonic_plain(const QString& text) {
+    QString plain;
+    plain.reserve(text.size());
+    for (int i = 0; i < text.size(); ++i) {
+        if (text.at(i) == QLatin1Char('&')) {
+            if (i + 1 < text.size() && text.at(i + 1) == QLatin1Char('&')) {
+                plain += QLatin1Char('&');
+                ++i;
+            }
+            continue;  // 单 & 标记本身不显示
+        }
+        plain += text.at(i);
+    }
+    return plain;
+}
+
+/// @brief 菜单栏带图标条目尺寸:图标 16px 在左、标题在右并排
 /// @details Qt 原生菜单栏条目有图标时只画图标不画文字(CE_MenuBarItem
 ///          二选一),菜单挂彩色图标后标题会消失;且样式表里只要有
 ///          QMenuBar::item 规则,QStyleSheetStyle 就接管条目尺寸与绘制、
 ///          不再委托基础样式。故条目规则不写进 QSS(深色上游的三条
-///          QMenuBar::item 规则在 dark_qss() 里剔除),改由本代理样式
-///          按原 QSS 口径绘制:内边距 4px/10px、圆角 6px、选中/按下
-///          柔和选中色底,图标 16px 在左、标题在右。无图标条目走基础样式。
+///          QMenuBar::item 规则在 dark_qss() 里剔除),改由样式类按原
+///          QSS 口径绘制:内边距 4px/10px、圆角 6px、选中/按下柔和
+///          选中色底。无图标条目走基础样式。Fusion 走代理样式外包,
+///          Qlementine 必须子类重写不能外包代理:其内部多处以
+///          qobject_cast<QlementineStyle*> 判断自身样式,外包一层后
+///          判断全失败,下拉弹层等功能失效(弹层宽 99px 缩到 55px)。
+QSize menubar_icon_item_size(QStyle* self, QStyle::ContentsType type,
+                             const QStyleOption* option, const QSize&,
+                             const QWidget* widget, QSize result) {
+    if (type != QStyle::CT_MenuBarItem) return result;
+    const auto* item =
+        qstyleoption_cast<const QStyleOptionMenuItem*>(option);
+    if (!item || item->icon.isNull()) return result;
+    const int icon_w = self->pixelMetric(QStyle::PM_SmallIconSize, option, widget);
+    const int text_w =
+        item->fontMetrics.horizontalAdvance(mnemonic_plain(item->text));
+    result.setWidth(qMax(result.width(), icon_w + 6 + text_w + 20));
+    result.setHeight(qMax(result.height(),
+                          qMax(item->fontMetrics.height() + 8, icon_w + 8)));
+    return result;
+}
+
+/// @brief 绘制菜单栏带图标条目;返回 false 表示未接管,调用方走基础绘制
+bool draw_menubar_icon_item(QStyle* self, QStyle::ControlElement element,
+                            const QStyleOption* option, QPainter* painter,
+                            const QWidget* widget,
+                            const QColor& selected_bg) {
+    const auto* item =
+        element == QStyle::CE_MenuBarItem
+            ? qstyleoption_cast<const QStyleOptionMenuItem*>(option)
+            : nullptr;
+    if (!item || item->icon.isNull()) return false;
+    const bool enabled = item->state & QStyle::State_Enabled;
+    const bool active = item->state
+        & (QStyle::State_Selected | QStyle::State_Sunken
+           | QStyle::State_Open | QStyle::State_MouseOver);
+    if (active) {
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(selected_bg);
+        painter->drawRoundedRect(item->rect, 6, 6);
+        painter->restore();
+    }
+    const int icon_w = self->pixelMetric(QStyle::PM_SmallIconSize, option, widget);
+    const QRect icon_rect(item->rect.left() + 10,
+                          item->rect.center().y() - icon_w / 2,
+                          icon_w, icon_w);
+    item->icon.paint(painter, icon_rect, Qt::AlignCenter,
+                     enabled ? QIcon::Normal : QIcon::Disabled,
+                     (item->state & QStyle::State_On) ? QIcon::On : QIcon::Off);
+    const QRect text_rect = item->rect.adjusted(10 + icon_w + 6, 0, -10, 0);
+    // 助记符下划线按需显示:跟随平台样式提示(Windows 按 Alt
+    // 才显),不写死 TextShowMnemonic 一直显示
+    const int mnemonic_flag =
+        self->styleHint(QStyle::SH_UnderlineShortcut, item, widget)
+            ? Qt::TextShowMnemonic : Qt::TextHideMnemonic;
+    self->drawItemText(painter, text_rect,
+                       Qt::AlignLeft | Qt::AlignVCenter | mnemonic_flag,
+                       item->palette, enabled, item->text,
+                       QPalette::WindowText);
+    return true;
+}
+
+/// @brief Fusion 菜单栏条目代理样式(深/浅主题)
 class MenuBarIconStyle : public QProxyStyle {
 public:
     MenuBarIconStyle(QStyle* base, const QColor& selected_bg)
@@ -54,64 +133,53 @@ public:
     QSize sizeFromContents(ContentsType type, const QStyleOption* option,
                            const QSize& size,
                            const QWidget* widget) const override {
-        QSize result = QProxyStyle::sizeFromContents(type, option, size, widget);
-        if (type != CT_MenuBarItem) return result;
-        const auto* item =
-            qstyleoption_cast<const QStyleOptionMenuItem*>(option);
-        if (!item || item->icon.isNull()) return result;
-        const int icon_w = pixelMetric(PM_SmallIconSize, option, widget);
-        QString plain = item->text;
-        plain.remove(QLatin1Char('&'));  // 助记符 & 不占宽
-        const int text_w = item->fontMetrics.horizontalAdvance(plain);
-        result.setWidth(qMax(result.width(), icon_w + 6 + text_w + 20));
-        result.setHeight(qMax(result.height(),
-                              qMax(item->fontMetrics.height() + 8, icon_w + 8)));
-        return result;
+        return menubar_icon_item_size(
+            const_cast<MenuBarIconStyle*>(this), type, option, size, widget,
+            QProxyStyle::sizeFromContents(type, option, size, widget));
     }
 
     void drawControl(ControlElement element, const QStyleOption* option,
                      QPainter* painter,
                      const QWidget* widget) const override {
-        const auto* item =
-            element == CE_MenuBarItem
-                ? qstyleoption_cast<const QStyleOptionMenuItem*>(option)
-                : nullptr;
-        if (!item || item->icon.isNull()) {
+        if (!draw_menubar_icon_item(const_cast<MenuBarIconStyle*>(this),
+                                    element, option, painter, widget,
+                                    m_selected_bg))
             QProxyStyle::drawControl(element, option, painter, widget);
-            return;
-        }
-        const bool enabled = item->state & State_Enabled;
-        const bool active = item->state
-            & (State_Selected | State_Sunken | State_Open | State_MouseOver);
-        if (active) {
-            painter->save();
-            painter->setRenderHint(QPainter::Antialiasing);
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(m_selected_bg);
-            painter->drawRoundedRect(item->rect, 6, 6);
-            painter->restore();
-        }
-        const int icon_w = pixelMetric(PM_SmallIconSize, option, widget);
-        const QRect icon_rect(item->rect.left() + 10,
-                              item->rect.center().y() - icon_w / 2,
-                              icon_w, icon_w);
-        item->icon.paint(painter, icon_rect, Qt::AlignCenter,
-                         enabled ? QIcon::Normal : QIcon::Disabled,
-                         (item->state & State_On) ? QIcon::On : QIcon::Off);
-        const QRect text_rect = item->rect.adjusted(10 + icon_w + 6, 0, -10, 0);
-        // 助记符下划线按需显示:跟随平台样式提示(Windows 按 Alt
-        // 才显),不写死 TextShowMnemonic 一直显示
-        const int mnemonic_flag =
-            styleHint(SH_UnderlineShortcut, item, widget)
-                ? Qt::TextShowMnemonic : Qt::TextHideMnemonic;
-        drawItemText(painter, text_rect,
-                     Qt::AlignLeft | Qt::AlignVCenter | mnemonic_flag,
-                     item->palette, enabled, item->text,
-                     QPalette::WindowText);
     }
 
 private:
     QColor m_selected_bg;  ///< 选中/按下底色(checked_bg 单源)
+};
+
+/// @brief Qlementine 菜单栏条目子类样式:只重写菜单栏条目尺寸与绘制,
+///        其余全走 Qlementine 本体,qobject_cast 自判不被代理层挡住
+class QlementineMenuBarStyle : public oclero::qlementine::QlementineStyle {
+public:
+    explicit QlementineMenuBarStyle(const QColor& selected_bg)
+        : m_selected_bg(selected_bg) {}
+
+    QSize sizeFromContents(ContentsType type, const QStyleOption* option,
+                           const QSize& size,
+                           const QWidget* widget) const override {
+        return menubar_icon_item_size(
+            const_cast<QlementineMenuBarStyle*>(this), type, option, size,
+            widget,
+            oclero::qlementine::QlementineStyle::sizeFromContents(
+                type, option, size, widget));
+    }
+
+    void drawControl(ControlElement element, const QStyleOption* option,
+                     QPainter* painter,
+                     const QWidget* widget) const override {
+        if (!draw_menubar_icon_item(
+                const_cast<QlementineMenuBarStyle*>(this), element, option,
+                painter, widget, m_selected_bg))
+            oclero::qlementine::QlementineStyle::drawControl(
+                element, option, painter, widget);
+    }
+
+private:
+    QColor m_selected_bg;  ///< 选中/按下底色(主题 neutralColorHovered)
 };
 
 /// @brief 深色 QSS 本地追加修正(置于上游样式之后):
@@ -741,25 +809,26 @@ void apply(const QString& name) {
     QApplication* app = qApp;
     const bool qlementine_dark = n == QLatin1String("qlementine-dark");
     const bool qlementine_light = n == QLatin1String("qlementine-light");
-    // Qlementine 会把应用字体换成 Inter;代理样式外包时其 unpolish
-    // 恢复不生效(探针实测切回深色仍是 Inter),故进入前记下原字体、
+    // Qlementine 会把应用字体换成 Inter;其 unpolish 恢复曾实测不生效
+    // (切回深色仍是 Inter),故进入前记下原字体、
     // 切回非 Qlementine 主题时显式恢复。
     static std::optional<QFont> pre_qlementine_font;
     if (qlementine_dark || qlementine_light) {
         if (!pre_qlementine_font) pre_qlementine_font = app->font();
         // Qlementine:自带绘制/调色板/字体,全局 QSS 必须清空,否则
         // QStyleSheetStyle 叠在外面会把它的圆角与配色逐项盖掉。
-        // 菜单栏条目代理样式仍包外层(图标+标题并排,选中底取主题
-        // neutralColorHovered);AutoIconColor::None 不给图标染色,
-        // 保工具栏/菜单彩色多色图标原色。setTheme 触发其
+        // 菜单栏图标+标题并排由 QlementineStyle 子类重写,不外包代理
+        // (代理层会挡住其内部 qobject_cast 自判,下拉弹层等失效),
+        // 选中底取主题 neutralColorHovered;AutoIconColor::None 不给
+        // 图标染色,保工具栏/菜单彩色多色图标原色。setTheme 触发其
         // triggerCompleteRepaint,调色板与应用字体随主题落地。
-        auto* style = new oclero::qlementine::QlementineStyle;
         const oclero::qlementine::Theme qtheme =
             qlementine_dark ? oclero::qlementine::Theme::makeDark()
                             : oclero::qlementine::Theme::makeLight();
+        auto* style = new QlementineMenuBarStyle(qtheme.neutralColorHovered);
         style->setAutoIconColor(oclero::qlementine::AutoIconColor::None);
         app->setStyleSheet(QString());
-        app->setStyle(new MenuBarIconStyle(style, qtheme.neutralColorHovered));
+        app->setStyle(style);
         style->setTheme(qtheme);
         app->setPalette(style->standardPalette());
         return;

@@ -666,6 +666,10 @@ int main(int argc, char* argv[]) {
         QPalette wpal = w.palette();
         wpal.setColor(QPalette::Window, Qt::red);
         w.setPalette(wpal);
+        // 深色主题样式表盖过调色板,红底须再以样式表钉住才生效
+        w.setObjectName(QStringLiteral("spinCornerProbe"));
+        w.setStyleSheet(QStringLiteral(
+            "#spinCornerProbe { background-color: #ff0000; }"));
         w.setAutoFillBackground(true);
         auto* lay = new QVBoxLayout(&w);
         auto* combo = new QComboBox(&w);
@@ -1033,7 +1037,7 @@ int main(int argc, char* argv[]) {
                 "btn_icon(save, ToolbarIcon::Save)"});
         wiring(read_source("src/app/theme.cpp"),
                "src/app/theme.cpp",
-               {"styleHint(SH_UnderlineShortcut, item, widget)",
+               {"self->styleHint(QStyle::SH_UnderlineShortcut, item, widget)",
                 "checked_bg(!light)",
                 "checked_bg(true).name()",
                 "checked_bg(false).name()"});
@@ -1049,8 +1053,9 @@ int main(int argc, char* argv[]) {
                 "m_btn->setProperty(\"primaryButton\", true)"});
     }
 
-    // ---- Qlementine 主题:两主题 apply 后外层仍是菜单栏图标代理样式、
-    //      内层为 QlementineStyle,AutoIconColor::None 保彩色图标,
+    // ---- Qlementine 主题:两主题 apply 后应用样式本身即 QlementineStyle
+    //      子类(不外包代理,否则其内部 qobject_cast 自判全失败),
+    //      AutoIconColor::None 保彩色图标,
     //      全局 QSS 清空,调色板/字体随主题,主题值可持久化;
     //      通讯设置下拉五项(auto/dark/light/qlementine 深/浅)源码断言 ----
     {
@@ -1061,17 +1066,12 @@ int main(int argc, char* argv[]) {
         for (const auto& qt : qthemes) {
             const QString v = QString::fromLatin1(qt.value);
             theme::apply(v);
-            auto* proxy = qobject_cast<QProxyStyle*>(app.style());
-            check(proxy != nullptr,
-                  "qlementine outer style is menu bar proxy");
-            QStyle* base = proxy ? proxy->baseStyle() : nullptr;
-            check(base != nullptr
-                      && QString::fromLatin1(base->metaObject()->className())
-                             == QStringLiteral(
-                                    "oclero::qlementine::QlementineStyle"),
-                  "qlementine base style class is QlementineStyle");
             auto* qstyle =
-                qobject_cast<oclero::qlementine::QlementineStyle*>(base);
+                qobject_cast<oclero::qlementine::QlementineStyle*>(
+                    app.style());
+            check(qstyle != nullptr
+                      && qobject_cast<QProxyStyle*>(app.style()) == nullptr,
+                  "qlementine app style is QlementineStyle subclass, no proxy");
             check(qstyle != nullptr
                       && qstyle->autoIconColor()
                              == oclero::qlementine::AutoIconColor::None,
@@ -1085,6 +1085,38 @@ int main(int argc, char* argv[]) {
                   "qlementine app font is Inter");
             check(theme::is_dark(v) == qt.dark,
                   "theme is_dark matches qlementine variant");
+            {
+                // 下拉弹层宽不被代理层压窄(外包代理时 99px 缩到 55px)
+                QComboBox combo;
+                combo.addItems({QStringLiteral("COM10 - USB Serial Port"),
+                                QStringLiteral("COM3")});
+                combo.resize(220, 32);
+                combo.show();
+                app.processEvents();
+                combo.showPopup();
+                app.processEvents();
+                const int popup_w = combo.view()->window()->width();
+                std::printf("qlementine %s combo popup width=%d\n",
+                            qt.value, popup_w);
+                check(popup_w >= 150,
+                      "qlementine combo popup width not squeezed by proxy");
+                combo.hidePopup();
+                // 菜单栏条目 && 是字面 &,量宽须含一个 & 的宽度
+                QStyleOptionMenuItem item;
+                item.text = QStringLiteral("A&&B");
+                QPixmap pm(16, 16);
+                pm.fill(Qt::red);
+                item.icon = QIcon(pm);
+                item.fontMetrics = QFontMetrics(app.font());
+                const QSize sz = app.style()->sizeFromContents(
+                    QStyle::CT_MenuBarItem, &item, QSize(), nullptr);
+                const int icon_w = app.style()->pixelMetric(
+                    QStyle::PM_SmallIconSize, &item, nullptr);
+                check(sz.width() >= icon_w + 6
+                          + item.fontMetrics.horizontalAdvance(
+                                QStringLiteral("A&B")) + 20,
+                      "menubar item width counts literal && ampersand");
+            }
             appcfg::set_theme(v);
             check(appcfg::theme() == v,
                   "qlementine theme value persists in config");
