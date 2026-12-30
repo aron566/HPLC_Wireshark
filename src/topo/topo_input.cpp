@@ -43,6 +43,28 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     // 中继发的帧同样动画:发送方为转发者时标记中继(判据与 Dir 列 R
     // 共用 is_relay_frame),蜜蜂自中继节点飞向下一跳并带 R 标识;
     // 原始源只作标识信息,不重复画上一跳(上一跳帧到达时已播过)。
+    // HUD 帧名与 MSDU 关键字段:概要优先(管理消息名/应用报文名),
+    // 信标取信标载荷概要,都没有回落 MPDU 帧型名;关键字段只列真有
+    if (e.msdu.present && !e.msdu.summary.isEmpty())
+        ev.frame_label = e.msdu.summary;
+    else if (frame_type == MpduFrameType::Beacon
+             && !e.beacon.summary.isEmpty())
+        ev.frame_label = e.beacon.summary;
+    else
+        ev.frame_label = m.frame_type_name();
+    {
+        topo_anim::HudMsduFields f;
+        f.present = e.msdu.present;
+        f.mme_type = e.msdu.mme_type;
+        f.business_id = e.msdu.business_id;
+        f.app_packet_type = e.msdu.app_packet_type;
+        f.msdu_seq = e.msdu.msdu_seq;
+        f.seq_valid = e.msdu.present && !e.msdu.simple_head;
+        f.total_len = e.msdu.total_len;
+        f.route_hops_left = e.msdu.route_hops_left;
+        f.cascade = e.msdu.cascade;
+        ev.msdu_detail = topo_anim::hud_msdu_detail(f);
+    }
     ev.is_relay = is_relay_frame(e);
     if (ev.is_relay && e.msdu.msdu_src_tei > 0)
         ev.orig_src_tei = quint16(e.msdu.msdu_src_tei);

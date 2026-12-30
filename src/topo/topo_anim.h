@@ -10,6 +10,7 @@
 #include <QPointF>
 #include <QRectF>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 #include <QtGlobal>
 #include <algorithm>
@@ -64,6 +65,11 @@ struct TopoFrameAnimEvent {
                                      ///< 未播放不登记配对,确认不单独飞)
     qint64 playback_arrival_ms = 0;  ///< 去程蜜蜂到达墙钟时刻(回程起飞下限)
     quint64 playback_id = 0;         ///< 去程动画条目号(回程依赖它,被挤掉则取消)
+    QString frame_label;             ///< 发的什么帧:MSDU 概要(如管理消息名/
+                                     ///< 应用报文名),无 MSDU 时为 MPDU 帧型名;
+                                     ///< HUD 每条显示,合并帧以首帧为准
+    QString msdu_detail;             ///< MSDU 关键字段紧凑串(类型码/序号/长度/
+                                     ///< 跳数等,见 hud_msdu_detail;空=无)
 };
 
 /// @brief ACK 字段所属协议族(各族 RxRes/RxStatus/RxPBNum 语义不同,归一判据)
@@ -691,6 +697,10 @@ public:
                 && (a.start_ms > now_ms
                     || now_ms - a.start_ms <= kMergeWindowMs)) {
                 ++a.merged_count;
+                if (a.event.frame_label.isEmpty())
+                    a.event.frame_label = ev.frame_label;
+                if (a.event.msdu_detail.isEmpty())
+                    a.event.msdu_detail = ev.msdu_detail;
                 if (failure && !is_failure(a.event)) {
                     a.event.ack_outcome = ev.ack_outcome;
                     a.event.failed_pb_mask = ev.failed_pb_mask;
@@ -1058,6 +1068,98 @@ private:
     bool m_seen = false;
     quint64 m_key = 0;
 };
+
+/// @brief HUD 条目里 TEI 的显示类别:CCO/广播不显裸编号
+enum class HudTeiLabel {
+    Cco,       ///< TEI=1,显「TEI 1 (CCO)」
+    Broadcast, ///< TEI=0xFFF 广播地址,显「广播」而非 TEI 4095
+    Node,      ///< 普通站点,显「TEI N」
+};
+
+/// @brief TEI → HUD 显示类别(值同 bplcframe.h 的 kTeiCco/kTeiBroadcast,
+///        此处不引该头以保持纯逻辑头轻量)
+inline HudTeiLabel hud_tei_label(quint16 tei) {
+    if (tei == 1) return HudTeiLabel::Cco;
+    if (tei == 0xFFF) return HudTeiLabel::Broadcast;
+    return HudTeiLabel::Node;
+}
+
+/// @brief 一条在途动画是否计入 HUD 面板(标题总数与堆叠条目同口径)
+/// @details 只计画面上真画得出的动画:源节点不在图上不计;广播只画
+///          发送方喇叭,不要求目的在图上;数据/ACK 蜜蜂要飞向目的,
+///          目的不在图上不计。否则面板会报「N 条在途」却无对应蜜蜂,
+///          还占掉至多 5 条的堆叠名额。
+inline bool hud_counts_in_panel(TopoFrameAnimKind kind, bool src_in_graph,
+                                bool dst_in_graph) {
+    return src_in_graph
+        && (kind == TopoFrameAnimKind::Broadcast || dst_in_graph);
+}
+
+/// @brief HUD 面板不透明度范围与默认值(百分比)
+/// @details 默认 67% 与原写死背景 alpha 172/255 约等;下限 30% 保证
+///          面板仍可辨认,上限 100% 为完全不透明。
+inline constexpr int kHudOpacityMinPercent = 30;
+inline constexpr int kHudOpacityMaxPercent = 100;
+inline constexpr int kHudOpacityDefaultPercent = 67;
+
+/// @brief 把任意来源(配置/控件)的 HUD 不透明度钳到可调范围
+inline int clamp_hud_opacity_percent(int percent) {
+    return percent < kHudOpacityMinPercent ? kHudOpacityMinPercent
+        : percent > kHudOpacityMaxPercent ? kHudOpacityMaxPercent : percent;
+}
+
+/// @brief HUD 面板背景 alpha(0..255):不透明度百分比直算,四舍五入
+inline int hud_panel_alpha(int opacity_percent) {
+    return (clamp_hud_opacity_percent(opacity_percent) * 255 + 50) / 100;
+}
+
+/// @brief HUD 描边/分隔线/进度条轨道 alpha:以默认不透明度下的
+///        alpha 为基准随不透明度等比缩放,避免低不透明度时描边
+///        反而比面板底更实;100% 时钳到 255。
+inline int hud_scaled_alpha(int alpha_at_default, int opacity_percent) {
+    const int scaled = (alpha_at_default
+        * clamp_hud_opacity_percent(opacity_percent)
+        + kHudOpacityDefaultPercent / 2) / kHudOpacityDefaultPercent;
+    return scaled > 255 ? 255 : scaled;
+}
+
+/// @brief HUD 显示的 MSDU 关键字段(解析器已填标量子集,哨兵值表示无)
+struct HudMsduFields {
+    bool present = false;        ///< 本帧携带完整 MSDU
+    quint16 mme_type = 0xFFFF;   ///< 管理消息类型(0xFFFF=非管理消息)
+    quint16 business_id = 0xFF;  ///< 应用层业务 ID(0xFF=非应用层)
+    quint8 app_packet_type = 0xFF;  ///< 应用层帧类型(0xFF=无)
+    quint16 msdu_seq = 0;        ///< MSDU 序号
+    bool seq_valid = false;      ///< 序号可用(长头 MSDU;简头无序号)
+    int total_len = -1;          ///< MSDU 总长字节(-1=未知)
+    quint8 route_hops_left = 0xFF;  ///< 路由剩余跳数(0xFF=无)
+    bool cascade = false;        ///< 聚合级联帧
+};
+
+/// @brief MSDU 关键字段 → HUD 紧凑串(语言中立缩略记号,无字段返回空)
+/// @details 只列真有的字段:管理消息给 MMe 类型码,应用报文给 BID/帧
+///          类型,序号/长度/剩余跳数/级联按有无追加;哨兵值不臆测。
+inline QString hud_msdu_detail(const HudMsduFields& f) {
+    if (!f.present) return QString();
+    QStringList parts;
+    if (f.mme_type != 0xFFFF)
+        parts << QStringLiteral("MMe 0x%1")
+                     .arg(f.mme_type, 4, 16, QLatin1Char('0'));
+    if (f.business_id != 0xFF)
+        parts << QStringLiteral("BID 0x%1")
+                     .arg(f.business_id, 3, 16, QLatin1Char('0'));
+    if (f.app_packet_type != 0xFF)
+        parts << QStringLiteral("APP %1").arg(f.app_packet_type);
+    if (f.seq_valid)
+        parts << QStringLiteral("seq %1").arg(f.msdu_seq);
+    if (f.total_len >= 0)
+        parts << QStringLiteral("%1B").arg(f.total_len);
+    if (f.route_hops_left != 0xFF)
+        parts << QStringLiteral("hops %1").arg(f.route_hops_left);
+    if (f.cascade)
+        parts << QStringLiteral("cascade");
+    return parts.join(QStringLiteral(" \u00b7 "));
+}
 
 }  // namespace topo_anim
 

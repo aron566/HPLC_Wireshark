@@ -849,6 +849,81 @@ void test_classify() {
               .anim_events.isEmpty(), "classify invalid dst none");
 }
 
+void test_hud() {
+    using topo_anim::HudTeiLabel;
+    using topo_anim::hud_counts_in_panel;
+    using topo_anim::hud_tei_label;
+    using topo_anim::clamp_hud_opacity_percent;
+    using topo_anim::hud_panel_alpha;
+    using topo_anim::hud_scaled_alpha;
+    // 广播目的显「广播」不显裸编号 4095;CCO 与普通站点各归其类
+    check(hud_tei_label(1) == HudTeiLabel::Cco, "hud label cco");
+    check(hud_tei_label(0xFFF) == HudTeiLabel::Broadcast,
+          "hud label broadcast not tei 4095");
+    check(hud_tei_label(7) == HudTeiLabel::Node, "hud label node");
+    // 面板计数只计画得出的动画:广播不要求目的在图上,
+    // 数据/ACK 目的不在图上不计,源不在图上一律不计
+    check(hud_counts_in_panel(TopoFrameAnimKind::Broadcast, true, false),
+          "hud counts broadcast without dst node");
+    check(!hud_counts_in_panel(TopoFrameAnimKind::Broadcast, false, false),
+          "hud skips broadcast without src node");
+    check(hud_counts_in_panel(TopoFrameAnimKind::Data, true, true),
+          "hud counts data both in graph");
+    check(!hud_counts_in_panel(TopoFrameAnimKind::Data, true, false),
+          "hud skips data dst off graph");
+    check(!hud_counts_in_panel(TopoFrameAnimKind::Ack, true, false),
+          "hud skips ack dst off graph");
+    // 不透明度钳制与 alpha:30..100%,默认 67% 约原 alpha 172
+    check(clamp_hud_opacity_percent(0) == 30, "hud opacity clamp low");
+    check(clamp_hud_opacity_percent(200) == 100, "hud opacity clamp high");
+    check(hud_panel_alpha(67) == 171, "hud opacity default alpha");
+    check(hud_panel_alpha(30) == 77, "hud opacity min alpha");
+    check(hud_panel_alpha(100) == 255, "hud opacity full alpha");
+    check(hud_scaled_alpha(170, 30) < hud_panel_alpha(30)
+              && hud_scaled_alpha(170, 100) == 254,
+          "hud opacity scaled alpha follows panel");
+    // MSDU 关键字段串:只列真有字段,哨兵不臆测,无 MSDU 为空
+    topo_anim::HudMsduFields mf;
+    check(topo_anim::hud_msdu_detail(mf).isEmpty(),
+          "hud msdu detail empty without msdu");
+    mf.present = true;
+    mf.mme_type = 0x0008;
+    mf.seq_valid = true;
+    mf.msdu_seq = 42;
+    mf.total_len = 128;
+    mf.route_hops_left = 3;
+    check(topo_anim::hud_msdu_detail(mf)
+              == QStringLiteral("MMe 0x0008 \u00b7 seq 42 \u00b7 128B \u00b7 hops 3"),
+          "hud msdu detail mme fields");
+    topo_anim::HudMsduFields af;
+    af.present = true;
+    af.business_id = 0x123;
+    af.app_packet_type = 2;
+    af.cascade = true;
+    check(topo_anim::hud_msdu_detail(af)
+              == QStringLiteral("BID 0x123 \u00b7 APP 2 \u00b7 cascade"),
+          "hud msdu detail app fields");
+    // 帧名/关键字段经分类链带入动画事件;无 MSDU 回落帧型名
+    PacketEntry named = frame(MpduFrameType::Sof, 1, 5);
+    named.msdu.present = true;
+    named.msdu.summary = QStringLiteral("MMeDiscoverNodeList");
+    named.msdu.mme_type = 0x0008;
+    named.msdu.msdu_seq = 7;
+    named.msdu.total_len = 96;
+    const auto named_ev = make_topo_frame_input(named).anim_events;
+    check(named_ev.size() == 1
+              && named_ev[0].frame_label
+                     == QStringLiteral("MMeDiscoverNodeList")
+              && named_ev[0].msdu_detail.contains(QStringLiteral("seq 7")),
+          "hud frame label from msdu summary");
+    const auto bare_ev = make_topo_frame_input(
+        frame(MpduFrameType::Sof, 1, 5)).anim_events;
+    check(bare_ev.size() == 1
+              && bare_ev[0].frame_label == QStringLiteral("SOF")
+              && bare_ev[0].msdu_detail.isEmpty(),
+          "hud frame label falls back to mpdu type");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -860,6 +935,7 @@ int main(int argc, char** argv) {
     test_nw_ack_pairer();
     test_playback_sequencing();
     test_classify();
+    test_hud();
     {
         // 千节点星形布局(工作线程计算的纯逻辑部分):零重叠且确定性
         QVector<int> parents;
