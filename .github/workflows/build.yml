@@ -87,7 +87,7 @@ jobs:
           version: '6.11.3'
           arch: 'win64_mingw'
           tools: 'tools_mingw1310'
-          modules: 'qtserialport qtsvg'
+          modules: 'qtserialport'
           # Qt 6.11 起 Windows 仓库改成分编译器子目录(qt6_6113/qt6_6113_mingw/),
           # aqtinstall 3.3.0(默认)不认新布局会报 "Failed to locate XML data"。
           # 修复已合入上游(miurahr/aqtinstall#1000)但未发布,先从 master 指定提交安装,
@@ -288,7 +288,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.11.3'
-          modules: 'qtserialport qtsvg'
+          modules: 'qtserialport'
           cache: true
 
       - name: 安装构建依赖
@@ -551,7 +551,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.11.3'
-          modules: 'qtserialport qtsvg'
+          modules: 'qtserialport'
           cache: true
 
       - name: 安装构建依赖
