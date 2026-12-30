@@ -430,27 +430,42 @@ inline TopoAnimEffect anim_effect_from_string(const QString& s) {
 ///          (路径几何先行、光点按路径进度取点、单时钟驱动),
 ///          本实现独立编写,不抄其代码。光点沿源到目的的
 ///          拓扑连线(直线)从源向目的快速
-///          穿梭,多个光点等距排布、蜜蜂飞一趟内走数趟(蜜蜂
+///          穿梭,一帧报文一个光点沿连线走一趟(蜜蜂
 ///          是无线动画,速度不变)。光点数固定封顶,同屏动画
 ///          已有采样上限,总绘制量有界。光点不遮挡徽标;
 ///          两端淡入淡出,不在节点上爆亮。位置为世界坐标,
 ///          随视图缩放与节点同比例。
-inline constexpr int kPhotonDots = 5;        ///< 每条动画光点数(封顶)
-inline constexpr qreal kPhotonCycles = 3.0;  ///< 蜜蜂一趟内光点走的趟数
+inline constexpr int kPhotonDots = 1;        ///< 每帧报文一个光点
+inline constexpr qreal kPhotonCycles = 1.0;  ///< 一帧一光点沿连线走一趟
 /// @brief 第 index 个光点在动画进度 bee_t 时的连线进度 0..1
-/// @details 光点等距错开相位,沿连线快速向目的移动,到目的
-///          后回源端再出发,连线上始终有光点在途。
+/// @details 一帧一光点,沿连线向目的移动一趟。
 inline qreal photon_dot_progress(qreal bee_t, int index) {
-    qreal pr = bee_t * kPhotonCycles
-             + qreal(index) / qreal(kPhotonDots);
-    pr -= std::floor(pr);
-    return pr;
+    (void)index;  // 每帧只有一个光点
+    return qBound(0.0, bee_t * kPhotonCycles, 1.0);
 }
-/// @brief 光点在连线某进度处的世界坐标:落在源目的连线直线上
+/// @brief 拓扑连线实际绘制线段两端(静态连线与光点共用同一口径)
+/// @details 星形布局连线为中心到中心;层级布局连线为上节点
+///          下沿中心到下节点上沿中心。光点必须沿这条实际线段
+///          移动,不能走中心连线,否则与画面上的连线错开。
+///          from/to 为源/目的节点中心,方向决定行进方向,
+///          线段本身与静态绘制完全重合。
+inline QPair<QPointF, QPointF> link_segment_endpoints(
+        const QPointF& from, const QPointF& to,
+        TopoLayoutStyle style, qreal node_h) {
+    if (style == TopoLayoutStyle::Star) return {from, to};
+    const qreal dir = (to.y() >= from.y()) ? 1.0 : -1.0;
+    return {from + QPointF(0, dir * node_h / 2),
+            to - QPointF(0, dir * node_h / 2)};
+}
+/// @brief 光点在连线某进度处的世界坐标:落在实际绘制连线上
 inline QPointF photon_dot_point(const QPointF& from, const QPointF& to,
-                                qreal progress) {
+                                qreal progress,
+                                TopoLayoutStyle style
+                                    = TopoLayoutStyle::Star,
+                                qreal node_h = 0.0) {
+    const auto seg = link_segment_endpoints(from, to, style, node_h);
     const qreal p = qBound(0.0, progress, 1.0);
-    return from + (to - from) * p;
+    return seg.first + (seg.second - seg.first) * p;
 }
 /// @brief 光点不透明度包络:两端淡入淡出
 inline qreal photon_alpha(qreal progress) {

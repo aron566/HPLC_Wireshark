@@ -1024,12 +1024,10 @@ void TopoGraphWidget::paint_static(QPainter& p) {
         }
         const QPointF child_center(np.pos.x() + node_w / 2,
                                    np.pos.y() + node_h / 2);
-        const QPointF seg_a = (m_layout_style == TopoLayoutStyle::Star)
-            ? parent_center
-            : QPointF(parent_center.x(), parent_center.y() + node_h / 2);
-        const QPointF seg_b = (m_layout_style == TopoLayoutStyle::Star)
-            ? child_center
-            : QPointF(np.pos.x() + node_w / 2, np.pos.y());
+        // 连线线段与光点共用同一端点口径,保证光点落在连线上
+        const auto seg = topo_anim::link_segment_endpoints(
+            parent_center, child_center, m_layout_style, node_h);
+        const QPointF seg_a = seg.first, seg_b = seg.second;
         // 线段包围盒剔除:两端视口外但横穿屏幕的长连线保留
         if (!topo_anim::segment_visible(seg_a, seg_b, visible_world))
             continue;
@@ -1176,14 +1174,15 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                 // 行程收拢到连线可见段,光点不压节点与标签
                 const qreal seg_pr = 0.14 + 0.72 * pr;
                 const QPointF pt = topo_anim::photon_dot_point(
-                    from, to, seg_pr);
+                    from, to, seg_pr, m_layout_style, node_h);
                 // 光尾:沿连线向源端回溯一小段,越远越淡
                 const qreal tail_pr = qMax(0.14, seg_pr - 0.07);
                 QColor tc = pc;
                 tc.setAlpha(int(120 * fade));
                 p.setPen(QPen(tc, 3.0, Qt::SolidLine, Qt::RoundCap));
                 p.setBrush(Qt::NoBrush);
-                p.drawLine(topo_anim::photon_dot_point(from, to, tail_pr), pt);
+                p.drawLine(topo_anim::photon_dot_point(from, to, tail_pr,
+                                                       m_layout_style, node_h), pt);
                 // 光晕加亮芯
                 QColor hc = pc;
                 hc.setAlpha(int(90 * fade));
@@ -1234,7 +1233,8 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                               a.merged_count, Geom::kBadgeR);
         } else if (show_photon) {
             // 载波光子:合并计数徽标挂连线中点上方,不随光点乱跑
-            draw_merged_badge(p, topo_anim::photon_dot_point(from, to, 0.5)
+            draw_merged_badge(p, topo_anim::photon_dot_point(
+                                     from, to, 0.5, m_layout_style, node_h)
                                      + Geom::bee_merged_offset(),
                               a.merged_count, Geom::kBadgeR);
         }

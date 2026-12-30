@@ -890,38 +890,52 @@ int main(int argc, char** argv) {
     {
         // 光子光点:沿网络连线直线快速移动,等距排布
         using topo_anim::TopoAnimEffect;
-        check(topo_anim::kPhotonDots >= 3
-              && topo_anim::kPhotonDots <= 8,
-              "photon dot count bounded");
-        // 等距:同一时刻相邻光点进度差恒为 1/点数(取模)
-        bool spaced = true;
-        for (int i = 0; i < topo_anim::kPhotonDots; ++i) {
-            const qreal a = topo_anim::photon_dot_progress(0.37, i);
-            const qreal b = topo_anim::photon_dot_progress(
-                0.37, (i + 1) % topo_anim::kPhotonDots);
-            qreal d = b - a;
-            if (d < 0.0) d += 1.0;
-            if (std::abs(d - 1.0 / topo_anim::kPhotonDots) > 1e-9)
-                spaced = false;
-            if (a < 0.0 || a >= 1.0) spaced = false;
-        }
-        check(spaced, "photon dots evenly spaced along link");
-        // 落在连线上:任意进度点与源目的共线且在两端之间
-        const QPointF pf(10, 20), pt(610, 320);
+        check(topo_anim::kPhotonDots == 1, "one photon dot per frame");
+        check(topo_anim::photon_dot_progress(0.0, 0) == 0.0
+              && topo_anim::photon_dot_progress(0.5, 0) == 0.5
+              && topo_anim::photon_dot_progress(1.0, 0) == 1.0,
+              "single photon dot travels link once");
+        // 落在实际绘制连线上:层级布局连线是上节点下沿中心到
+        // 下节点上沿中心(非中心连线),星形是中心到中心;
+        // 下行上行两方向光点都须与该线段共线且端点重合
+        const QPointF pf(110, 70), pt(610, 370);
+        const qreal nh = topo_anim::AnimGeom::kNodeH;
         bool on_line = true;
-        for (int i = 0; i <= 20; ++i) {
-            const QPointF q = topo_anim::photon_dot_point(pf, pt, i / 20.0);
-            const qreal cross = (q.x() - pf.x()) * (pt.y() - pf.y())
-                              - (q.y() - pf.y()) * (pt.x() - pf.x());
-            if (std::abs(cross) > 1e-6) on_line = false;
-            if (q.x() < pf.x() - 1e-9 || q.x() > pt.x() + 1e-9)
-                on_line = false;
+        for (auto style : {TopoLayoutStyle::Hierarchy,
+                           TopoLayoutStyle::Star}) {
+            for (int rev = 0; rev < 2; ++rev) {
+                const QPointF a = rev ? pt : pf, b = rev ? pf : pt;
+                const auto seg = topo_anim::link_segment_endpoints(
+                    a, b, style, nh);
+                if (style == TopoLayoutStyle::Hierarchy) {
+                    const QPointF ea = a + QPointF(0, rev ? -nh / 2 : nh / 2);
+                    const QPointF eb = b + QPointF(0, rev ? nh / 2 : -nh / 2);
+                    if (seg.first != ea || seg.second != eb) on_line = false;
+                } else if (seg.first != a || seg.second != b) {
+                    on_line = false;
+                }
+                for (int i = 0; i <= 20; ++i) {
+                    const QPointF q = topo_anim::photon_dot_point(
+                        a, b, i / 20.0, style, nh);
+                    const qreal cross =
+                        (q.x() - seg.first.x())
+                            * (seg.second.y() - seg.first.y())
+                        - (q.y() - seg.first.y())
+                            * (seg.second.x() - seg.first.x());
+                    if (std::abs(cross) > 1e-6) on_line = false;
+                }
+                if (topo_anim::photon_dot_point(a, b, 0.0, style, nh)
+                        != seg.first
+                    || topo_anim::photon_dot_point(a, b, 1.0, style, nh)
+                        != seg.second)
+                    on_line = false;
+            }
         }
-        check(on_line, "photon dots move on the network link line");
+        check(on_line, "photon dots move on the drawn link segment");
         // 快速:蜜蜂一趟内光点走数趟,蜜蜂节奏不变;
         // 光点进度随时间单调推进并回源端再出发
-        check(topo_anim::kPhotonCycles >= 3.0,
-              "photon dots faster than bee, bee pace unchanged");
+        check(topo_anim::kPhotonCycles == 1.0,
+              "one photon trip per frame, bee pace unchanged");
         int wraps = 0;
         qreal prev = topo_anim::photon_dot_progress(0.0, 0);
         bool monotonic = true;
@@ -931,7 +945,7 @@ int main(int argc, char** argv) {
             else if (cur < prev) monotonic = false;
             prev = cur;
         }
-        check(wraps >= 2 && monotonic,
+        check(wraps == 0 && monotonic,
               "photon dots keep travelling along link");
         bool alpha_ok = true;
         for (int i = 0; i <= 100; ++i) {
