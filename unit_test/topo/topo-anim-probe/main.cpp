@@ -157,6 +157,116 @@ void test_sampler() {
     check(s4.offer(relay_ev, 80, 600) == Sampler::OfferResult::Merged
               && s4.active().size() == 2,
           "sampler relay merges with relay");
+
+    // 媒介入合并键:双模同站点载波帧先到,窗内无线帧不得并入载波
+    // 条目(否则只画光点,蜜蜂永不出现),两媒介各成一条
+    Sampler s5;
+    s5.offer(ev(TopoFrameAnimKind::Data, 1, 5), 0, 600);  // 载波
+    TopoFrameAnimEvent rf_ev = ev(TopoFrameAnimKind::Data, 1, 5);
+    rf_ev.is_rf = true;
+    check(s5.offer(rf_ev, 50, 600) == Sampler::OfferResult::Accepted
+              && s5.active().size() == 2
+              && !s5.active()[0].event.is_rf
+              && s5.active()[1].event.is_rf,
+          "sampler medium in merge key, bee not swallowed by carrier");
+    check(s5.offer(rf_ev, 80, 600) == Sampler::OfferResult::Merged
+              && s5.active().size() == 2
+              && s5.active()[0].merged_count == 1
+              && s5.active()[1].merged_count == 2,
+          "sampler rf merges with rf only");
+    // 无线失败确认不并入同方向载波确认:红蜂单独成条不被光点吞
+    Sampler s6;
+    s6.offer(ev(TopoFrameAnimKind::Ack, 5, 1, TopoAckOutcome::AllOk),
+             0, 600);
+    TopoFrameAnimEvent rf_fail = ev(TopoFrameAnimKind::Ack, 5, 1,
+                                    TopoAckOutcome::PbFailed);
+    rf_fail.is_rf = true;
+    check(s6.offer(rf_fail, 50, 600) == Sampler::OfferResult::Accepted
+              && s6.active().size() == 2
+              && Sampler::is_failure(s6.active()[1].event)
+              && s6.active()[1].event.is_rf,
+          "sampler rf failure ack separate from carrier ack");
+    // 广播喇叭与媒介无关:双模信标跨媒介仍合并,不双喇叭叠画
+    Sampler s7;
+    s7.offer(ev(TopoFrameAnimKind::Broadcast, 1, 0xFFF), 0, 900);
+    TopoFrameAnimEvent rf_bc = ev(TopoFrameAnimKind::Broadcast, 1, 0xFFF);
+    rf_bc.is_rf = true;
+    check(s7.offer(rf_bc, 50, 900) == Sampler::OfferResult::Merged
+              && s7.active().size() == 1
+              && s7.active()[0].merged_count == 2,
+          "sampler broadcast merges across medium");
+}
+
+void test_effect_gate() {
+    using topo_anim::TopoAnimEffect;
+    using Kind = TopoFrameAnimKind;
+    // 入队前过滤:不匹配媒介不入队,匹配媒介入队
+    check(!topo_anim::effect_shows_event(TopoAnimEffect::Bee, Kind::Data,
+                                         false, true)
+              && topo_anim::effect_shows_event(TopoAnimEffect::Bee,
+                                               Kind::Data, true, true)
+              && !topo_anim::effect_shows_event(TopoAnimEffect::Photon,
+                                                Kind::Data, true, true)
+              && topo_anim::effect_shows_event(TopoAnimEffect::Photon,
+                                               Kind::Data, false, true),
+          "effect gate filters mismatched medium before enqueue");
+    // 非树边:载波无连线不画光点不入队;无线蜜蜂沿弧线照飞
+    check(!topo_anim::effect_shows_event(TopoAnimEffect::Both, Kind::Data,
+                                         false, false)
+              && !topo_anim::effect_shows_event(TopoAnimEffect::Photon,
+                                                Kind::Ack, false, false)
+              && topo_anim::effect_shows_event(TopoAnimEffect::Both,
+                                               Kind::Data, true, false),
+          "effect gate non-tree carrier no dot, rf bee still flies");
+    // 广播喇叭任一非关档都画(两媒介);关档全不画
+    check(topo_anim::effect_shows_event(TopoAnimEffect::Bee,
+                                        Kind::Broadcast, false, false)
+              && topo_anim::effect_shows_event(TopoAnimEffect::Photon,
+                                               Kind::Broadcast, true, false)
+              && !topo_anim::effect_shows_event(TopoAnimEffect::Off,
+                                                Kind::Broadcast, true, true)
+              && !topo_anim::effect_shows_event(TopoAnimEffect::Off,
+                                                Kind::Data, true, true),
+          "effect gate broadcast horn any non-off, off none");
+    // 树边判据:父子两方向算边;兄弟/祖孙/自环/未知父不算
+    check(topo_anim::is_tree_edge(1, 5, 0, 1)
+              && topo_anim::is_tree_edge(5, 1, 1, 0)
+              && !topo_anim::is_tree_edge(5, 6, 1, 1)
+              && !topo_anim::is_tree_edge(1, 9, 0, 5)
+              && !topo_anim::is_tree_edge(5, 5, 1, 1)
+              && !topo_anim::is_tree_edge(5, 6, 0xFFFF, 0xFFFF),
+          "tree edge parent-child both ways only");
+    // 饿死回归:蜜蜂档灌满上限的载波帧经门过滤一条不入队,
+    // 随后无线帧仍能入场(窗口入队口径:先过门再 offer)
+    using Sampler = topo_anim::AnimSampler;
+    Sampler bee_sampler;
+    for (int i = 0; i < Sampler::kMaxActive + 8; ++i) {
+        const TopoFrameAnimEvent e =
+            ev(Kind::Data, 1, quint16(10 + i));  // 载波
+        if (topo_anim::effect_shows_event(TopoAnimEffect::Bee, e.kind,
+                                          e.is_rf, true))
+            bee_sampler.offer(e, 0, 60000);
+    }
+    TopoFrameAnimEvent rf_ev = ev(Kind::Data, 1, 5);
+    rf_ev.is_rf = true;
+    check(bee_sampler.empty()
+              && bee_sampler.offer(rf_ev, 10, 600)
+                     == Sampler::OfferResult::Accepted,
+          "effect gate carrier flood does not starve bee");
+    // 光子档同理:无线帧与非树边载波帧灌满也不占名额,
+    // 树边载波帧仍能入场画光点
+    Sampler photon_sampler;
+    for (int i = 0; i < Sampler::kMaxActive + 8; ++i) {
+        TopoFrameAnimEvent e = ev(Kind::Data, 1, quint16(10 + i));
+        e.is_rf = (i % 2 == 0);  // 无线与非树边载波交替
+        if (topo_anim::effect_shows_event(TopoAnimEffect::Photon, e.kind,
+                                          e.is_rf, false))
+            photon_sampler.offer(e, 0, 60000);
+    }
+    check(photon_sampler.empty()
+              && photon_sampler.offer(ev(Kind::Data, 1, 5), 10, 600)
+                     == Sampler::OfferResult::Accepted,
+          "effect gate rf and non-tree flood does not starve photon");
 }
 
 void test_star_and_arc() {
@@ -699,6 +809,7 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     test_ack_derive();
     test_sampler();
+    test_effect_gate();
     test_star_and_arc();
     test_nw_ack_pairer();
     test_playback_sequencing();

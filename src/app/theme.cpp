@@ -141,7 +141,12 @@ QPushButton:disabled, QToolButton:disabled {
   border-color: @BORDER@;
 }
 QPushButton:focus, QToolButton:focus { border-color: @ACCENT@; outline: 0; }
-/* 主操作按钮(市场安装/更新):强调色面白字,圆角与普通按钮同心 8px */
+/* 主操作按钮(市场安装/更新):强调色面白字,圆角与普通按钮同心 8px。
+   各状态底色只能在强调色深浅档内走(浅色悬停加深、深色悬停提亮、
+   按下/选中加深),白字对比恒 >=4.5;借普通按钮的浅悬停/按下底
+   (@BTN_HOVER@/@BTN_PRESS@)会成白字浅底,悬停时文字消失。
+   禁用置最后压过悬停/按下/选中:透明底加禁用字色与边框色,
+   不留强调色边框冒充可用 */
 QPushButton[primaryButton="true"] {
   background-color: @ACCENT@;
   border-color: @ACCENT@;
@@ -149,9 +154,21 @@ QPushButton[primaryButton="true"] {
   font-weight: bold;
   padding: 5px 16px;
 }
-QPushButton[primaryButton="true"]:hover { background-color: @BTN_HOVER@; }
+QPushButton[primaryButton="true"]:hover {
+  background-color: @PRIMARY_HOVER@;
+  border-color: @PRIMARY_HOVER@;
+  color: #FFFFFF;
+}
+QPushButton[primaryButton="true"]:pressed,
+QPushButton[primaryButton="true"]:checked {
+  background-color: @PRIMARY_PRESS@;
+  border-color: @PRIMARY_PRESS@;
+  color: #FFFFFF;
+}
 QPushButton[primaryButton="true"]:disabled {
-  background-color: transparent; color: @BORDER@;
+  background-color: transparent;
+  border-color: @BORDER@;
+  color: @DISABLED@;
 }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateTimeEdit {
   background-color: @INPUT@;
@@ -577,6 +594,7 @@ QToolBar { border: none; spacing: 4px; padding: 2px 4px; }
         sub("@BTN_HOVER@", "#424F61"); sub("@BTN_PRESS@", "#2E3844");
         sub("@CHECKED@", "#346792");   sub("@INPUT@", "#1E2A36");
         sub("@MENU@", "#26313F");      sub("@ACCENT@", "#1A72BB");
+        sub("@PRIMARY_HOVER@", "#1E78BC"); sub("@PRIMARY_PRESS@", "#12527F");
         sub("@HANDLE@", "#455364");   sub("@ALT@", "#1E2A36");
         sub("@WINDOW@", "#19232D");   sub("@CARD@", "#212E3B");
         sub("@HEADER@", "#455364");   sub("@HEADER_SEP@", "#19232D");
@@ -587,6 +605,7 @@ QToolBar { border: none; spacing: 4px; padding: 2px 4px; }
         sub("@BTN_HOVER@", "#EEF3F9"); sub("@BTN_PRESS@", "#E1EBF5");
         sub("@CHECKED@", "#D9E9F8");   sub("@INPUT@", "#FFFFFF");
         sub("@MENU@", "#FFFFFF");      sub("@ACCENT@", "#3D6F9F");
+        sub("@PRIMARY_HOVER@", "#35648F"); sub("@PRIMARY_PRESS@", "#2A5073");
         sub("@HANDLE@", "#C3CAD3");   sub("@ALT@", "#F7F8FA");
         sub("@WINDOW@", "#ECEEF1");   sub("@CARD@", "#FFFFFF");
         sub("@HEADER@", "#F0F0F0");   sub("@HEADER_SEP@", "#D6DAE0");

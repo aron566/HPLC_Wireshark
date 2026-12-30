@@ -395,14 +395,14 @@ p_topo_topo_anim_probe() {   # 拓扑帧动画纯逻辑:ACK 归一/采样合并/
     local d; d=$(rundir topo-anim)
     cp "$UT/topo/topo-anim-probe/build/topo_anim_probe/topo_anim_probe" "$d/" || return 1
     (cd "$d" && run topo-anim 120 ./topo_anim_probe) && OUT="$LOGD/topo-anim.out" \
-        && has "topo_anim_probe: OK (138 checks, 0 failures)" && lacks "FAIL "
+        && has "topo_anim_probe: OK (148 checks, 0 failures)" && lacks "FAIL "
 }
-p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 + 串口拔插差集/防抖假快照
+p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 + 串口拔插差集/防抖假快照 + 主题控件面/主按钮状态对比 + 真实菜单实例化与源码接线断言
     build app/toolbar-serial-probe || return 1
     local d; d=$(rundir toolbar-serial)
     cp "$UT/app/toolbar-serial-probe/build/toolbar_serial_probe/toolbar_serial_probe" "$d/" || return 1
     (cd "$d" && run toolbar-serial 120 ./toolbar_serial_probe) && OUT="$LOGD/toolbar-serial.out" \
-        && has "toolbar_serial_probe: OK (268 checks, 0 failures)" && lacks "FAIL "
+        && has "toolbar_serial_probe: OK (316 checks, 0 failures)" && lacks "FAIL "
 }
 p_app_pipeline_timeline_probe() {   # 流水线状态机 + 信道时间轴数据层/控件 + 百万帧聚合耗时
     build app/pipeline-timeline-probe || return 1

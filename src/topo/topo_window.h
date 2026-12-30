@@ -242,8 +242,9 @@ private:
     /// @brief 一次性把本窗口各表(邻居/TEI-MAC、路由变更、异常/冲突)列宽按内容重排
     /// @details 只随手动点击(适应视图)调整一次,不跟随刷新自适应:
     ///          固定宽度(Interactive)列直接量内容宽并钳到上下限;
-    ///          TEI-MAC 表第 7 列(邻居表)平时随全部邻居内容自动扩展不封顶,
-    ///          手动适配时改 Interactive 量一次内容宽并记住宽度,
+    ///          TEI-MAC 表第 7 列(邻居表)平时随全部邻居内容自动扩展不封顶
+    ///          (重建时增量量宽定宽,见 m_neighbor_width_cache),
+    ///          手动适配时量一次内容宽并记住宽度,
     ///          后续重建保持定宽,下次手动适配再重测。
     ///          其余按内容自适应(ResizeToContents)的列本来就随内容变,
     ///          不在此处理。
@@ -270,7 +271,18 @@ private:
     QTableView*         m_teimac_table;
     QStandardItemModel* m_teimac_model;
     QLineEdit*          m_teimac_search;
-    int m_teimac_col7_fit_width = -1; ///< TEI-MAC 表第 7 列手动适配宽度(>=0 时重建保持 Interactive 定宽;-1=未适配过,随内容自动扩展)
+    int m_teimac_col7_fit_width = -1; ///< TEI-MAC 表第 7 列手动适配宽度(>=0 时重建保持 Interactive 定宽;-1=未适配过,随全部邻居内容自动扩展不封顶)
+    /// @brief 邻居表列量宽缓存:STA TEI → 上次量过的邻居序列(排序后)与其文本宽
+    /// @details 每 200ms 重建只对邻居序列变化的行重新量宽(纯文本分词度量,
+    ///          不建富文本文档),未变行复用缓存宽,列宽取可见行最大值;
+    ///          字体变化时整表失效。邻居全部显示、列宽不封顶不变。
+    struct NeighborWidthEntry {
+        QVector<quint16> neighbors; ///< 上次量宽时的邻居序列(与显示同序)
+        int text_width = 0;         ///< 该行邻居文本宽(不含列内边距)
+    };
+    QHash<quint16, NeighborWidthEntry> m_neighbor_width_cache;
+    QHash<quint16, qreal> m_neighbor_token_widths; ///< 邻居 TEI → "TEIx" 纯文本宽(随字体失效)
+    QString m_neighbor_width_font; ///< 量宽缓存对应的字体签名(变了清缓存)
     // 异常/冲突表(独立页签;与路由变更事件表分离)
     QTableView*         m_anom_table = nullptr;
     QStandardItemModel* m_anom_model = nullptr;

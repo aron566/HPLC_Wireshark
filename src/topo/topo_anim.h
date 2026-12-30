@@ -408,6 +408,27 @@ inline bool effect_shows_bee(TopoAnimEffect e, bool is_rf) {
 inline bool effect_shows_photon(TopoAnimEffect e, bool is_rf) {
     return effect_has_photon(e) && !is_rf;
 }
+/// @brief 两站点是否为拓扑树父子边(静态连线只画父子边)
+/// @details 光点口径是沿实际绘制连线移动:非父子站点对之间画面上
+///          没有连线,不得直飞一条不存在的线。父子任一方向都算
+///          同一条边(下行/上行/ACK 回程)。parent 为各自代理 TEI,
+///          未知/根的取值与对方 TEI 不等即不算边。
+inline bool is_tree_edge(quint16 a, quint16 b, quint16 parent_a,
+                         quint16 parent_b) {
+    return a != b && (parent_a == b || parent_b == a);
+}
+/// @brief 帧事件在当前效果下是否真会画出来(入队前过滤判据)
+/// @details 不匹配媒介的帧(蜜蜂档的载波帧/光子档的无线帧)与
+///          非树边的载波帧画出来也是空的,入队只占同屏上限、
+///          饿死可见帧,故入队前按此过滤。广播喇叭在任一非关
+///          档都画;无线蜜蜂沿弧线飞,不依赖连线,非树边照飞。
+inline bool effect_shows_event(TopoAnimEffect e, TopoFrameAnimKind kind,
+                               bool is_rf, bool on_tree_edge) {
+    if (e == TopoAnimEffect::Off) return false;
+    if (kind == TopoFrameAnimKind::Broadcast) return true;
+    if (is_rf) return effect_shows_bee(e, true);
+    return effect_shows_photon(e, false) && on_tree_edge;
+}
 /// @brief 效果配置字符串(持久化口径,未知值回退两者)
 inline QString anim_effect_to_string(TopoAnimEffect e) {
     switch (e) {
@@ -627,13 +648,18 @@ public:
                           quint64 waits_for_id = 0) {
         prune(now_ms);
         const bool failure = is_failure(ev);
-        // 同方向合并:窗内同 (类别,源,目的) 并入;排队中(未起飞)的
-        // 同方向回程也并入。失败帧并入时升级该条( outcome/位图以
-        // 失败为准),保证红叉证据不被普通帧吞掉。合并到的那只蜂
-        // 即本帧去程,回程衔接它的到达时刻。
+        // 同方向合并:窗内同 (类别,源,目的,媒介) 并入;排队中(未起飞)的
+        // 同方向回程也并入。媒介必须入键:双模同站点载波帧先到时,
+        // 无线帧并入载波条目只画光点,蜜蜂永不出现。广播喇叭画法
+        // 与媒介无关,跨媒介仍合并,免双模信标双喇叭叠画占名额。
+        // 失败帧并入时升级该条(outcome/位图以失败为准),保证红叉
+        // 证据不被普通帧吞掉。合并到的那只蜂即本帧去程,回程衔接
+        // 它的到达时刻。
         for (Active& a : m_active) {
             if (a.event.kind == ev.kind && a.event.src_tei == ev.src_tei
                 && a.event.dst_tei == ev.dst_tei
+                && (ev.kind == TopoFrameAnimKind::Broadcast
+                    || a.event.is_rf == ev.is_rf)
                 && a.event.is_relay == ev.is_relay
                 && (a.start_ms > now_ms
                     || now_ms - a.start_ms <= kMergeWindowMs)) {

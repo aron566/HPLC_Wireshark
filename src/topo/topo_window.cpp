@@ -48,6 +48,13 @@
 
 namespace {
 
+/// @brief 两站点是否为当前拓扑树父子边(光点只沿实际绘制连线)
+inline bool anim_on_tree_edge(const TopoState* state, quint16 a, quint16 b) {
+    if (!state) return false;
+    return topo_anim::is_tree_edge(a, b, state->nodes.value(a).parent_tei,
+                                   state->nodes.value(b).parent_tei);
+}
+
 /// @brief QTableView Ctrl+C 复制选中单元格为 TSV(制表符分隔,可粘贴到 Excel)
 class TableCopyFilter : public QObject {
 public:
@@ -104,8 +111,49 @@ inline void enable_table_copy(QTableView* view) {
     view->installEventFilter(new TableCopyFilter(view));
 }
 
+/// @brief 邻居 HTML → 纯文本(剥标签;格内只有 <span> 包 "TEIx" 与逗号)
+inline QString neighbor_plain_text(const QString& html) {
+    QString plain;
+    plain.reserve(html.size());
+    bool in_tag = false;
+    for (QChar ch : html) {
+        if (ch == QLatin1Char('<')) in_tag = true;
+        else if (ch == QLatin1Char('>')) in_tag = false;
+        else if (!in_tag) plain += ch;
+    }
+    return plain;
+}
+
+/// @brief 邻居纯文本宽(不含列内边距):逐 "TEIx" 分词度量求和
+/// @details 富文本里每个 <span> 是独立排版片段,片段宽之和比整串纯文本
+///          度量宽(千邻居时差约 2%,量短了绘制会换行);逐词
+///          QFontMetricsF 度量求和与 QTextDocument 理想宽实测一致
+///          (差恒为文档左右边距 8px),故量宽不用建富文本文档。
+///          返回值已含文档边距与 1px 余量,与旧 idealWidth 口径一致。
+inline int neighbor_text_width(const QString& plain, const QFont& font) {
+    const QFontMetricsF fm(font);
+    qreal sum = 0;
+    const QStringList tokens = plain.split(QLatin1Char(','));
+    for (const QString& tok : tokens) sum += fm.horizontalAdvance(tok);
+    if (tokens.size() > 1)
+        sum += fm.horizontalAdvance(QStringLiteral(",")) * (tokens.size() - 1);
+    return static_cast<int>(sum) + 9;  // +文档边距 8 +余量 1
+}
+
+/// @brief 邻居列文本区内边距:列宽与风格文本子矩形宽之差(随风格而变)
+inline int neighbor_cell_inset(QStyle* style, const QWidget* widget,
+                               const QFont& font) {
+    QStyleOptionViewItem opt;
+    opt.font = font;
+    opt.rect = QRect(0, 0, 1000, qMax(1, QFontMetrics(font).height()));
+    const QRect text_rect = style->subElementRect(
+        QStyle::SE_ItemViewItemText, &opt, widget);
+    return qMax(opt.rect.width() - text_rect.width(), 0);
+}
+
 /// @brief 邻居表单元格 HTML 代理:同一格内各 "TEIx" 按信号强度显示不同绿色
-/// (DisplayRole 存 HTML,含 <span> 时用 QTextDocument 渲染)
+/// (DisplayRole 存 HTML,含 <span> 时用 QTextDocument 渲染;量宽走纯文本
+/// 分词度量,不建富文本文档——每 200ms 全行富文本量宽是千节点卡顿源)
 class NeighborHtmlDelegate : public QStyledItemDelegate {
 public:
     explicit NeighborHtmlDelegate(QObject* parent = nullptr)
@@ -139,26 +187,17 @@ public:
         if (!html.contains(QLatin1String("<span"))) {
             return QStyledItemDelegate::sizeHint(option, index);
         }
-        // 按内容量宽:格子存的是 HTML,须按渲染后的宽度量,不要用字体度量
-        // 直接量纯文本——富文本文档排版出的宽度比字体度量宽约 9px,
-        // 量短了会在绘制时换行(诊断实测:纯文本字体度量 78,文档理想宽 87.2)。
-        // 绘制时文档宽度 = 文本区宽 - 8(左右各留 4px),文本区又比列宽窄
-        // 一个视图内边距;该内边距随风格而变,用风格自身的子元素矩形量出。
+        // 按内容量宽:纯文本逐词度量(见 neighbor_text_width),不建
+        // 富文本文档。绘制时文档宽度 = 文本区宽 - 8(左右各留 4px),
+        // 文本区又比列宽窄一个视图内边距;内边距随风格而变,用风格
+        // 自身的子元素矩形量出。此 sizeHint 只剩手动适配时被调用;
+        // 平时列宽由重建时增量量宽定宽,不再逐行回调此处。
         QStyleOptionViewItem opt = option;
         initStyleOption(&opt, index);
-        QTextDocument doc;
-        doc.setHtml(html);
-        doc.setDefaultFont(opt.font);
-        const int text_w = static_cast<int>(doc.idealWidth()) + 1;
-        int inset = 0;
-        {
-            opt.rect = QRect(0, 0, 1000, qMax(1, option.fontMetrics.height()));
-            const QWidget* w = opt.widget;
-            QStyle* st = w ? w->style() : QApplication::style();
-            const QRect text_rect = st->subElementRect(QStyle::SE_ItemViewItemText, &opt, w);
-            inset = opt.rect.width() - text_rect.width();
-        }
-        const int w = text_w + qMax(inset, 0) + 8;
+        const int text_w = neighbor_text_width(neighbor_plain_text(html), opt.font);
+        const QWidget* wgt = opt.widget;
+        QStyle* st = wgt ? wgt->style() : QApplication::style();
+        const int w = text_w + neighbor_cell_inset(st, wgt, opt.font) + 8;
         const int h = QStyledItemDelegate::sizeHint(option, index).height();
         return QSize(w, h);
     }
@@ -440,7 +479,7 @@ struct I18nRegTopoWindow {
         trl::register_en("光子(载波)", "Photon (carrier)");
         trl::register_en("蜜蜂(无线)", "Bee (wireless)");
         trl::register_en("蜜蜂+光子", "Bee + photon");
-        trl::register_en("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、载波帧光点沿网络连线快速移动,中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随", "Animation effect selectable off/bee (wireless)/photon (carrier)/bee+photon: dispatched by medium, wireless frames fly as a bee along the arc (speed unchanged), carrier frames move as photon dots fast along the network link line, R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning; animation follows zoom and pan with the nodes");
+        trl::register_en("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、载波帧光点沿网络连线快速移动(非父子站点间无连线,不画光点),中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随", "Animation effect selectable off/bee (wireless)/photon (carrier)/bee+photon: dispatched by medium, wireless frames fly as a bee along the arc (speed unchanged), carrier frames move as photon dots fast along the network link line (no dot between non-parent-child stations, where no link is drawn), R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning; animation follows zoom and pan with the nodes");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
         trl::register_en("信号强度 (dBm)", "Signal Strength (dBm)");
@@ -558,6 +597,34 @@ void TopoGraphWidget::notify_frame_event(const TopoFrameAnimEvent& in_event) {
         && (event.kind == TopoFrameAnimKind::Broadcast
             || m_pos.contains(event.dst_tei));
     if (!on_graph) return;
+    // 入队前按效果开关过滤:不匹配媒介帧与非树边载波帧画出来也是
+    // 空的,入队只占同屏上限饿死可见帧。失败证据红叉不随动画过滤
+    // 丢弃(单独走徽标队列,不占采样名额);南网数据仍登记配对器,
+    // 使发送方未知的失败确认能推断出接收节点打叉(配对器自有上限)。
+    // 被过滤的确认一并消费已播放去程登记(效果/树关系中途变化时
+    // 去程可能已播),免得旧登记被下一帧确认误取。
+    const bool on_tree_edge = event.kind == TopoFrameAnimKind::Broadcast
+        || anim_on_tree_edge(m_state, event.src_tei, event.dst_tei);
+    if (!topo_anim::effect_shows_event(m_anim_effect, event.kind,
+                                       event.is_rf, on_tree_edge)) {
+        if (event.kind == TopoFrameAnimKind::Ack) {
+            qint64 arrival_ms = 0;
+            quint64 waits_for = 0;
+            m_played_bees.take_return(event, now, arrival_ms, waits_for);
+            if (topo_anim::AnimSampler::is_failure(event)) {
+                add_fail_badge(event, now, 0, now);
+                sync_anim_timer();
+                update();
+            }
+        } else if (event.kind == TopoFrameAnimKind::Data && event.is_nw) {
+            TopoFrameAnimEvent pair_ev = event;
+            pair_ev.playback_played = true;  // 仅供失败确认推断发送方
+            pair_ev.playback_arrival_ms = now;
+            pair_ev.playback_id = 0;
+            m_nw_ack_pairer.observe_data(pair_ev);
+        }
+        return;
+    }
     qint64 duration = 900;  // 广播喇叭
     if (event.kind != TopoFrameAnimKind::Broadcast) {
         const qreal dist = QLineF(m_pos.value(event.src_tei),
@@ -1128,6 +1195,25 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                                1.0);
         auto sit = m_pos.constFind(ev.src_tei);
         if (sit == m_pos.constEnd()) continue;
+        const bool is_broadcast = ev.kind == TopoFrameAnimKind::Broadcast;
+        const QPointF from = sit.value();
+        QPointF to = from;
+        bool show_bee = false, show_photon = false;
+        if (!is_broadcast) {
+            auto dit = m_pos.constFind(ev.dst_tei);
+            if (dit == m_pos.constEnd()) continue;
+            to = dit.value();
+            // 按媒介分派:蜜蜂是无线信道动画(速度不变),光子代表
+            // 载波信道发出;效果开关决定启用哪一侧,两者即各走各媒介。
+            // 光点只沿实际绘制的父子连线:非树边画面上无连线,不
+            // 直飞。入队时已过滤,这里守效果/树关系在播放中变化
+            // 的存量条目,连中继光环一并不画,不留空动画痕迹。
+            show_bee = topo_anim::effect_shows_bee(m_anim_effect, ev.is_rf);
+            show_photon = topo_anim::effect_shows_photon(m_anim_effect,
+                                                         ev.is_rf)
+                && anim_on_tree_edge(m_state, ev.src_tei, ev.dst_tei);
+            if (!show_bee && !show_photon) continue;
+        }
         // 中继出发光环:中继节点先亮一圈紫环再出发,表明本跳由它转发
         if (ev.is_relay && t < 0.45) {
             const qreal rt = t / 0.45;
@@ -1137,7 +1223,7 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
             const qreal rr = node_w * (0.30 + 0.42 * rt);
             p.drawEllipse(sit.value(), rr, rr * node_h / node_w);
         }
-        if (ev.kind == TopoFrameAnimKind::Broadcast) {
+        if (is_broadcast) {
             draw_megaphone(p, sit.value() + Geom::horn_offset(),
                            t, Geom::kHornSize);
             if (ev.is_relay)
@@ -1147,19 +1233,8 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                               a.merged_count, Geom::kBadgeR);
             continue;
         }
-        auto dit = m_pos.constFind(ev.dst_tei);
-        if (dit == m_pos.constEnd()) continue;
-        const QPointF from = sit.value(), to = dit.value();
-        // 按媒介分派:蜜蜂是无线信道动画(速度不变),光子代表
-        // 载波信道发出;效果开关决定启用哪一侧,两者即各走各媒介
-        const bool show_bee = topo_anim::effect_shows_bee(m_anim_effect,
-                                                          ev.is_rf);
-        const bool show_photon = topo_anim::effect_shows_photon(
-            m_anim_effect, ev.is_rf);
-        // 光子:光点沿源到目的的网络连线快速移动,多个光点
-        // 等距排布、蜜蜂一趟内走数趟(蜜蜂节奏不变),画在
-        // 蜜蜂之下不遮挡。世界坐标绘制随视图缩放;光点数
-        // 固定封顶,两端淡入淡出,带光尾与亮芯。
+        // 光子:一帧一个光点沿父子连线移动,画在蜜蜂之下不遮挡。
+        // 世界坐标绘制随视图缩放;两端淡入淡出,带光尾与亮芯。
         if (show_photon) {
             const QColor pc = (ev.kind == TopoFrameAnimKind::Ack)
                 ? (ev.ack_outcome == TopoAckOutcome::PbFailed
@@ -1456,7 +1531,8 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_teimac_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_teimac_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     // 列宽适配:各列按内容自适应,邻居表列(索引 7)随全部邻居内容
-    // 自动扩展不封顶(见 rebuild_teimac_table),不拉伸占满剩余宽度
+    // 自动扩展不封顶(重建时增量量宽定宽,见 rebuild_teimac_table),
+    // 不拉伸占满剩余宽度
     // ——内容只有 "-" 时拉满会空出一大片。手动适配(适应视图)后改定宽
     // 并记住,重建时保持。不能在这里对第 7 列调 setSectionResizeMode:
     // 此时模型还是空的(表头在 rebuild_teimac_table() 里才建),Qt 6.4.2
@@ -1644,7 +1720,7 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     top_lay->addWidget(m_layout_combo);
     top_lay->addWidget(new QLabel(trl::L("动画效果:"), this));
     m_anim_combo = new QComboBox(this);
-    m_anim_combo->setToolTip(trl::L("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、载波帧光点沿网络连线快速移动,中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随"));
+    m_anim_combo->setToolTip(trl::L("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、载波帧光点沿网络连线快速移动(非父子站点间无连线,不画光点),中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随"));
     m_anim_combo->addItem(trl::L("关"),
                           int(topo_anim::TopoAnimEffect::Off));
     m_anim_combo->addItem(trl::L("蜜蜂(无线)"),
@@ -1869,9 +1945,10 @@ void TopoWindow::fit_tables_once() {
         QHeaderView* hh = view->horizontalHeader();
         const int cols = hh->count();
         if (cols <= 0) continue;
-        // TEI-MAC 表第 7 列(邻居表):平时随全部邻居内容自动扩展不封顶;
-        // 手动适配时改 Interactive 量一次内容宽并记住宽度,
-        // 后续重建保持定宽,下次手动适配再重测(只随手动点击调整一次,
+        // TEI-MAC 表第 7 列(邻居表):平时随全部邻居内容自动扩展不封顶
+        // (重建时增量量宽,Interactive 定宽);手动适配时量一次内容宽
+        // 并记住宽度(代理纯文本度量,不建富文本文档),后续重建保持
+        // 定宽,下次手动适配再重测(只随手动点击调整一次,
         // 不跟随刷新自适应)。
         const bool is_teimac_col7 = (view == m_teimac_table && cols > int(TeiMacColumn::Neighbors));
         if (is_teimac_col7)
@@ -2511,16 +2588,41 @@ void TopoWindow::rebuild_teimac_table() {
     // 每次重建表头后都重新设置一次,保证列宽策略始终生效。不用 Stretch
     // 占满剩余宽度:内容只有 "-" 时会空出一大片,窗口变宽只多出表右侧
     // 的空白区,表头条在末列收尾(空区不填面色,见 theme 表头样式)。
-    // 例外:手动适配过(m_teimac_col7_fit_width >= 0)时保持 Interactive
-    // 定宽,宽度只随下次手动适配重测。
-    if (m_teimac_table->horizontalHeader()->count() > int(TeiMacColumn::Neighbors)) {
-        if (m_teimac_col7_fit_width >= 0) {
-            m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Interactive);
-            m_teimac_table->horizontalHeader()->resizeSection(int(TeiMacColumn::Neighbors), m_teimac_col7_fit_width);
-        } else {
-            m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::ResizeToContents);
-        }
+    // 列宽不用 ResizeToContents:那会让表头每 200ms 对全行逐格回调
+    // 代理量宽,千节点时是卡顿源。改 Interactive,由本函数增量量宽
+    // 定宽:只量邻居序列变化的行(纯文本分词度量,不建富文本文档),
+    // 未变行复用缓存宽,列宽取可见行最大值(见 m_neighbor_width_cache),
+    // 全部邻居显示、随内容扩展不封顶不变,超出视口横向滚动。
+    // 例外:手动适配过(m_teimac_col7_fit_width >= 0)时保持定宽,
+    // 宽度只随下次手动适配重测,此时不做增量量宽。
+    QHeaderView* hh = m_teimac_table->horizontalHeader();
+    const bool has_col7 = hh->count() > int(TeiMacColumn::Neighbors);
+    const bool col7_auto = m_teimac_col7_fit_width < 0;
+    if (has_col7) {
+        hh->setSectionResizeMode(int(TeiMacColumn::Neighbors),
+                                 QHeaderView::Interactive);
+        if (!col7_auto)
+            hh->resizeSection(int(TeiMacColumn::Neighbors),
+                              m_teimac_col7_fit_width);
     }
+    // 增量量宽状态:字体变了缓存全失效;内边距随风格每轮重算一次
+    const QFont cell_font = m_teimac_table->font();
+    if (col7_auto && m_neighbor_width_font != cell_font.toString()) {
+        m_neighbor_width_font = cell_font.toString();
+        m_neighbor_width_cache.clear();
+        m_neighbor_token_widths.clear();
+    }
+    const int col7_inset = neighbor_cell_inset(
+        m_teimac_table->style(), m_teimac_table, cell_font);
+    const int dash_text_w = neighbor_text_width(QStringLiteral("-"), cell_font);
+    int neighbor_max_text_w = dash_text_w;
+    QSet<quint16> neighbor_seen;
+    auto apply_col7_auto_width = [&] {
+        if (!has_col7 || !col7_auto) return;
+        const int header_w = hh->sectionSizeHint(int(TeiMacColumn::Neighbors));
+        hh->resizeSection(int(TeiMacColumn::Neighbors),
+                          qMax(header_w, neighbor_max_text_w + col7_inset + 8));
+    };
 
     const TopoState* st = nullptr;
     // 历史回放模式读冻结快照,否则读窗口持有的实时展示副本
@@ -2528,7 +2630,10 @@ void TopoWindow::rebuild_teimac_table() {
         auto it = states->constFind(m_current_nid);
         if (it != states->constEnd()) st = &it.value();
     }
-    if (!st) return;
+    if (!st) {
+        apply_col7_auto_width();
+        return;
+    }
 
     const QString search = m_teimac_search->text().trimmed();
     const QHash<quint16, int> levels = st->compute_levels();
@@ -2539,6 +2644,10 @@ void TopoWindow::rebuild_teimac_table() {
         const TopoNode& node = st->nodes.value(tei);
         const QString s_tei = tei == kTeiCco ? QStringLiteral("CCO(1)") : QString::number(tei);
         const QString s_mac = node.mac ? format_mac(node.mac) : QStringLiteral("-");
+        if (!search.isEmpty() &&
+            !s_tei.contains(search, Qt::CaseInsensitive) &&
+            !s_mac.contains(search, Qt::CaseInsensitive))
+            continue;  // 搜索过滤在建邻居 HTML/量宽之前,过滤行不花这份钱
         const QString s_online =
             node.status == NodeStatus::Offline     ? trl::L("离线") :
             node.status == NodeStatus::OnlineGoing ? trl::L("入网中") :
@@ -2567,8 +2676,8 @@ void TopoWindow::rebuild_teimac_table() {
                 QStringList parts;
                 // 全部邻居都显示(已按出现次数降序),列宽随内容自动扩展
                 // 不封顶:折叠成前几个加计数会把内容宽钳在有限值,列无从
-                // 随邻居数扩展。列宽由代理 sizeHint 按全量 HTML 理想宽量,
-                // 不换行;超出视口横向滚动。双击弹窗看明细不变。
+                // 随邻居数扩展。列宽由下方增量量宽按全量邻居定,不换行;
+                // 超出视口横向滚动。双击弹窗看明细不变。
                 parts.reserve(nbs.size());
                 for (int i = 0; i < nbs.size(); ++i) {
                     const quint16 nb = nbs[i];
@@ -2580,6 +2689,33 @@ void TopoWindow::rebuild_teimac_table() {
                                  .arg(color).arg(nb);
                 }
                 s_neighbors = parts.join(QStringLiteral(","));
+                // 增量量宽:邻居序列未变的行复用缓存宽,变化行才量;
+                // 量宽逐 "TEIx" 纯文本分词度量(词宽按邻居 TEI 缓存),
+                // 不建富文本文档。颜色随计数变不影响宽度,不进缓存键。
+                if (col7_auto) {
+                    neighbor_seen.insert(tei);
+                    auto cit = m_neighbor_width_cache.constFind(tei);
+                    int text_w = 0;
+                    if (cit != m_neighbor_width_cache.constEnd() &&
+                        cit->neighbors == nbs) {
+                        text_w = cit->text_width;
+                    } else {
+                        const QFontMetricsF fm(cell_font);
+                        qreal sum = fm.horizontalAdvance(QStringLiteral(","))
+                                    * (nbs.size() - 1);
+                        for (quint16 nb : nbs) {
+                            auto tit = m_neighbor_token_widths.constFind(nb);
+                            if (tit == m_neighbor_token_widths.constEnd())
+                                tit = m_neighbor_token_widths.insert(
+                                    nb, fm.horizontalAdvance(
+                                            QStringLiteral("TEI%1").arg(nb)));
+                            sum += tit.value();
+                        }
+                        text_w = static_cast<int>(sum) + 9;
+                        m_neighbor_width_cache.insert(tei, {nbs, text_w});
+                    }
+                    neighbor_max_text_w = qMax(neighbor_max_text_w, text_w);
+                }
             } else {
                 s_neighbors = QStringLiteral("-");
             }
@@ -2592,11 +2728,6 @@ void TopoWindow::rebuild_teimac_table() {
             : (node.link_type == LinkTypeRf ? trl::L("无线") : trl::L("载波"));
         const QString s_dual = node.rf_capable ? trl::L("是") : trl::L("未见RF");
 
-        if (!search.isEmpty()) {
-            if (!s_tei.contains(search, Qt::CaseInsensitive) &&
-                !s_mac.contains(search, Qt::CaseInsensitive))
-                continue;
-        }
         QList<QStandardItem*> row;
         auto* tei_item = new QStandardItem(s_tei);
         tei_item->setData(tei, Qt::UserRole);  // 双击邻居表时取 STA TEI
@@ -2638,6 +2769,20 @@ void TopoWindow::rebuild_teimac_table() {
             << new QStandardItem(s_neighbors);
         m_teimac_model->appendRow(row);
     }
+
+    // 缓存修剪:条目远多于本轮可见行时丢弃不在场的(切 NID/搜索收窄
+    // 后旧条目不无限累积;被丢行下次出现重新量一次)
+    if (col7_auto &&
+        m_neighbor_width_cache.size() > neighbor_seen.size() * 2 + 128) {
+        for (auto it = m_neighbor_width_cache.begin();
+             it != m_neighbor_width_cache.end();) {
+            if (!neighbor_seen.contains(it.key()))
+                it = m_neighbor_width_cache.erase(it);
+            else
+                ++it;
+        }
+    }
+    apply_col7_auto_width();
 
     // 恢复水平滚动位置(见函数开头注释)
     m_teimac_table->horizontalScrollBar()->setValue(saved_hscroll);

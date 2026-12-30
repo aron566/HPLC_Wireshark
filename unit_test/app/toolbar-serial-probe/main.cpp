@@ -1,10 +1,14 @@
 /// @file main.cpp
-/// @brief 工具栏彩色多色字体图标 + 串口拔插差集/防抖探针
+/// @brief 工具栏彩色多色字体图标 + 串口拔插差集/防抖 + 主题控件面探针
 /// @details 图标:子集字体加载、每枚举渲染非空且至少两色、禁用转灰降透明、
-///          On 态与 Off 不同、多倍图齐全;菜单栏六菜单与全部子菜单动作
-///          图标非空且菜单栏/下拉真实渲染出彩色图标列。串口:假快照喂差集与防抖状态机
-///          (基线不报/单次变化不报/连续两次一致才报/抖动回退清待确认/
-///          描述变化不算拔插/同报增删)。计数钉在 probe_suite.sh。
+///          On 态与 Off 不同、多倍图齐全。菜单/插件面板/市场按钮等控件
+///          多为按真实口径复刻的渲染样本,只证主题 QSS 与图标在该类控件
+///          上画得对,不证真实对象挂了图标;真实接线另行断言:MCP 与
+///          报文封装菜单链真实启动器源码实例化,主窗口/市场/插件面板
+///          读真实源码断言接线行存在,漏挂即红。串口:假快照喂差集与
+///          防抖状态机(基线不报/单次变化不报/连续两次一致才报/抖动
+///          回退清待确认/描述变化不算拔插/同报增删)。
+///          计数钉在 probe_suite.sh。
 #include <QApplication>
 #include <QImage>
 #include <QSet>
@@ -28,8 +32,13 @@
 #include <QVBoxLayout>
 #include <QTabWidget>
 #include <QHBoxLayout>
+#include <QFile>
+#include <QMouseEvent>
+#include <cmath>
 #include <cstdio>
 
+#include "frame_wrap_launcher.h"
+#include "mcp_launcher.h"
 #include "serialwatch.h"
 #include "theme.h"
 #include "toolbaricons.h"
@@ -129,9 +138,10 @@ int main(int argc, char* argv[]) {
     check(!start.pixmap(QSize(64, 64), QIcon::Disabled).isNull(),
           "icon has 64px disabled pixmap");
 
-    // ---- 菜单栏图标:六个顶层菜单(捕获/分析/工具/MCP/帮助/插件)与
-    //      全部子菜单动作同挂彩色图标,动作图标非空且有不透明像素;
-    //      深浅主题下菜单栏与下拉真实渲染出彩色图标列(勾选动作亦然) ----
+    // ---- 菜单栏图标渲染(复刻样本,非真实接线):按真实菜单结构自建
+    //      六个顶层菜单与子菜单动作并自挂图标,只证深浅主题下菜单栏
+    //      与下拉渲染出彩色图标列(勾选动作亦然);真实对象是否漏挂
+    //      由下方真实启动器实例化与源码接线断言覆盖 ----
     {
         struct MenuSpec {
             const char* title;
@@ -554,7 +564,7 @@ int main(int argc, char* argv[]) {
                   QStringLiteral("COM3 - USB Serial Port")) + 28,
               "combo width leaves drop-down arrow room for text");
         check(!btn->icon().isNull() && btn->iconSize() == QSize(18, 18),
-              "market primary button carries color icon");
+              "replicated primary button carries color icon");
     }
 
 
@@ -740,8 +750,9 @@ int main(int argc, char* argv[]) {
         menu2.hide();
     }
 
-    // ---- 插件面板:五类页签图标 + 统计条图标 + 报表主按钮图标,
-    //      深浅真实渲染页签栏与按钮有彩色像素 ----
+    // ---- 插件面板渲染(复刻样本,非真实接线):自建五类页签/统计条/
+    //      报表主按钮,只证深浅主题下页签栏与按钮有彩色像素、窄宽
+    //      多标签滚动按钮出现;真实面板接线见源码断言 ----
     for (int theme_i = 0; theme_i < 2; ++theme_i) {
         theme::apply(QString::fromLatin1(theme_i == 0 ? "dark" : "light"));
         QWidget host;
@@ -826,6 +837,182 @@ int main(int argc, char* argv[]) {
             narrow.grab().save(shot + (theme_i == 0 ? "-dark.png"
                                                     : "-light.png"));
         narrow.hide();
+    }
+
+    // ---- 主按钮状态对比:悬停/按下底色须留在强调色深浅档,白字
+    //      对比 >=4.5(曾借普通按钮浅底,浅色悬停白字浅底文字消失);
+    //      禁用透明底且文字墨与底可分辨 ----
+    {
+        auto luminance = [](QRgb px) {
+            auto lin = [](int v) {
+                const double c = v / 255.0;
+                return c <= 0.03928 ? c / 12.92
+                                    : std::pow((c + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * lin(qRed(px)) + 0.7152 * lin(qGreen(px))
+                + 0.0722 * lin(qBlue(px));
+        };
+        auto contrast = [&](QRgb a, QRgb b) {
+            const double hi = qMax(luminance(a), luminance(b));
+            const double lo = qMin(luminance(a), luminance(b));
+            return (hi + 0.05) / (lo + 0.05);
+        };
+        for (const char* name : {"dark", "light"}) {
+            theme::apply(QString::fromLatin1(name));
+            QWidget w;
+            auto* lay = new QVBoxLayout(&w);
+            auto* btn = new QPushButton(QStringLiteral("Install"), &w);
+            btn->setProperty("primaryButton", true);
+            lay->addWidget(btn);
+            w.resize(320, 90);
+            w.show();
+            app.processEvents();
+            const QRect br = btn->geometry();
+            auto face = [&]() {
+                const QImage img = w.grab().toImage();
+                return img.pixel(br.left() + 3, br.center().y());
+            };
+            const QRgb normal = face();
+            // 悬停态走真实鼠标事件(offscreen 无指针,WA_UnderMouse
+            // 直写会被事件循环清掉):进入加移动置 underMouse
+            btn->setMouseTracking(true);
+            const QPoint local = btn->rect().center();
+            QEnterEvent enter(QPointF(local), QPointF(local),
+                              QPointF(btn->mapToGlobal(local)));
+            QApplication::sendEvent(btn, &enter);
+            QMouseEvent move(QEvent::MouseMove, QPointF(local),
+                             QPointF(btn->mapToGlobal(local)),
+                             Qt::NoButton, Qt::NoButton,
+                             Qt::NoModifier);
+            QApplication::sendEvent(btn, &move);
+            btn->update();
+            app.processEvents();
+            const QRgb hover = face();
+            std::printf("primary %s hover=%02x%02x%02x contrast=%.2f\n",
+                        name, qRed(hover), qGreen(hover), qBlue(hover),
+                        contrast(hover, qRgb(0xFF, 0xFF, 0xFF)));
+            check(hover != normal
+                      && contrast(hover, qRgb(0xFF, 0xFF, 0xFF)) >= 4.5,
+                  "primary button hover keeps white text readable");
+            btn->setDown(true);
+            app.processEvents();
+            const QRgb pressed = face();
+            std::printf("primary %s pressed=%02x%02x%02x contrast=%.2f\n",
+                        name, qRed(pressed), qGreen(pressed),
+                        qBlue(pressed),
+                        contrast(pressed, qRgb(0xFF, 0xFF, 0xFF)));
+            check(pressed != hover
+                      && contrast(pressed, qRgb(0xFF, 0xFF, 0xFF)) >= 4.5,
+                  "primary button pressed keeps white text readable");
+            btn->setDown(false);
+            QEvent leave(QEvent::Leave);
+            QApplication::sendEvent(btn, &leave);
+            btn->setEnabled(false);
+            app.processEvents();
+            const QImage img = w.grab().toImage();
+            const QRgb bg = img.pixel(2, 2);
+            double ink = 0.0;
+            for (int y = br.top() + 3; y < br.bottom() - 2; ++y)
+                for (int x = br.left() + 3; x < br.right() - 2; ++x)
+                    ink = qMax(ink, contrast(img.pixel(x, y), bg));
+            std::printf("primary %s disabled ink contrast=%.2f\n",
+                        name, ink);
+            check(ink >= 2.0,
+                  "primary button disabled text distinguishable from bg");
+        }
+    }
+
+    // ---- 真实接线(实例化):MCP 与报文封装菜单链真实启动器源码,
+    //      菜单与动作由真实代码创建并挂图标,漏挂即红 ----
+    {
+        theme::apply(QStringLiteral("dark"));
+        QMainWindow mw;
+        McpLauncher launcher(&mw);
+        QMenu* mcp_menu = launcher.setup_menu(mw.menuBar(), &mw);
+        auto icon_ok = [](const QIcon& icon) {
+            int opaque = 0, colors = 0;
+            qint64 alpha_sum = 0;
+            image_stats(icon.pixmap(QSize(32, 32)).toImage(),
+                        &opaque, &colors, &alpha_sum);
+            return !icon.isNull() && opaque > 32 * 32 / 20 && colors >= 2;
+        };
+        check(mcp_menu != nullptr && icon_ok(mcp_menu->menuAction()->icon()),
+              "real MCP menu exists with color icon");
+        int mcp_actions = 0;
+        for (QAction* act : mcp_menu->actions()) {
+            if (act->isSeparator()) continue;
+            ++mcp_actions;
+            check(icon_ok(act->icon()),
+                  "real MCP submenu action carries color icon");
+        }
+        check(mcp_actions == 4, "real MCP menu has four actions");
+        QMenu* tools_menu = mw.menuBar()->addMenu(QStringLiteral("Tools"));
+        frame_wrap::add_to_menu(tools_menu, &mw);
+        check(tools_menu->actions().size() == 1
+                  && icon_ok(tools_menu->actions().first()->icon()),
+              "real frame wrap action exists with color icon");
+    }
+
+    // ---- 真实接线(源码断言):主窗口/市场/插件面板不实例化(依赖
+    //      整套应用与插件引擎),读真实源码断言图标与主按钮接线行
+    //      存在;复刻样本自挂图标绿了不算数,真实处漏挂在此变红 ----
+    {
+        auto read_source = [](const char* rel) {
+            QFile f(QStringLiteral(BPLC_REPO_DIR "/")
+                    + QString::fromLatin1(rel));
+            if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+                return QString();
+            return QString::fromUtf8(f.readAll());
+        };
+        auto wiring = [&](const QString& src, const char* rel,
+                          const QList<const char*>& lines) {
+            check(!src.isEmpty(), "real source readable for wiring assert");
+            for (const char* line : lines) {
+                const bool present =
+                    src.contains(QString::fromLatin1(line));
+                if (!present)
+                    std::printf("missing wiring in %s: %s\n", rel, line);
+                check(present, "real wiring line present");
+            }
+        };
+        wiring(read_source("src/app/mainwindow.cpp"),
+               "src/app/mainwindow.cpp",
+               {"menu_capture->setIcon(toolbar_icons::icon(ToolbarIcon::CaptureMenu))",
+                "menu_analyze->setIcon(toolbar_icons::icon(ToolbarIcon::AnalyzeMenu))",
+                "menu_tools->setIcon(toolbar_icons::icon(ToolbarIcon::ToolsMenu))",
+                "menu_help->setIcon(toolbar_icons::icon(ToolbarIcon::HelpMenu))",
+                "menu_plugin->setIcon(toolbar_icons::icon(ToolbarIcon::PluginMenu))",
+                "set_act_icon(act_start, ToolbarIcon::Start)",
+                "set_act_icon(act_stop, ToolbarIcon::Stop)",
+                "set_act_icon(act_pause, ToolbarIcon::Pause)",
+                "set_act_icon(act_clear, ToolbarIcon::Clear)",
+                "set_act_icon(act_export, ToolbarIcon::Export)",
+                "set_act_icon(act_filt, ToolbarIcon::Apply)",
+                "set_act_icon(m_act_timeline, ToolbarIcon::Timeline)",
+                "set_act_icon(m_act_timeline_float, ToolbarIcon::ScopeDetached)",
+                "set_act_icon(act_check, ToolbarIcon::Update)",
+                "set_act_icon(act_about, ToolbarIcon::About)",
+                "act_dir->setIcon(toolbar_icons::icon(ToolbarIcon::PluginDir))",
+                "act_market->setIcon(toolbar_icons::icon(ToolbarIcon::PluginMarket))",
+                "m_act_show_plugin->setIcon(toolbar_icons::icon(ToolbarIcon::PluginPanel))",
+                "m_plugin_tabs->setUsesScrollButtons(true)",
+                "m_plugin_tabs->setElideMode(Qt::ElideNone)",
+                "m_plugin_tabs->addTab(panel, toolbar_icons::icon(tab_icon),",
+                "ptype == QLatin1String(\"topo\")   ? ToolbarIcon::Topology",
+                "ptype == QLatin1String(\"replay\") ? ToolbarIcon::Refresh",
+                "ptype == QLatin1String(\"diag\")   ? ToolbarIcon::AnalyzeMenu",
+                "ptype == QLatin1String(\"report\") ? ToolbarIcon::Export"});
+        wiring(read_source("src/plugin/market/market_dialog.cpp"),
+               "src/plugin/market/market_dialog.cpp",
+               {"btn_icon(m_btn_install, ToolbarIcon::Install)",
+                "m_btn_install->setProperty(\"primaryButton\", true)",
+                "btn_icon(m_btn_uninstall, ToolbarIcon::Uninstall)"});
+        wiring(read_source("src/plugin/app_integration/plugin_panels.cpp"),
+               "src/plugin/app_integration/plugin_panels.cpp",
+               {"stats_icon->setPixmap(toolbar_icons::render(ToolbarIcon::PluginPanel, 18))",
+                "m_stats->setProperty(\"panelTitle\", true)",
+                "m_btn->setIcon(toolbar_icons::icon(ToolbarIcon::Export))",
+                "m_btn->setProperty(\"primaryButton\", true)"});
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
