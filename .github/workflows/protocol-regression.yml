@@ -39,7 +39,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.11.3'
-          modules: 'qtserialport'
+          modules: 'qtserialport qtsvg'
           cache: true
 
       - name: Hard-only source convention checks
@@ -747,7 +747,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.11.3'
-          modules: 'qtserialport'
+          modules: 'qtserialport qtsvg'
           cache: true
 
       - name: Qt symlink farm (QT_ROOT for unit_test build scripts)
@@ -838,7 +838,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.11.3'
-          modules: 'qtserialport'
+          modules: 'qtserialport qtsvg'
           cache: true
 
       - name: Qt symlink farm (QT_ROOT for unit_test build scripts)
@@ -884,7 +884,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.11.3'
-          modules: 'qtserialport'
+          modules: 'qtserialport qtsvg'
           cache: true
 
       - name: Qt symlink farm (QT_ROOT for unit_test build scripts)
@@ -987,7 +987,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.11.3'
-          modules: 'qtserialport'
+          modules: 'qtserialport qtsvg'
           cache: true
 
       - name: Qt symlink farm (QT_ROOT for unit_test build scripts)
@@ -1096,7 +1096,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.11.3'
-          modules: 'qtserialport'
+          modules: 'qtserialport qtsvg'
           cache: true
       - name: Build MCP server tool and run smoke
         run: |

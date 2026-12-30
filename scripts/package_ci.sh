@@ -30,6 +30,12 @@ rm -rf symbols_tmp
 echo "== 2/3 windeployqt 收集运行时"
 windeployqt --release --no-translations --no-system-d3d-compiler \
     release/BPLC_STA_Monitor.exe
+# Qlementine 主题经 QSvgRenderer 渲染图标,主程序链接 Qt6Svg.dll;
+# windeployqt 应随导入表收集,缺了目标机起不来,硬查。
+if [ ! -f release/Qt6Svg.dll ]; then
+    echo "::error::windeployqt 未收集 Qt6Svg.dll(Qlementine 依赖)"
+    exit 1
+fi
 # 防 config.ini 被打包:用户配置文件永不属于安装包(升级时旧配置保留)
 rm -f release/config.ini
 # 运行期产物: 程序启动时会在 exe 同目录建 logs/(QsLog 日志目录) 与

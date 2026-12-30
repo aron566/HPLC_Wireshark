@@ -87,7 +87,7 @@ jobs:
           version: '6.11.3'
           arch: 'win64_mingw'
           tools: 'tools_mingw1310'
-          modules: 'qtserialport'
+          modules: 'qtserialport qtsvg'
           # Qt 6.11 起 Windows 仓库改成分编译器子目录(qt6_6113/qt6_6113_mingw/),
           # aqtinstall 3.3.0(默认)不认新布局会报 "Failed to locate XML data"。
           # 修复已合入上游(miurahr/aqtinstall#1000)但未发布,先从 master 指定提交安装,
@@ -288,7 +288,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.11.3'
-          modules: 'qtserialport'
+          modules: 'qtserialport qtsvg'
           cache: true
 
       - name: 安装构建依赖
@@ -348,6 +348,7 @@ jobs:
             [ ! -e "squashfs-root/usr/lib/$lib" ] || { echo "::error::AppImage 不应含系统库 $lib"; exit 1; }
           done
           [ -f squashfs-root/usr/lib/libQt6Core.so.6 ] || { echo "::error::AppImage 缺 Qt 主库 libQt6Core.so.6"; exit 1; }
+          [ -f squashfs-root/usr/lib/libQt6Svg.so.6 ] || { echo "::error::AppImage 缺 libQt6Svg.so.6(Qlementine 依赖)"; exit 1; }
           echo "AppImage 系统库已剔除,Qt 主库在"
           # 模拟挂载点只读:解开后的树全部去写权限,再离屏启动
           chmod -R a-w squashfs-root
@@ -412,6 +413,7 @@ jobs:
             [ ! -e "$T/usr/lib/$lib" ] || { echo "::error::压缩包仍带系统库 $lib"; exit 1; }
           done
           [ -f "$T/usr/lib/libQt6Core.so.6" ] || { echo "::error::压缩包缺 Qt 主库"; exit 1; }
+          [ -f "$T/usr/lib/libQt6Svg.so.6" ] || { echo "::error::压缩包缺 libQt6Svg.so.6(Qlementine 依赖)"; exit 1; }
           [ -f "$T/usr/lib/libgpg-error.so.0" ] || { echo "::error::压缩包缺 libgpg-error.so.0(精简系统上起不来)"; exit 1; }
           # 去掉 install-qt-action 设的 Qt 库路径,只用包内 usr/lib + 系统库解析
           for f in usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/hplc_mcp_server usr/bin/crashpad_handler \
@@ -549,7 +551,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.11.3'
-          modules: 'qtserialport'
+          modules: 'qtserialport qtsvg'
           cache: true
 
       - name: 安装构建依赖
