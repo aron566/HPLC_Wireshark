@@ -326,7 +326,8 @@ struct HudEntry {
 };
 
 /// @brief 帧动画进度 HUD:画布左上角圆角面板,在途动画逐条堆叠,
-///        每条一行源/目的 TEI、媒介/频段/帧长、进度条与百分比;
+///        每条源/目的 TEI、媒介/频段/帧长、发的什么帧(MSDU 概要名)
+///        与关键字段、进度条与百分比;
 ///        最多显示 5 条,超出以「+N 条」收尾
 /// @details 在屏幕坐标绘制(paint_animations 调用时画笔已做世界变换,
 ///          这里 resetTransform 回到控件坐标,不随缩放平移移动)。
@@ -344,8 +345,8 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
     for (const HudEntry& e : entries)
         any_mac = any_mac || !e.src_mac.isEmpty() || !e.dst_mac.isEmpty();
     const qreal margin = 14.0;
-    const qreal w = any_mac ? 330.0 : 264.0;
-    const qreal title_h = 22.0, row_h = any_mac ? 54.0 : 38.0;
+    const qreal w = any_mac ? 384.0 : 364.0;
+    const qreal title_h = 22.0, row_h = any_mac ? 70.0 : 54.0;
     const int overflow = total - int(entries.size());
     const qreal footer_h = overflow > 0 ? 18.0 : 6.0;
     const qreal h = title_h + row_h * entries.size() + footer_h;
@@ -428,6 +429,35 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
         p.drawText(row, Qt::AlignRight | Qt::AlignVCenter,
                    meta.join(QStringLiteral(" \u00b7 ")));
 
+        // 发的什么帧:MSDU 概要名(左,过长省略)+ 关键字段(右);
+        // ACK 无 MSDU 时关键字段位显确认结果
+        {
+            f.setPixelSize(11);
+            f.setBold(true);
+            p.setFont(f);
+            QString detail = ev.msdu_detail;
+            if (ev.kind == TopoFrameAnimKind::Ack && detail.isEmpty())
+                detail = (ev.ack_outcome == TopoAckOutcome::PbFailed)
+                    ? trl::L("有 PB 没收对")
+                    : (ev.ack_outcome == TopoAckOutcome::AllOk)
+                        ? trl::L("全部收对") : QString();
+            const qreal detail_w = detail.isEmpty() ? 0.0
+                : p.fontMetrics().horizontalAdvance(detail) + 8.0;
+            p.setPen(QColor(140, 220, 170));
+            const QString label = p.fontMetrics().elidedText(
+                ev.frame_label, Qt::ElideRight, int(w - 24 - detail_w));
+            p.drawText(QRectF(box.left() + 12, y + 19, w - 24 - detail_w, 14),
+                       Qt::AlignLeft | Qt::AlignVCenter, label);
+            if (!detail.isEmpty()) {
+                f.setPixelSize(10);
+                f.setBold(false);
+                p.setFont(f);
+                p.setPen(QColor(170, 190, 210));
+                p.drawText(QRectF(box.left() + 12, y + 19, w - 24, 14),
+                           Qt::AlignRight | Qt::AlignVCenter, detail);
+            }
+        }
+
         // 源/目的 MAC(开关开且取得到时一行小字,取不到的一侧留空)
         if (any_mac) {
             f.setPixelSize(10);
@@ -439,12 +469,12 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
             if (!e.src_mac.isEmpty()) macs << e.src_mac;
             if (!e.dst_mac.isEmpty()) macs << e.dst_mac;
             const QString mac_line = macs.join(QStringLiteral(" \u2192 "));
-            p.drawText(QRectF(box.left() + 12, y + 19, w - 24, 14),
+            p.drawText(QRectF(box.left() + 12, y + 35, w - 24, 14),
                        Qt::AlignLeft | Qt::AlignVCenter, mac_line);
         }
 
         // 进度条 + 百分比
-        const qreal bar_y = y + (any_mac ? 41 : 25);
+        const qreal bar_y = y + (any_mac ? 57 : 41);
         const QRectF bar(box.left() + 12, bar_y, w - 24 - 42, 4);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(43, 56, 70,
@@ -628,6 +658,8 @@ struct I18nRegTopoWindow {
         trl::register_en("HUD 中显示源/目的 MAC 地址",
                          "Show source/destination MAC addresses in the HUD");
         trl::register_en("HUD 透明度:", "HUD opacity:");
+        trl::register_en("有 PB 没收对", "Some PBs failed");
+        trl::register_en("全部收对", "All PBs OK");
         trl::register_en("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)",
                          "HUD panel opacity (30%-100%; text and progress bars stay opaque)");
         trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭(信标与网间协调算广播)/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回;播放中缩放平移动画随节点跟随", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning as a green or red bee; animation follows zoom and pan with the nodes");

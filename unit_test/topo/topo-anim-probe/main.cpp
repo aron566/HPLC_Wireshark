@@ -726,6 +726,46 @@ void test_hud() {
     check(hud_scaled_alpha(170, 30) < hud_panel_alpha(30)
               && hud_scaled_alpha(170, 100) == 254,
           "hud opacity scaled alpha follows panel");
+    // MSDU 关键字段串:只列真有字段,哨兵不臆测,无 MSDU 为空
+    topo_anim::HudMsduFields mf;
+    check(topo_anim::hud_msdu_detail(mf).isEmpty(),
+          "hud msdu detail empty without msdu");
+    mf.present = true;
+    mf.mme_type = 0x0008;
+    mf.seq_valid = true;
+    mf.msdu_seq = 42;
+    mf.total_len = 128;
+    mf.route_hops_left = 3;
+    check(topo_anim::hud_msdu_detail(mf)
+              == QStringLiteral("MMe 0x0008 \u00b7 seq 42 \u00b7 128B \u00b7 hops 3"),
+          "hud msdu detail mme fields");
+    topo_anim::HudMsduFields af;
+    af.present = true;
+    af.business_id = 0x123;
+    af.app_packet_type = 2;
+    af.cascade = true;
+    check(topo_anim::hud_msdu_detail(af)
+              == QStringLiteral("BID 0x123 \u00b7 APP 2 \u00b7 cascade"),
+          "hud msdu detail app fields");
+    // 帧名/关键字段经分类链带入动画事件;无 MSDU 回落帧型名
+    PacketEntry named = frame(MpduFrameType::Sof, 1, 5);
+    named.msdu.present = true;
+    named.msdu.summary = QStringLiteral("MMeDiscoverNodeList");
+    named.msdu.mme_type = 0x0008;
+    named.msdu.msdu_seq = 7;
+    named.msdu.total_len = 96;
+    const auto named_ev = make_topo_frame_input(named).anim_events;
+    check(named_ev.size() == 1
+              && named_ev[0].frame_label
+                     == QStringLiteral("MMeDiscoverNodeList")
+              && named_ev[0].msdu_detail.contains(QStringLiteral("seq 7")),
+          "hud frame label from msdu summary");
+    const auto bare_ev = make_topo_frame_input(
+        frame(MpduFrameType::Sof, 1, 5)).anim_events;
+    check(bare_ev.size() == 1
+              && bare_ev[0].frame_label == QStringLiteral("SOF")
+              && bare_ev[0].msdu_detail.isEmpty(),
+          "hud frame label falls back to mpdu type");
 }
 
 }  // namespace
