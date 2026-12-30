@@ -1034,7 +1034,11 @@ int main(int argc, char* argv[]) {
                 "btn_icon(btn_refresh, ToolbarIcon::Refresh)",
                 "btn_icon(btn_close, ToolbarIcon::Close)",
                 "btn_icon(btn, ToolbarIcon::Update)",
-                "btn_icon(save, ToolbarIcon::Save)"});
+                "btn_icon(save, ToolbarIcon::Save)",
+                "card->setGeometry(m_list->visualItemRect(it))",
+                "connect(m_list->verticalScrollBar(), &QScrollBar::valueChanged",
+                "m_list->installEventFilter(this)",
+                "f.setPixelSize(f.pixelSize() + 6)"});
         wiring(read_source("src/app/theme.cpp"),
                "src/app/theme.cpp",
                {"self->styleHint(QStyle::SH_UnderlineShortcut, item, widget)",

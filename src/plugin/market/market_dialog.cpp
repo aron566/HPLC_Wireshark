@@ -8,6 +8,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -25,11 +26,13 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTabWidget>
 #include <QTextBrowser>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -315,6 +318,11 @@ void PluginMarketDialog::setup_ui() {
             [this](QListWidgetItem*, QListWidgetItem*) {
                 on_selection_changed();
             });
+    // 卡片几何手动同步的触发面:滚动改变条目矩形,列表尺寸变化
+    // 改变条目宽度(见 sync_card_geometries)
+    connect(m_list->verticalScrollBar(), &QScrollBar::valueChanged, this,
+            [this](int) { sync_card_geometries(); });
+    m_list->installEventFilter(this);
     lv->addWidget(m_list, 1);
     split->addWidget(left);
 
@@ -326,7 +334,12 @@ void PluginMarketDialog::setup_ui() {
     m_d_name = new QLabel(detail);
     {
         QFont f = m_d_name->font();
-        f.setPointSize(f.pointSize() + 4);
+        // Qlementine 应用字体是像素字号(pointSize 为 -1),直接 +4
+        // 会得到 3pt 极小字;按字号种类分别放大
+        if (f.pixelSize() > 0)
+            f.setPixelSize(f.pixelSize() + 6);
+        else
+            f.setPointSize(f.pointSize() + 4);
         f.setBold(true);
         m_d_name->setFont(f);
     }
@@ -655,6 +668,24 @@ void PluginMarketDialog::rebuild_list() {
     }
     m_status->setText(trl::L("%1 个插件").arg(m_rows.size()));
     update_detail();
+    sync_card_geometries();
+    // 条目矩形在列表完成一轮布局后才稳定,再同步一次
+    QTimer::singleShot(0, this, [this] { sync_card_geometries(); });
+}
+
+void PluginMarketDialog::sync_card_geometries() {
+    if (!m_list) return;
+    for (int i = 0; i < m_list->count(); ++i) {
+        QListWidgetItem* it = m_list->item(i);
+        QWidget* card = m_list->itemWidget(it);
+        if (card) card->setGeometry(m_list->visualItemRect(it));
+    }
+}
+
+bool PluginMarketDialog::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_list && event->type() == QEvent::Resize)
+        QTimer::singleShot(0, this, [this] { sync_card_geometries(); });
+    return QDialog::eventFilter(watched, event);
 }
 
 void PluginMarketDialog::on_selection_changed() {

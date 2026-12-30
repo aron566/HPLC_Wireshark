@@ -69,6 +69,12 @@ private:
     };
 
     void setup_ui();
+    /// @brief 把卡片控件几何同步到条目矩形
+    /// @details Qlementine 样式下 QListWidget 不给条目控件落几何
+    ///          (实测控件恒 0x0、卡片整片空白,原深/浅主题正常),
+    ///          故重建/滚动/列表尺寸变化后手动同步,四主题同口径。
+    void sync_card_geometries();
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void refresh_installed();
     QString category_name(const QString& cat) const;
     QString source_label(const QString& source) const;
