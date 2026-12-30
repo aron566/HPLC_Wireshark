@@ -497,30 +497,43 @@ void MainWindow::build_ui() {
     statusBar()->addWidget(m_status_mid, 1);
     statusBar()->addPermanentWidget(m_status_right, 2);
 
+    // 菜单栏各菜单与子菜单动作同挂彩色多色字体图标(与工具栏同枚举)
+    auto set_act_icon = [](QAction* act, ToolbarIcon which) {
+        act->setIcon(toolbar_icons::icon(which));
+    };
     auto* menu_capture = menuBar()->addMenu(trl::L("捕获(&C)"));
+    menu_capture->setIcon(toolbar_icons::icon(ToolbarIcon::CaptureMenu));
     auto* act_start = menu_capture->addAction(trl::L("开始"));
+    set_act_icon(act_start, ToolbarIcon::Start);
     act_start->setShortcut(QKeySequence("Ctrl+E"));
     connect(act_start, &QAction::triggered, this, &MainWindow::on_start);
     auto* act_stop = menu_capture->addAction(trl::L("停止"));
+    set_act_icon(act_stop, ToolbarIcon::Stop);
     act_stop->setShortcut(QKeySequence("Ctrl+."));
     connect(act_stop, &QAction::triggered, this, &MainWindow::on_stop);
     auto* act_pause = menu_capture->addAction(trl::L("暂停"));
+    set_act_icon(act_pause, ToolbarIcon::Pause);
     act_pause->setShortcut(QKeySequence("Ctrl+P"));
     act_pause->setCheckable(true);
     connect(act_pause, &QAction::toggled, this, &MainWindow::on_pause);
     menu_capture->addSeparator();
     auto* act_clear = menu_capture->addAction(trl::L("清空"));
+    set_act_icon(act_clear, ToolbarIcon::Clear);
     act_clear->setShortcut(QKeySequence("Ctrl+L"));
     connect(act_clear, &QAction::triggered, this, &MainWindow::on_clear);
     menu_capture->addSeparator();
     auto* act_export = menu_capture->addAction(trl::L("导出..."));
+    set_act_icon(act_export, ToolbarIcon::Export);
     connect(act_export, &QAction::triggered, this, &MainWindow::on_export);
 
     auto* menu_analyze = menuBar()->addMenu(trl::L("分析(&A)"));
+    menu_analyze->setIcon(toolbar_icons::icon(ToolbarIcon::AnalyzeMenu));
     auto* act_filt = menu_analyze->addAction(trl::L("应用显示过滤器"));
+    set_act_icon(act_filt, ToolbarIcon::Apply);
     act_filt->setShortcut(QKeySequence("Ctrl+F"));
     connect(act_filt, &QAction::triggered, this, &MainWindow::on_apply_filter);
     m_act_timeline = menu_analyze->addAction(trl::L("信道时间轴"));
+    set_act_icon(m_act_timeline, ToolbarIcon::Timeline);
     m_act_timeline->setCheckable(true);
     m_act_timeline->setChecked(m_timeline_dock && m_timeline_dock->isVisible());
     connect(m_act_timeline, &QAction::toggled, this, [this](bool on) {
@@ -528,6 +541,7 @@ void MainWindow::build_ui() {
         appcfg::set_channel_timeline(on);
     });
     m_act_timeline_float = menu_analyze->addAction(trl::L("信道示波器独立展开"));
+    set_act_icon(m_act_timeline_float, ToolbarIcon::ScopeDetached);
     m_act_timeline_float->setCheckable(true);
     m_act_timeline_float->setChecked(m_timeline_dock && m_timeline_dock->isFloating());
     connect(m_act_timeline_float, &QAction::toggled, this, [this](bool on) {
@@ -542,13 +556,16 @@ void MainWindow::build_ui() {
 
     // ---- 工具菜单:报文封装;MCP 相关项单独一个 MCP 菜单 ----
     auto* menu_tools = menuBar()->addMenu(trl::L("工具(&T)"));
+    menu_tools->setIcon(toolbar_icons::icon(ToolbarIcon::ToolsMenu));
     frame_wrap::add_to_menu(menu_tools, this);
     m_mcp_launcher = new McpLauncher(this);
     m_mcp_launcher->setup_menu(menuBar(), this);
 
     // ---- 帮助菜单:检查更新 / 关于 ----
     auto* menu_help = menuBar()->addMenu(trl::L("帮助(&H)"));
+    menu_help->setIcon(toolbar_icons::icon(ToolbarIcon::HelpMenu));
     auto* act_check = menu_help->addAction(trl::L("检查更新(&U)..."));
+    set_act_icon(act_check, ToolbarIcon::Update);
     connect(act_check, &QAction::triggered, this, [this]() {
         check_for_updates(false);   // 手动检查:无新版本也弹窗告知
     });
@@ -560,6 +577,7 @@ void MainWindow::build_ui() {
     connect(QSimpleUpdater::getInstance(), &QSimpleUpdater::downloadFailed,
             this, &MainWindow::on_download_failed);
     auto* act_about = menu_help->addAction(trl::L("关于(&A)"));
+    set_act_icon(act_about, ToolbarIcon::About);
     connect(act_about, &QAction::triggered, this, [this]() {
         // 关于:作者/作者邮箱/版本;版本号是超链接,点击后在系统默认浏览器打开介绍页。
         // QMessageBox 的文本标签默认 openExternalLinks(true),RichText 里的 <a href>
@@ -1652,14 +1670,18 @@ void MainWindow::setup_plugin_ui() {
     m_plugin_dock->setFeatures(QDockWidget::DockWidgetMovable |
                                QDockWidget::DockWidgetFloatable);
 
-    // 插件菜单
+    // 插件菜单(菜单与动作同挂彩色多色字体图标,与工具栏同枚举)
     auto* menu_plugin = menuBar()->addMenu(trl::L("插件(&G)"));
+    menu_plugin->setIcon(toolbar_icons::icon(ToolbarIcon::PluginMenu));
     auto* act_dir = menu_plugin->addAction(trl::L("插件目录(&D)..."));
+    act_dir->setIcon(toolbar_icons::icon(ToolbarIcon::PluginDir));
     connect(act_dir, &QAction::triggered, this, &MainWindow::on_choose_plugin_dir);
     auto* act_market = menu_plugin->addAction(trl::L("插件市场(&M)..."));
+    act_market->setIcon(toolbar_icons::icon(ToolbarIcon::PluginMarket));
     connect(act_market, &QAction::triggered, this,
             &MainWindow::on_open_plugin_market);
     m_act_show_plugin = menu_plugin->addAction(trl::L("显示插件面板"));
+    m_act_show_plugin->setIcon(toolbar_icons::icon(ToolbarIcon::PluginPanel));
     m_act_show_plugin->setCheckable(true);
     m_act_show_plugin->setChecked(false);
     // 单向绑定:菜单勾选 → dock 显隐。不反向连 visibilityChanged——主窗口

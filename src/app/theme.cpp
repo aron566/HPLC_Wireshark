@@ -16,8 +16,83 @@
 #include <QFile>
 #include <QPalette>
 #include <QColor>
+#include <QPainter>
+#include <QProxyStyle>
+#include <QRegularExpression>
+#include <QStyleOptionMenuItem>
 
 namespace {
+
+/// @brief 菜单栏条目代理样式:图标与标题文字并排绘制
+/// @details Qt 原生菜单栏条目有图标时只画图标不画文字(CE_MenuBarItem
+///          二选一),菜单挂彩色图标后标题会消失;且样式表里只要有
+///          QMenuBar::item 规则,QStyleSheetStyle 就接管条目尺寸与绘制、
+///          不再委托基础样式。故条目规则不写进 QSS(深色上游的三条
+///          QMenuBar::item 规则在 dark_qss() 里剔除),改由本代理样式
+///          按原 QSS 口径绘制:内边距 4px/10px、圆角 6px、选中/按下
+///          柔和选中色底,图标 16px 在左、标题在右。无图标条目走基础样式。
+class MenuBarIconStyle : public QProxyStyle {
+public:
+    MenuBarIconStyle(QStyle* base, const QColor& selected_bg)
+        : QProxyStyle(base), m_selected_bg(selected_bg) {}
+
+    QSize sizeFromContents(ContentsType type, const QStyleOption* option,
+                           const QSize& size,
+                           const QWidget* widget) const override {
+        QSize result = QProxyStyle::sizeFromContents(type, option, size, widget);
+        if (type != CT_MenuBarItem) return result;
+        const auto* item =
+            qstyleoption_cast<const QStyleOptionMenuItem*>(option);
+        if (!item || item->icon.isNull()) return result;
+        const int icon_w = pixelMetric(PM_SmallIconSize, option, widget);
+        QString plain = item->text;
+        plain.remove(QLatin1Char('&'));  // 助记符 & 不占宽
+        const int text_w = item->fontMetrics.horizontalAdvance(plain);
+        result.setWidth(qMax(result.width(), icon_w + 6 + text_w + 20));
+        result.setHeight(qMax(result.height(),
+                              qMax(item->fontMetrics.height() + 8, icon_w + 8)));
+        return result;
+    }
+
+    void drawControl(ControlElement element, const QStyleOption* option,
+                     QPainter* painter,
+                     const QWidget* widget) const override {
+        const auto* item =
+            element == CE_MenuBarItem
+                ? qstyleoption_cast<const QStyleOptionMenuItem*>(option)
+                : nullptr;
+        if (!item || item->icon.isNull()) {
+            QProxyStyle::drawControl(element, option, painter, widget);
+            return;
+        }
+        const bool enabled = item->state & State_Enabled;
+        const bool active = item->state
+            & (State_Selected | State_Sunken | State_Open | State_MouseOver);
+        if (active) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(m_selected_bg);
+            painter->drawRoundedRect(item->rect, 6, 6);
+            painter->restore();
+        }
+        const int icon_w = pixelMetric(PM_SmallIconSize, option, widget);
+        const QRect icon_rect(item->rect.left() + 10,
+                              item->rect.center().y() - icon_w / 2,
+                              icon_w, icon_w);
+        item->icon.paint(painter, icon_rect, Qt::AlignCenter,
+                         enabled ? QIcon::Normal : QIcon::Disabled,
+                         (item->state & State_On) ? QIcon::On : QIcon::Off);
+        const QRect text_rect = item->rect.adjusted(10 + icon_w + 6, 0, -10, 0);
+        drawItemText(painter, text_rect,
+                     Qt::AlignLeft | Qt::AlignVCenter | Qt::TextShowMnemonic,
+                     item->palette, enabled, item->text,
+                     QPalette::WindowText);
+    }
+
+private:
+    QColor m_selected_bg;  ///< 选中/按下底色(同 QSS @CHECKED@)
+};
 
 /// @brief 深色 QSS 本地追加修正(置于上游样式之后):
 ///        下拉弹层选项加内边距与最小行高,outline 清除焦点虚线残留
@@ -323,13 +398,9 @@ QMenu::right-arrow {
 }
 QMenu::separator { height: 1px; background-color: @BORDER@; margin: 5px 10px; }
 QMenuBar { spacing: 2px; padding: 2px 4px; }
-QMenuBar::item {
-  background-color: transparent;
-  border: none;
-  border-radius: 6px;
-  padding: 4px 10px;
-}
-QMenuBar::item:selected, QMenuBar::item:pressed { background-color: @CHECKED@; }
+/* 菜单栏条目不在此写规则:有 QMenuBar::item 规则时样式表样式接管
+   条目绘制且图标/文字二选一,标题会消失;条目改由 MenuBarIconStyle
+   代理样式按原口径(内边距 4px/10px、圆角 6px、选中柔和色)绘制 */
 QToolTip {
   border: 1px solid @BORDER@;
   border-radius: 8px;
@@ -571,11 +642,23 @@ QPalette dark_palette() {
 }
 
 /// @brief 读深色 QSS(资源)并追加本地修正,失败返回空
+/// @details 上游文件保持原样;仅运行时做两处收窄——剔除三条
+///          QMenuBar::item 规则,并把 QWidget::item:selected/hover
+///          两条通用条目规则收窄为 QAbstractItemView::item(原意即
+///          条目视图选中/悬停底色):有任一规则匹配菜单栏条目时样式表
+///          样式接管条目绘制且图标/文字二选一,菜单挂图标后标题消失
+///          (激活/悬停态实测),条目改由 MenuBarIconStyle 绘制。
+///          QMenuBar 本体规则(底色/边框)保留,不影响条目委托。
 QString dark_qss() {
     QFile f(QStringLiteral(":/qdarkstyle/dark/darkstyle.qss"));
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
         return {};
-    return QString::fromUtf8(f.readAll()) + QLatin1String(kDarkExtraQss);
+    QString qss = QString::fromUtf8(f.readAll());
+    qss.remove(QRegularExpression(
+        QStringLiteral(R"(QMenuBar::item[^{]*\{[^}]*\})")));
+    qss.replace(QStringLiteral("QWidget::item:"),
+                QStringLiteral("QAbstractItemView::item:"));
+    return qss + QLatin1String(kDarkExtraQss);
 }
 
 }  // namespace
@@ -594,10 +677,15 @@ void apply(const QString& name) {
     const QString n = (name == QLatin1String("auto")) ? resolve_auto() : name;
 
     QApplication* app = qApp;
-    // 统一 Fusion 基础风格(深/浅均按 Fusion 设计,保证两态一致)
-    app->setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    // 统一 Fusion 基础风格(深/浅均按 Fusion 设计,保证两态一致);
+    // 外包菜单栏条目代理样式(图标+标题并排,选中底同 @CHECKED@),
+    // 须在 setStyleSheet 前安装,样式表样式才以它为基础样式委托条目
+    const bool light = n == QLatin1String("light");
+    app->setStyle(new MenuBarIconStyle(
+        QStyleFactory::create(QStringLiteral("Fusion")),
+        light ? QColor(0xD9, 0xE9, 0xF8) : QColor(0x34, 0x67, 0x92)));
 
-    if (n == QLatin1String("light")) {
+    if (light) {
         // 浅色:调色板统一底色 + 现代圆角覆盖层(不写死控件底色)
         app->setPalette(light_palette());
         app->setStyleSheet(modern_rounded_qss(false));

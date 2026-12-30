@@ -2,10 +2,20 @@
 /// @brief 彩色多色字体图标实现:嵌入子集字体 + 分层叠色绘制
 /// @details 码点表(Material Icons Regular 1.017,Apache-2.0,子集仅含下表):
 ///            pause U+E034 / play_arrow U+E037 / play_circle_filled U+E038
-///            replay U+E042 / stop U+E047 / bar_chart U+E26B(说明页签三柱)
-///            file_upload U+E2C6 / lens U+E3FA / check U+E5CA / sync U+E627
-///            share U+E80D / check_circle U+E86C / delete U+E872
-///            settings U+E8B8 / view_column U+E8EC / hub U+E9F4(星形布局)
+///            replay U+E042 / stop U+E047 / content_copy U+E14D(复制提示词)
+///            wrap_text U+E25B(报文封装) / bar_chart U+E26B(说明页签三柱)
+///            file_upload U+E2C6 / folder_open U+E2C8(插件目录)
+///            lens U+E3FA / sensors U+E51E(捕获菜单) / check U+E5CA
+///            sync U+E627 / share U+E80D / check_circle U+E86C
+///            build U+E869(工具菜单) / delete U+E872
+///            extension U+E87B(插件菜单) / help U+E887(帮助菜单)
+///            info U+E88E(关于) / open_in_new U+E89E(示波器独立展开)
+///            settings U+E8B8 / view_column U+E8EC
+///            timeline U+E922(信道时间轴) / hub U+E9F4(星形布局)
+///            storefront U+EA12(插件市场)
+///            admin_panel_settings U+EF3D(MCP 管理页)
+///            analytics U+EF3E(分析菜单) / smart_toy U+F06C(MCP 菜单)
+///            view_sidebar U+F114(显示插件面板)
 ///          配色为彩色扁平色块(绿/红/琥珀/蓝/紫/青/橙),深浅底均成立;
 ///          图标本体不随主题变色,仅禁用态转灰、选中(On)态加琥珀描边底。
 #include "toolbaricons.h"
@@ -25,17 +35,32 @@ constexpr ushort kPlayArrow = 0xE037;
 constexpr ushort kPlayCircle = 0xE038;
 constexpr ushort kReplay = 0xE042;
 constexpr ushort kStop = 0xE047;
+constexpr ushort kContentCopy = 0xE14D;
+constexpr ushort kWrapText = 0xE25B;
 constexpr ushort kBarChart = 0xE26B;
 constexpr ushort kFileUpload = 0xE2C6;
+constexpr ushort kFolderOpen = 0xE2C8;
 constexpr ushort kLens = 0xE3FA;
+constexpr ushort kSensors = 0xE51E;
 constexpr ushort kCheck = 0xE5CA;
 constexpr ushort kSync = 0xE627;
 constexpr ushort kShare = 0xE80D;
 constexpr ushort kCheckCircle = 0xE86C;  // 备用未用(镂空勾与 check 错位)
+constexpr ushort kBuild = 0xE869;
 constexpr ushort kDelete = 0xE872;
+constexpr ushort kExtension = 0xE87B;
+constexpr ushort kHelp = 0xE887;
+constexpr ushort kInfo = 0xE88E;
+constexpr ushort kOpenInNew = 0xE89E;
 constexpr ushort kSettings = 0xE8B8;
 constexpr ushort kViewColumn = 0xE8EC;
+constexpr ushort kTimeline = 0xE922;
 constexpr ushort kHub = 0xE9F4;
+constexpr ushort kStorefront = 0xEA12;
+constexpr ushort kAdminPanel = 0xEF3D;
+constexpr ushort kAnalytics = 0xEF3E;
+constexpr ushort kSmartToy = 0xF06C;
+constexpr ushort kViewSidebar = 0xF114;
 
 // ---- 扁平色块配色(固定多色,主题切换不重刷) ----
 const QColor kGreen(0x22, 0xC5, 0x5E);
@@ -47,6 +72,7 @@ const QColor kRoseDark(0xBE, 0x12, 0x3C);
 const QColor kBlue(0x25, 0x63, 0xEB);
 const QColor kSky(0x0E, 0xA5, 0xE9);
 const QColor kCyan(0x06, 0xB6, 0xD4);
+const QColor kTeal(0x14, 0xB8, 0xA6);
 const QColor kPurple(0x8B, 0x5C, 0xF6);
 const QColor kWhite(0xFF, 0xFF, 0xFF);
 
@@ -189,6 +215,70 @@ QList<Layer> layers_of(ToolbarIcon which) {
         return {{kViewColumn, kCyan, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.34, 1.0)},
                 {kViewColumn, kBlue, 1.05, 0.0, 0.0, QRectF(0.34, 0.0, 0.32, 1.0)},
                 {kViewColumn, kOrange, 1.05, 0.0, 0.0, QRectF(0.66, 0.0, 0.34, 1.0)}};
+    case ToolbarIcon::CaptureMenu:
+        // sensors 信号波按竖带裁青/绿/橙,中心点落绿带
+        return {{kSensors, kCyan, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.34, 1.0)},
+                {kSensors, kGreen, 1.05, 0.0, 0.0, QRectF(0.34, 0.0, 0.32, 1.0)},
+                {kSensors, kOrange, 1.05, 0.0, 0.0, QRectF(0.66, 0.0, 0.34, 1.0)}};
+    case ToolbarIcon::AnalyzeMenu:
+        return {{kAnalytics, kPurple, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.34, 1.0)},
+                {kAnalytics, kSky, 1.05, 0.0, 0.0, QRectF(0.34, 0.0, 0.32, 1.0)},
+                {kAnalytics, kGreen, 1.05, 0.0, 0.0, QRectF(0.66, 0.0, 0.34, 1.0)}};
+    case ToolbarIcon::ToolsMenu:
+        // 扳手斜置:上半琥珀、下半橙,斜柄两端分色
+        return {{kBuild, kAmber, 1.05},
+                {kBuild, kOrange, 1.05, 0.0, 0.0, QRectF(0.0, 0.55, 1.0, 0.45)}};
+    case ToolbarIcon::McpMenu:
+        return {{kSmartToy, kSky, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.34, 1.0)},
+                {kSmartToy, kPurple, 1.05, 0.0, 0.0, QRectF(0.34, 0.0, 0.32, 1.0)},
+                {kSmartToy, kRose, 1.05, 0.0, 0.0, QRectF(0.66, 0.0, 0.34, 1.0)}};
+    case ToolbarIcon::HelpMenu:
+        // 问号圆左右分天蓝/蓝,问号下点覆琥珀圆
+        return {{kHelp, kSky, 1.08, 0.0, 0.0, QRectF(0.0, 0.0, 0.5, 1.0)},
+                {kHelp, kBlue, 1.08, 0.0, 0.0, QRectF(0.5, 0.0, 0.5, 1.0)},
+                {kLens, kAmber, 0.18, 0.0, 0.27}};
+    case ToolbarIcon::PluginMenu:
+        return {{kExtension, kGreen, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.34, 1.0)},
+                {kExtension, kTeal, 1.05, 0.0, 0.0, QRectF(0.34, 0.0, 0.32, 1.0)},
+                {kExtension, kBlue, 1.05, 0.0, 0.0, QRectF(0.66, 0.0, 0.34, 1.0)}};
+    case ToolbarIcon::Timeline:
+        return {{kTimeline, kCyan, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.34, 1.0)},
+                {kTimeline, kBlue, 1.05, 0.0, 0.0, QRectF(0.34, 0.0, 0.32, 1.0)},
+                {kTimeline, kPurple, 1.05, 0.0, 0.0, QRectF(0.66, 0.0, 0.34, 1.0)}};
+    case ToolbarIcon::ScopeDetached:
+        // 窗框蓝为底,右上外链箭头区裁天蓝
+        return {{kOpenInNew, kBlue, 1.05},
+                {kOpenInNew, kSky, 1.05, 0.0, 0.0, QRectF(0.45, 0.0, 0.55, 0.55)}};
+    case ToolbarIcon::FrameWrap:
+        return {{kWrapText, kAmber, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.34, 1.0)},
+                {kWrapText, kOrange, 1.05, 0.0, 0.0, QRectF(0.34, 0.0, 0.32, 1.0)},
+                {kWrapText, kRose, 1.05, 0.0, 0.0, QRectF(0.66, 0.0, 0.34, 1.0)}};
+    case ToolbarIcon::McpAdmin:
+        // 盾牌齿轮左右分紫/天蓝,齿轮芯覆琥珀圆
+        return {{kAdminPanel, kPurple, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.5, 1.0)},
+                {kAdminPanel, kSky, 1.05, 0.0, 0.0, QRectF(0.5, 0.0, 0.5, 1.0)},
+                {kLens, kAmber, 0.20}};
+    case ToolbarIcon::CopyPrompt:
+        // 双页:上部后页裁紫,前页天蓝
+        return {{kContentCopy, kSky, 1.05},
+                {kContentCopy, kPurple, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 1.0, 0.42)}};
+    case ToolbarIcon::About:
+        // 信息圆左右分青/蓝,i 上点覆琥珀圆
+        return {{kInfo, kTeal, 1.08, 0.0, 0.0, QRectF(0.0, 0.0, 0.5, 1.0)},
+                {kInfo, kBlue, 1.08, 0.0, 0.0, QRectF(0.5, 0.0, 0.5, 1.0)},
+                {kLens, kAmber, 0.18, 0.0, -0.24}};
+    case ToolbarIcon::PluginDir:
+        // 文件夹上盖琥珀,下部前盖裁橙
+        return {{kFolderOpen, kAmber, 1.05},
+                {kFolderOpen, kOrange, 1.05, 0.0, 0.0, QRectF(0.0, 0.55, 1.0, 0.45)}};
+    case ToolbarIcon::PluginMarket:
+        // 店面棚顶裁玫红,下部店身琥珀
+        return {{kStorefront, kAmber, 1.05},
+                {kStorefront, kRose, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 1.0, 0.48)}};
+    case ToolbarIcon::PluginPanel:
+        return {{kViewSidebar, kPurple, 1.05, 0.0, 0.0, QRectF(0.0, 0.0, 0.36, 1.0)},
+                {kViewSidebar, kCyan, 1.05, 0.0, 0.0, QRectF(0.36, 0.0, 0.32, 1.0)},
+                {kViewSidebar, kBlue, 1.05, 0.0, 0.0, QRectF(0.68, 0.0, 0.32, 1.0)}};
     }
     return {};
 }

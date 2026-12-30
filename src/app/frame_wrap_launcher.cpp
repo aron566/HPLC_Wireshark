@@ -3,6 +3,7 @@
 #include "frame_wrap_launcher.h"
 
 #include "i18n.h"
+#include "toolbaricons.h"  // 菜单彩色多色字体图标(与主工具栏同枚举)
 
 #include <QAction>
 #include <QCoreApplication>
@@ -84,6 +85,7 @@ namespace frame_wrap {
 
 void add_to_menu(QMenu* menu, QWidget* window) {
     QAction* act = menu->addAction(trl::L("报文封装..."));
+    act->setIcon(toolbar_icons::icon(ToolbarIcon::FrameWrap));
     QObject::connect(act, &QAction::triggered, menu,
                      [window]() { launch(window); });
 }

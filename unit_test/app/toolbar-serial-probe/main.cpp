@@ -1,7 +1,8 @@
 /// @file main.cpp
 /// @brief 工具栏彩色多色字体图标 + 串口拔插差集/防抖探针
 /// @details 图标:子集字体加载、每枚举渲染非空且至少两色、禁用转灰降透明、
-///          On 态与 Off 不同、多倍图齐全。串口:假快照喂差集与防抖状态机
+///          On 态与 Off 不同、多倍图齐全;菜单栏六菜单与全部子菜单动作
+///          图标非空且菜单栏/下拉真实渲染出彩色图标列。串口:假快照喂差集与防抖状态机
 ///          (基线不报/单次变化不报/连续两次一致才报/抖动回退清待确认/
 ///          描述变化不算拔插/同报增删)。计数钉在 probe_suite.sh。
 #include <QApplication>
@@ -91,6 +92,13 @@ int main(int argc, char* argv[]) {
         ToolbarIcon::Install, ToolbarIcon::Uninstall, ToolbarIcon::Reload,
         ToolbarIcon::Refresh, ToolbarIcon::InstallFile, ToolbarIcon::Close,
         ToolbarIcon::Save, ToolbarIcon::Readme, ToolbarIcon::EnvVar,
+        ToolbarIcon::CaptureMenu, ToolbarIcon::AnalyzeMenu,
+        ToolbarIcon::ToolsMenu, ToolbarIcon::McpMenu, ToolbarIcon::HelpMenu,
+        ToolbarIcon::PluginMenu, ToolbarIcon::Timeline,
+        ToolbarIcon::ScopeDetached, ToolbarIcon::FrameWrap,
+        ToolbarIcon::McpAdmin, ToolbarIcon::CopyPrompt, ToolbarIcon::About,
+        ToolbarIcon::PluginDir, ToolbarIcon::PluginMarket,
+        ToolbarIcon::PluginPanel,
     };
     for (const ToolbarIcon which : all) {
         const QImage normal = toolbar_icons::render(which, 64).toImage();
@@ -118,6 +126,148 @@ int main(int argc, char* argv[]) {
     check(!start.pixmap(QSize(32, 32)).isNull(), "icon has 32px pixmap");
     check(!start.pixmap(QSize(64, 64), QIcon::Disabled).isNull(),
           "icon has 64px disabled pixmap");
+
+    // ---- 菜单栏图标:六个顶层菜单(捕获/分析/工具/MCP/帮助/插件)与
+    //      全部子菜单动作同挂彩色图标,动作图标非空且有不透明像素;
+    //      深浅主题下菜单栏与下拉真实渲染出彩色图标列(勾选动作亦然) ----
+    {
+        struct MenuSpec {
+            const char* title;
+            ToolbarIcon menu_icon;
+            QList<QPair<const char*, ToolbarIcon>> actions;
+        };
+        const QList<MenuSpec> specs = {
+            {"Capture", ToolbarIcon::CaptureMenu,
+             {{"Start", ToolbarIcon::Start}, {"Stop", ToolbarIcon::Stop},
+              {"Pause", ToolbarIcon::Pause}, {"Clear", ToolbarIcon::Clear},
+              {"Export", ToolbarIcon::Export}}},
+            {"Analyze", ToolbarIcon::AnalyzeMenu,
+             {{"Apply Filter", ToolbarIcon::Apply},
+              {"Channel Timeline", ToolbarIcon::Timeline},
+              {"Scope Detached", ToolbarIcon::ScopeDetached}}},
+            {"Tools", ToolbarIcon::ToolsMenu,
+             {{"Frame Wrap", ToolbarIcon::FrameWrap}}},
+            {"MCP", ToolbarIcon::McpMenu,
+             {{"Start MCP Server", ToolbarIcon::Start},
+              {"Stop MCP Server", ToolbarIcon::Stop},
+              {"Open MCP Admin Page", ToolbarIcon::McpAdmin},
+              {"Copy Agent Prompt", ToolbarIcon::CopyPrompt}}},
+            {"Help", ToolbarIcon::HelpMenu,
+             {{"Check for Updates", ToolbarIcon::Update},
+              {"About", ToolbarIcon::About}}},
+            {"Plugins", ToolbarIcon::PluginMenu,
+             {{"Plugin Directory", ToolbarIcon::PluginDir},
+              {"Plugin Marketplace", ToolbarIcon::PluginMarket},
+              {"Show Plugin Panel", ToolbarIcon::PluginPanel}}},
+        };
+        auto icon_opaque = [&](const QIcon& icon) {
+            int opaque = 0, colors = 0;
+            qint64 alpha_sum = 0;
+            image_stats(icon.pixmap(QSize(32, 32)).toImage(),
+                        &opaque, &colors, &alpha_sum);
+            return !icon.isNull() && opaque > 32 * 32 / 20 && colors >= 2;
+        };
+        auto colored_ink = [](const QImage& img, const QRect& r) {
+            for (int y = qMax(0, r.top()); y <= r.bottom() && y < img.height(); ++y)
+                for (int x = qMax(0, r.left()); x <= r.right() && x < img.width(); ++x) {
+                    const QRgb px = img.pixel(x, y);
+                    const int hi = qMax(qRed(px), qMax(qGreen(px), qBlue(px)));
+                    const int lo = qMin(qRed(px), qMin(qGreen(px), qBlue(px)));
+                    if (qAlpha(px) > 200 && hi - lo > 60) return true;
+                }
+            return false;
+        };
+        for (const char* name : {"dark", "light"}) {
+            theme::apply(QString::fromLatin1(name));
+            QMainWindow mw;
+            QList<QAction*> top_actions;
+            QList<QMenu*> menus;
+            for (const MenuSpec& spec : specs) {
+                QMenu* menu = mw.menuBar()->addMenu(
+                    QString::fromLatin1(spec.title));
+                menu->setIcon(toolbar_icons::icon(spec.menu_icon));
+                for (const auto& entry : spec.actions) {
+                    QAction* act = menu->addAction(
+                        QString::fromLatin1(entry.first));
+                    act->setIcon(toolbar_icons::icon(entry.second));
+                }
+                menus << menu;
+                top_actions << menu->menuAction();
+            }
+            // 勾选/禁用态与真实菜单同口径:暂停/时间轴/独立展开/插件面板
+            // 可勾选(时间轴已勾),MCP 停止未启动时禁用
+            menus.at(0)->actions().at(2)->setCheckable(true);
+            menus.at(1)->actions().at(1)->setCheckable(true);
+            menus.at(1)->actions().at(1)->setChecked(true);
+            menus.at(1)->actions().at(2)->setCheckable(true);
+            menus.at(3)->actions().at(1)->setEnabled(false);
+            menus.at(5)->actions().at(2)->setCheckable(true);
+            if (QLatin1String(name) == QLatin1String("dark")) {
+                for (QMenu* menu : menus) {
+                    check(icon_opaque(menu->menuAction()->icon()),
+                          "top menu action icon non-empty multicolor");
+                    for (QAction* act : menu->actions())
+                        check(icon_opaque(act->icon()),
+                              "submenu action icon non-empty multicolor");
+                }
+            }
+            mw.setCentralWidget(new QWidget(&mw));
+            mw.resize(900, 220);
+            mw.show();
+            app.processEvents();
+            const QImage bar_img = mw.grab().toImage();
+            for (QAction* act : top_actions) {
+                const QRect g = mw.menuBar()->actionGeometry(act);
+                check(colored_ink(bar_img,
+                                  QRect(g.left() + 2, g.center().y() - 9,
+                                        28, 18)),
+                      "menu bar renders colored icon left of title");
+                // 原生菜单栏有图标只画图标不画文字:条目宽须容下图标加
+                // 标题(代理样式),只剩图标宽(约 36)即标题被吞
+                check(g.width() > 60,
+                      "menu bar item width fits icon plus title text");
+            }
+            // 激活态(菜单打开时)条目同样图标加标题:深色通用条目选中
+            // 规则曾拦截激活条目绘制只剩图标,标题区须有文字墨
+            mw.menuBar()->setActiveAction(menus.at(4)->menuAction());
+            app.processEvents();
+            {
+                const QImage active_img = mw.grab().toImage();
+                const QRect g = mw.menuBar()->actionGeometry(
+                    menus.at(4)->menuAction());
+                const QRgb bg = QLatin1String(name) == QLatin1String("dark")
+                    ? qRgb(0x34, 0x67, 0x92) : qRgb(0xD9, 0xE9, 0xF8);
+                bool text_ink = false;
+                for (int y = g.center().y() - 8; y <= g.center().y() + 8; ++y)
+                    for (int x = g.left() + 34; x < g.right() - 4; ++x) {
+                        const QRgb px = active_img.pixel(x, y);
+                        if (qAbs(qRed(px) - qRed(bg))
+                                + qAbs(qGreen(px) - qGreen(bg))
+                                + qAbs(qBlue(px) - qBlue(bg)) > 120)
+                            text_ink = true;
+                    }
+                check(text_ink && colored_ink(
+                          active_img,
+                          QRect(g.left() + 2, g.center().y() - 9, 28, 18)),
+                      "active menu bar item renders icon plus title");
+            }
+            mw.menuBar()->setActiveAction(nullptr);
+            // 下拉:勾选已勾/未勾动作图标列都有彩色墨(图标不被勾选框吞掉)
+            QMenu* analyze = menus.at(1);
+            analyze->popup(QPoint(80, 80));
+            app.processEvents();
+            const QImage menu_img = analyze->grab().toImage();
+            for (int i = 1; i <= 2; ++i) {
+                const QRect g = analyze->actionGeometry(
+                    analyze->actions().at(i));
+                check(colored_ink(menu_img,
+                                  QRect(g.left() + 2, g.center().y() - 9,
+                                        34, 18)),
+                      "checkable submenu item renders colored icon");
+            }
+            analyze->hide();
+        }
+    }
 
     // ---- 串口快照纯逻辑 ----
     using namespace serial_watch;
