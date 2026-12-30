@@ -476,10 +476,8 @@ struct I18nRegTopoWindow {
         trl::register_en("布局:", "Layout:");
         trl::register_en("层次布局", "Hierarchy");
         trl::register_en("星形布局", "Star");
-        trl::register_en("帧动画", "Frame animation");
         trl::register_en("动画效果:", "Animation:");
         trl::register_en("关", "Off");
-        trl::register_en("蜜蜂", "Bee");
         trl::register_en("光子(载波)", "Photon (carrier)");
         trl::register_en("蜜蜂(无线)", "Bee (wireless)");
         trl::register_en("蜜蜂+光子", "Bee + photon");

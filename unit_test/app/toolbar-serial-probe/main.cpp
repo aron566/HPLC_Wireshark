@@ -894,8 +894,9 @@ int main(int argc, char* argv[]) {
             // 直写会被事件循环清掉):进入加移动置 underMouse
             btn->setMouseTracking(true);
             const QPoint local = btn->rect().center();
-            QEnterEvent enter(QPointF(local), QPointF(local),
-                              QPointF(btn->mapToGlobal(local)));
+            // 花括号初始化:圆括号首参 QPointF(local) 会被解析成参数声明
+            QEnterEvent enter{QPointF(local), QPointF(local),
+                              QPointF(btn->mapToGlobal(local))};
             QApplication::sendEvent(btn, &enter);
             QMouseEvent move(QEvent::MouseMove, QPointF(local),
                              QPointF(btn->mapToGlobal(local)),
