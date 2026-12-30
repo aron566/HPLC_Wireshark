@@ -327,6 +327,10 @@ struct HudEntry {
 ///        最多显示 5 条,超出以「+N 条」收尾
 /// @details 在屏幕坐标绘制(paint_animations 调用时画笔已做世界变换,
 ///          这里 resetTransform 回到控件坐标,不随缩放平移移动)。
+///          面板背景半透明,下层节点透出可见;文字/进度条保持不透明
+///          以保证可读。HUD 只是 paint 绘制、没有子控件,鼠标事件
+///          直接落到 TopoGraphWidget,点击/拖动/悬停/滚轮穿透面板
+///          区域照常作用于下层拓扑。
 /// @param entries 已截取的在途动画(入队顺序,至多 5 条)
 /// @param total 在途动画总数(>entries.size() 时显示 +N 条)
 void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total) {
@@ -344,16 +348,16 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
     p.save();
     p.resetTransform();
     p.setRenderHint(QPainter::Antialiasing, true);
-    // 面板底与描边(与深色主题一致)
-    p.setPen(QPen(QColor(51, 61, 74), 1.0));
-    p.setBrush(QColor(26, 32, 38, 232));
+    // 面板底与描边(与深色主题一致,半透明透出下层节点)
+    p.setPen(QPen(QColor(51, 61, 74, 160), 1.0));
+    p.setBrush(QColor(26, 32, 38, 172));
     p.drawRoundedRect(box, 6.0, 6.0);
 
     QFont f = p.font();
     f.setPixelSize(11);
     f.setBold(true);
     p.setFont(f);
-    p.setPen(QColor(143, 160, 176));
+    p.setPen(QColor(186, 200, 214));
     p.drawText(QRectF(box.left() + 12, box.top() + 4, w - 24, 16),
                Qt::AlignLeft | Qt::AlignVCenter,
                trl::L("帧动画 · %1 条在途").arg(total));
@@ -364,7 +368,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         const qreal t = qBound(0.0, e.t, 1.0);
         const qreal y = box.top() + title_h + row_h * i;
         if (i > 0) {  // 条间分隔线
-            p.setPen(QPen(QColor(43, 56, 70), 1.0));
+            p.setPen(QPen(QColor(43, 56, 70, 170), 1.0));
             p.drawLine(QPointF(box.left() + 12, y), QPointF(box.right() - 12, y));
         }
         // 源 → 目的(×N)
@@ -379,7 +383,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         p.setPen(QColor(250, 197, 46));
         p.drawText(row, Qt::AlignLeft | Qt::AlignVCenter, src);
         qreal x = row.left() + p.fontMetrics().horizontalAdvance(src);
-        p.setPen(QColor(111, 130, 150));
+        p.setPen(QColor(170, 190, 210));
         p.drawText(QRectF(x + 5, row.top(), 18, 16),
                    Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("\u2192"));
         x += 23;
@@ -390,7 +394,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         if (e.merged_count > 1) {
             f.setPixelSize(11);
             p.setFont(f);
-            p.setPen(QColor(143, 160, 176));
+            p.setPen(QColor(186, 200, 214));
             p.drawText(QRectF(x + 5, row.top(), 36, 16),
                        Qt::AlignLeft | Qt::AlignVCenter,
                        QStringLiteral("\u00d7%1").arg(e.merged_count));
@@ -404,7 +408,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         meta << QStringLiteral("%1 %2").arg(trl::L("频段")).arg(ev.channel);
         if (ev.frame_time_valid && ev.frame_duration_us > 0)
             meta << QStringLiteral("%1 ms").arg(ev.frame_duration_us / 1000.0, 0, 'f', 1);
-        p.setPen(QColor(159, 176, 192));
+        p.setPen(QColor(198, 212, 226));
         p.drawText(row, Qt::AlignRight | Qt::AlignVCenter,
                    meta.join(QStringLiteral(" \u00b7 ")));
 
@@ -413,7 +417,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
             f.setPixelSize(10);
             f.setBold(false);
             p.setFont(f);
-            p.setPen(QColor(111, 130, 150));
+            p.setPen(QColor(170, 190, 210));
             const QString mac_line = (e.src_mac.isEmpty() && e.dst_mac.isEmpty())
                 ? QString()
                 : QStringLiteral("%1 \u2192 %2").arg(e.src_mac, e.dst_mac);
@@ -425,7 +429,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         const qreal bar_y = y + (any_mac ? 41 : 25);
         const QRectF bar(box.left() + 12, bar_y, w - 24 - 42, 4);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(43, 56, 70));
+        p.setBrush(QColor(43, 56, 70, 170));
         p.drawRoundedRect(bar, 2.0, 2.0);
         const QColor bar_color = (ev.kind == TopoFrameAnimKind::Ack)
             ? (ev.ack_outcome == TopoAckOutcome::PbFailed
@@ -438,7 +442,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
                               2.0, 2.0);
         f.setPixelSize(11);
         p.setFont(f);
-        p.setPen(QColor(159, 176, 192));
+        p.setPen(QColor(198, 212, 226));
         p.drawText(QRectF(bar.right() + 4, bar_y - 6, 38, 16),
                    Qt::AlignRight | Qt::AlignVCenter,
                    QStringLiteral("%1%").arg(int(t * 100.0)));
@@ -447,7 +451,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         f.setPixelSize(11);
         f.setBold(false);
         p.setFont(f);
-        p.setPen(QColor(143, 160, 176));
+        p.setPen(QColor(186, 200, 214));
         p.drawText(QRectF(box.left() + 12, box.bottom() - footer_h, w - 24, 16),
                    Qt::AlignLeft | Qt::AlignVCenter,
                    trl::L("+%1 条").arg(overflow));
