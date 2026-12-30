@@ -794,6 +794,38 @@ int main(int argc, char* argv[]) {
         check(colorful(btn->geometry()) > 40,
               "plugin panel report button icon colorful");
         host.hide();
+
+        // 标签变多放不下:窄宽多标签不挤压,左右滚动按钮出现
+        QWidget narrow;
+        auto* nlay = new QVBoxLayout(&narrow);
+        auto* ntabs = new QTabWidget(&narrow);
+        ntabs->setIconSize(QSize(18, 18));
+        ntabs->setMovable(true);
+        ntabs->setElideMode(Qt::ElideNone);
+        ntabs->setUsesScrollButtons(true);
+        for (int i = 0; i < 12; ++i)
+            ntabs->addTab(new QWidget(ntabs),
+                          toolbar_icons::icon(tab_icons[i % 5]),
+                          QStringLiteral("Plugin tab %1").arg(i + 1));
+        nlay->addWidget(ntabs);
+        narrow.resize(360, 180);
+        narrow.show();
+        app.processEvents();
+        int scroll_btns = 0;
+        for (auto* b : ntabs->tabBar()->findChildren<QToolButton*>())
+            if (b->isVisible()) ++scroll_btns;
+        check(ntabs->usesScrollButtons() && scroll_btns >= 2,
+              "plugin tabs overflow scroll buttons visible");
+        check(ntabs->tabBar()->tabRect(0).width() > 70,
+              "plugin tabs overflow not squeezed");
+        check(ntabs->tabBar()->tabRect(11).right() > ntabs->width(),
+              "plugin tabs overflow beyond width scrollable");
+        const QString shot = QString::fromLocal8Bit(
+            qgetenv("PLUGIN_TABS_SHOT"));
+        if (!shot.isEmpty())
+            narrow.grab().save(shot + (theme_i == 0 ? "-dark.png"
+                                                    : "-light.png"));
+        narrow.hide();
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",

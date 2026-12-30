@@ -1652,7 +1652,9 @@ void MainWindow::setup_plugin_ui() {
     m_plugin_tabs = new QTabWidget(m_plugin_dock);
     m_plugin_tabs->setIconSize(QSize(18, 18));  // 页签彩色图标同工具栏档
     m_plugin_tabs->setMovable(true);
-    m_plugin_tabs->setElideMode(Qt::ElideRight);
+    m_plugin_tabs->setElideMode(Qt::ElideNone);
+    // 标签变多放不下:不挤压截断,页签栏左右滚动按钮滚动查看
+    m_plugin_tabs->setUsesScrollButtons(true);
     // 插件面板同口径装进圆角方块,四周留间隙
     auto* plugin_wrap = new QWidget(m_plugin_dock);
     auto* plugin_wrap_lay = new QVBoxLayout(plugin_wrap);

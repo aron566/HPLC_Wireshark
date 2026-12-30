@@ -350,6 +350,17 @@ QTabBar::tab {
 }
 QTabBar::tab:selected { background-color: @CHECKED@; border-color: @ACCENT@; }
 QTabBar::tab:hover { background-color: @BTN_HOVER@; }
+/* 页签放不下时的左右滚动按钮:紧凑圆角,不占页签宽 */
+QTabBar::scroller { width: 36px; }
+QTabBar QToolButton {
+  background-color: @BTN@;
+  border: 1px solid @BORDER@;
+  border-radius: 6px;
+  padding: 1px;
+  margin: 1px 0;
+}
+QTabBar QToolButton:hover { background-color: @BTN_HOVER@; }
+QTabBar QToolButton:disabled { color: @DISABLED@; }
 /* 菜单下拉(主菜单/右键/子菜单全统一):项底透明只在悬停时上色,
    深色上游给每项写了与菜单底不同的面色,叠上项圆角后每项成一块
    圆角块叠块、选中成实心蓝块。左留图标/勾选列宽,右留快捷键与
