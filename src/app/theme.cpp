@@ -153,15 +153,58 @@ QTabBar::tab {
 }
 QTabBar::tab:selected { background-color: @CHECKED@; border-color: @ACCENT@; }
 QTabBar::tab:hover { background-color: @BTN_HOVER@; }
+/* 菜单下拉(主菜单/右键/子菜单全统一):项底透明只在悬停时上色,
+   深色上游给每项写了与菜单底不同的面色,叠上项圆角后每项成一块
+   圆角块叠块、选中成实心蓝块。左留图标/勾选列宽,右留快捷键与
+   子菜单箭头位,快捷键由 Qt 按列对齐;选中用柔和选中色不用实心
+   强调蓝,浅色选中深字浅底对比足够 */
 QMenu {
   background-color: @MENU@;
   border: 1px solid @BORDER@;
   border-radius: 10px;
-  padding: 4px;
+  padding: 6px;
 }
-QMenu::item { border-radius: 6px; padding: 4px 24px 4px 12px; }
-QMenu::separator { height: 1px; background-color: @BORDER@; margin: 4px 8px; }
-QMenuBar::item { border-radius: 6px; padding: 3px 8px; }
+QMenu::item {
+  background-color: transparent;
+  border: none;
+  border-radius: 6px;
+  margin: 1px 0;
+  padding: 5px 30px 5px 34px;
+}
+QMenu::item:selected { background-color: @CHECKED@; }
+QMenu::item:pressed { background-color: @BTN_PRESS@; }
+QMenu::item:disabled { background-color: transparent; color: @DISABLED@; }
+QMenu::icon { padding-left: 8px; width: 16px; height: 16px; }
+QMenu::indicator { padding-left: 8px; width: 14px; height: 14px; }
+/* 浅色 Fusion 未勾选不画框只留空列,借深色指示器图深浅统一有框 */
+QMenu::indicator:non-exclusive:unchecked {
+  image: url(:/qss_icons/dark/rc/checkbox_unchecked@IND@.png);
+}
+QMenu::indicator:non-exclusive:checked {
+  image: url(:/qss_icons/dark/rc/checkbox_checked@IND@.png);
+}
+QMenu::indicator:non-exclusive:unchecked:disabled {
+  image: url(:/qss_icons/dark/rc/checkbox_unchecked_disabled.png);
+}
+QMenu::indicator:non-exclusive:checked:disabled {
+  image: url(:/qss_icons/dark/rc/checkbox_checked_disabled.png);
+}
+QMenu::indicator:exclusive:unchecked {
+  image: url(:/qss_icons/dark/rc/radio_unchecked@IND@.png);
+}
+QMenu::indicator:exclusive:checked {
+  image: url(:/qss_icons/dark/rc/radio_checked@IND@.png);
+}
+QMenu::right-arrow { margin-right: 6px; width: 12px; height: 12px; }
+QMenu::separator { height: 1px; background-color: @BORDER@; margin: 5px 10px; }
+QMenuBar { spacing: 2px; padding: 2px 4px; }
+QMenuBar::item {
+  background-color: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+}
+QMenuBar::item:selected, QMenuBar::item:pressed { background-color: @CHECKED@; }
 QToolTip {
   border: 1px solid @BORDER@;
   border-radius: 8px;
@@ -321,7 +364,7 @@ QToolBar { border: none; spacing: 4px; padding: 2px 4px; }
         sub("@HANDLE@", "#455364");   sub("@ALT@", "#1E2A36");
         sub("@WINDOW@", "#19232D");   sub("@CARD@", "#212E3B");
         sub("@HEADER@", "#455364");   sub("@HEADER_SEP@", "#19232D");
-        sub("@ARROW@", "dark");
+        sub("@DISABLED@", "#788D9C"); sub("@IND@", ""); sub("@ARROW@", "dark");
     } else {
         sub("@BORDER@", "#D6DAE0");    sub("@BTN@", "#FFFFFF");
         sub("@BTN_HOVER@", "#EEF3F9"); sub("@BTN_PRESS@", "#E1EBF5");
@@ -330,7 +373,7 @@ QToolBar { border: none; spacing: 4px; padding: 2px 4px; }
         sub("@HANDLE@", "#C3CAD3");   sub("@ALT@", "#F7F8FA");
         sub("@WINDOW@", "#ECEEF1");   sub("@CARD@", "#FFFFFF");
         sub("@HEADER@", "#F0F0F0");   sub("@HEADER_SEP@", "#D6DAE0");
-        sub("@ARROW@", "light");
+        sub("@DISABLED@", "#9AA3AD"); sub("@IND@", "_pressed"); sub("@ARROW@", "light");
     }
     return qss;
 }

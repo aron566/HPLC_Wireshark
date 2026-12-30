@@ -18,6 +18,9 @@
 #include <QLabel>
 #include <QComboBox>
 #include <QPushButton>
+#include <QMenu>
+#include <QMenuBar>
+#include <QAction>
 #include <QVBoxLayout>
 #include <cstdio>
 
@@ -397,6 +400,75 @@ int main(int argc, char* argv[]) {
               "combo width leaves drop-down arrow room for text");
         check(!btn->icon().isNull() && btn->iconSize() == QSize(18, 18),
               "market primary button carries color icon");
+    }
+
+
+    // ---- 菜单下拉:项底透明不叠圆角块,悬停柔和选中色非实心蓝,
+    //      勾选列与快捷键位在,菜单栏选中同柔和色 ----
+    for (const char* name : {"dark", "light"}) {
+        theme::apply(QString::fromLatin1(name));
+        QMenu menu;
+        auto* a1 = menu.addAction(QStringLiteral("Apply Display Filter"));
+        a1->setShortcut(QKeySequence(QStringLiteral("Ctrl+F")));
+        auto* a2 = menu.addAction(QStringLiteral("Channel Timeline"));
+        a2->setCheckable(true);
+        a2->setChecked(true);
+        auto* a3 = menu.addAction(QStringLiteral("Scope Detached"));
+        a3->setCheckable(true);
+        menu.addSeparator();
+        auto* sub = menu.addMenu(QStringLiteral("More"));
+        sub->addAction(QStringLiteral("Sub Item"));
+        auto* a4 = menu.addAction(QStringLiteral("Disabled Item"));
+        a4->setEnabled(false);
+        menu.popup(QPoint(60, 60));
+        app.processEvents();
+        menu.setActiveAction(a2);
+        app.processEvents();
+        const QImage mimg = menu.grab().toImage();
+        auto near2 = [](QRgb a, QRgb b) {
+            return qAbs(qRed(a) - qRed(b)) < 16
+                && qAbs(qGreen(a) - qGreen(b)) < 16
+                && qAbs(qBlue(a) - qBlue(b)) < 16;
+        };
+        const QRgb menu_bg = mimg.pixel(menu.actionGeometry(a1).right() - 2,
+                                        menu.actionGeometry(a1).center().y());
+        const QRect g1 = menu.actionGeometry(a1);
+        const QRect g2 = menu.actionGeometry(a2);
+        const QRect g3 = menu.actionGeometry(a3);
+        std::printf("menu %s size=%dx%d g1=%d,%d %dx%d g2y=%d\n", name,
+                    menu.width(), menu.height(), g1.x(), g1.y(),
+                    g1.width(), g1.height(), g2.y());
+        // 未选中项左内侧为菜单底色(透明项底),不是异色圆角块
+        check(near2(mimg.pixel(g1.left() + 2, g1.center().y()), menu_bg)
+                  && near2(mimg.pixel(g3.left() + 2, g3.center().y()), menu_bg),
+              "menu items transparent, no stacked rounded blocks");
+        // 选中项上色但不是上游实心强调蓝 #1A72BB
+        const QRgb sel = mimg.pixel(g2.left() + 2, g2.center().y());
+        check(!near2(sel, menu_bg) && !near2(sel, qRgb(0x1A, 0x72, 0xBB)),
+              "menu selected item soft highlight not solid blue");
+        // 勾选列:已勾选项左列有指示器像素(非底非选中色),未勾选亦有框
+        auto column_has_mark = [&](const QRect& g, QRgb bg) {
+            for (int y = g.top() + 3; y < g.bottom() - 2; ++y)
+                for (int x = g.left() + 6; x < g.left() + 30; ++x)
+                    if (!near2(mimg.pixel(x, y), bg)) return true;
+            return false;
+        };
+        check(column_has_mark(g2, sel) && column_has_mark(g3, menu_bg),
+              "menu check indicator column drawn checked and unchecked");
+        // 快捷键位:首项右区有快捷键文字像素,且各行等宽右对齐
+        bool shortcut_ink = false;
+        for (int y = g1.top() + 3; y < g1.bottom() - 2 && !shortcut_ink; ++y)
+            for (int x = g1.right() - 70; x < g1.right() - 24; ++x)
+                if (!near2(mimg.pixel(x, y), menu_bg)) shortcut_ink = true;
+        check(shortcut_ink && g1.width() == g2.width()
+                  && g2.width() == g3.width(),
+              "menu shortcut drawn right aligned, rows equal width");
+        // 分隔线画出且不贴边
+        const QRect gsep = menu.actionGeometry(menu.actions().at(3));
+        check(!near2(mimg.pixel(gsep.center().x(), gsep.center().y()), menu_bg)
+                  && near2(mimg.pixel(gsep.left() + 2, gsep.center().y()), menu_bg),
+              "menu separator drawn inset from edges");
+        menu.hide();
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
