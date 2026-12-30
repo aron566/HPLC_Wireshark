@@ -318,6 +318,8 @@ struct HudEntry {
     const TopoFrameAnimEvent* ev;
     qreal t;            ///< 进度 0..1
     int merged_count;   ///< 合并帧数(>1 时带 ×N)
+    QString src_mac;    ///< 源 MAC(显示开关开且节点有 MAC 时填,空=不显示)
+    QString dst_mac;    ///< 目的 MAC(同上)
 };
 
 /// @brief 帧动画进度 HUD:画布左上角圆角面板,在途动画逐条堆叠,
@@ -329,9 +331,12 @@ struct HudEntry {
 /// @param total 在途动画总数(>entries.size() 时显示 +N 条)
 void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total) {
     if (entries.isEmpty()) return;
+    bool any_mac = false;
+    for (const HudEntry& e : entries)
+        any_mac = any_mac || !e.src_mac.isEmpty() || !e.dst_mac.isEmpty();
     const qreal margin = 14.0;
-    const qreal w = 264.0;
-    const qreal title_h = 22.0, row_h = 38.0;
+    const qreal w = any_mac ? 330.0 : 264.0;
+    const qreal title_h = 22.0, row_h = any_mac ? 54.0 : 38.0;
     const int overflow = total - int(entries.size());
     const qreal footer_h = overflow > 0 ? 18.0 : 6.0;
     const qreal h = title_h + row_h * entries.size() + footer_h;
@@ -403,8 +408,22 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         p.drawText(row, Qt::AlignRight | Qt::AlignVCenter,
                    meta.join(QStringLiteral(" \u00b7 ")));
 
+        // 源/目的 MAC(开关开且取得到时一行小字,取不到的一侧留空)
+        if (any_mac) {
+            f.setPixelSize(10);
+            f.setBold(false);
+            p.setFont(f);
+            p.setPen(QColor(111, 130, 150));
+            const QString mac_line = (e.src_mac.isEmpty() && e.dst_mac.isEmpty())
+                ? QString()
+                : QStringLiteral("%1 \u2192 %2").arg(e.src_mac, e.dst_mac);
+            p.drawText(QRectF(box.left() + 12, y + 19, w - 24, 14),
+                       Qt::AlignLeft | Qt::AlignVCenter, mac_line);
+        }
+
         // 进度条 + 百分比
-        const QRectF bar(box.left() + 12, y + 25, w - 24 - 42, 4);
+        const qreal bar_y = y + (any_mac ? 41 : 25);
+        const QRectF bar(box.left() + 12, bar_y, w - 24 - 42, 4);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(43, 56, 70));
         p.drawRoundedRect(bar, 2.0, 2.0);
@@ -420,7 +439,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total)
         f.setPixelSize(11);
         p.setFont(f);
         p.setPen(QColor(159, 176, 192));
-        p.drawText(QRectF(bar.right() + 4, y + 19, 38, 16),
+        p.drawText(QRectF(bar.right() + 4, bar_y - 6, 38, 16),
                    Qt::AlignRight | Qt::AlignVCenter,
                    QStringLiteral("%1%").arg(int(t * 100.0)));
     }
@@ -1267,8 +1286,23 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
         const qreal t = qBound(0.0, qreal(now_ms - a.start_ms)
                                          / qreal(qMax<qint64>(1, a.duration_ms)),
                                1.0);
-        ++hud_total;
-        if (hud_entries.size() < 5) hud_entries.push_back({&ev, t, a.merged_count});
+        if (m_hud_enabled) {
+            ++hud_total;
+            if (hud_entries.size() < 5) {
+                HudEntry he{&ev, t, a.merged_count, QString(), QString()};
+                if (m_hud_show_mac && m_state) {
+                    auto mac_of = [this](quint16 tei) -> QString {
+                        auto it = m_state->nodes.constFind(tei);
+                        quint64 mac = (it != m_state->nodes.constEnd()) ? it->mac : 0;
+                        if (!mac && tei == kTeiCco) mac = m_state->cco_mac;
+                        return mac ? format_mac(mac) : QString();
+                    };
+                    he.src_mac = mac_of(ev.src_tei);
+                    he.dst_mac = mac_of(ev.dst_tei);
+                }
+                hud_entries.push_back(he);
+            }
+        }
         auto sit = m_pos.constFind(ev.src_tei);
         if (sit == m_pos.constEnd()) continue;
         // 中继出发光环:中继节点先亮一圈紫环再出发,表明本跳由它转发
@@ -1745,6 +1779,29 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
         appcfg::settings().setValue(QStringLiteral("topo/frame_anim"), on);
     });
     top_lay->addWidget(m_anim_check);
+    // 进度 HUD 开关与 MAC 显示开关,写入 config.ini [topo] 段
+    m_hud_check = new QCheckBox(trl::L("HUD"), this);
+    m_hud_check->setToolTip(trl::L("帧动画进度 HUD:画布左上角堆叠显示在途帧源/目的与进度"));
+    m_hud_check->setChecked(appcfg::settings()
+        .value(QStringLiteral("topo/frame_hud"), true).toBool());
+    m_graph->set_hud_enabled(m_hud_check->isChecked());
+    m_hud_mac_check = new QCheckBox(trl::L("HUD MAC"), this);
+    m_hud_mac_check->setToolTip(trl::L("HUD 中显示源/目的 MAC 地址"));
+    m_hud_mac_check->setChecked(appcfg::settings()
+        .value(QStringLiteral("topo/frame_hud_mac"), false).toBool());
+    m_graph->set_hud_show_mac(m_hud_mac_check->isChecked());
+    m_hud_mac_check->setEnabled(m_hud_check->isChecked());
+    connect(m_hud_check, &QCheckBox::toggled, this, [this](bool on) {
+        m_graph->set_hud_enabled(on);
+        m_hud_mac_check->setEnabled(on);
+        appcfg::settings().setValue(QStringLiteral("topo/frame_hud"), on);
+    });
+    connect(m_hud_mac_check, &QCheckBox::toggled, this, [this](bool on) {
+        m_graph->set_hud_show_mac(on);
+        appcfg::settings().setValue(QStringLiteral("topo/frame_hud_mac"), on);
+    });
+    top_lay->addWidget(m_hud_check);
+    top_lay->addWidget(m_hud_mac_check);
 
     // 底部状态栏:各层级节点数(与在网汇总同源刷新,见 update_count_label)
     m_level_label = new QLabel(trl::L("层级节点数：—"), this);
