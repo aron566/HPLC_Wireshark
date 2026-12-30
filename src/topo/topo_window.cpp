@@ -437,9 +437,10 @@ struct I18nRegTopoWindow {
         trl::register_en("动画效果:", "Animation:");
         trl::register_en("关", "Off");
         trl::register_en("蜜蜂", "Bee");
-        trl::register_en("光子", "Photon");
+        trl::register_en("光子(载波)", "Photon (carrier)");
+        trl::register_en("蜜蜂(无线)", "Bee (wireless)");
         trl::register_en("蜜蜂+光子", "Bee + photon");
-        trl::register_en("动画效果可选关/蜜蜂/光子/蜜蜂+光子:数据帧蜜蜂沿弧线飞行、光子快速沿链路穿梭同行不遮挡,中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随", "Animation effect selectable off/bee/photon/bee+photon: bee flies the arc for data frames, fast photons stream along the link alongside without occluding it, R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning; animation follows zoom and pan with the nodes");
+        trl::register_en("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、载波帧光子多条细流线沿链路汇聚快速流动,中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随", "Animation effect selectable off/bee (wireless)/photon (carrier)/bee+photon: dispatched by medium, wireless frames fly as a bee along the arc (speed unchanged), carrier frames flow as converging photon streamlines along the link, R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning; animation follows zoom and pan with the nodes");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
         trl::register_en("信号强度 (dBm)", "Signal Strength (dBm)");
@@ -1151,11 +1152,16 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
         auto dit = m_pos.constFind(ev.dst_tei);
         if (dit == m_pos.constEnd()) continue;
         const QPointF from = sit.value(), to = dit.value();
-        const bool show_bee = topo_anim::effect_has_bee(m_anim_effect);
-        const bool show_photon = topo_anim::effect_has_photon(m_anim_effect);
-        // 光子:快速光点沿同一弧线穿梭(蜜蜂一趟内数趟,蜜蜂节奏不变),
-        // 画在蜜蜂之下且与蜜蜂过近自动隐藏,不遮挡蜜蜂与徽标。
-        // 世界坐标绘制随视图缩放;每条动画光子数固定封顶。
+        // 按媒介分派:蜜蜂是无线信道动画(速度不变),光子代表
+        // 载波信道发出;效果开关决定启用哪一侧,两者即各走各媒介
+        const bool show_bee = topo_anim::effect_shows_bee(m_anim_effect,
+                                                          ev.is_rf);
+        const bool show_photon = topo_anim::effect_shows_photon(
+            m_anim_effect, ev.is_rf);
+        // 光子:多条细流线源端展开、沿链路向目的汇聚,亮段快速
+        // 向目的流动(蜜蜂一趟内数个波长,蜜蜂节奏不变),画在
+        // 蜜蜂之下不遮挡。世界坐标绘制随视图缩放;流线数固定
+        // 封顶,分进度带绘制使两端淡入淡出。
         if (show_photon) {
             QColor pc = (ev.kind == TopoFrameAnimKind::Ack)
                 ? (ev.ack_outcome == TopoAckOutcome::PbFailed
@@ -1163,32 +1169,43 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                        : QColor(74, 222, 128))
                 : ev.is_relay ? QColor(216, 180, 254)
                               : QColor(56, 189, 248);
-            for (const topo_anim::Photon& ph : topo_anim::photon_stream(t)) {
-                if (!ph.visible || ph.alpha <= 0.02) continue;
-                const QPointF pp = topo_anim::arc_point(from, to, ph.progress);
-                // 光尾:沿弧线回溯一小段,越后越淡(速度感)
-                for (int k = 3; k >= 1; --k) {
-                    const qreal tp = ph.progress - k * 0.018;
-                    if (tp < 0.0) continue;
-                    QColor tc = pc;
-                    tc.setAlpha(int(175 * ph.alpha * (1.0 - k * 0.25)));
-                    p.setPen(Qt::NoPen);
-                    p.setBrush(tc);
-                    const qreal tr = node_w * 0.030 * (1.0 - k * 0.18);
-                    p.drawEllipse(topo_anim::arc_point(from, to, tp), tr, tr);
+            p.setBrush(Qt::NoBrush);
+            const auto lanes = topo_anim::photon_lanes();
+            constexpr int kSteps = 56;  // 每线采样步数(封顶)
+            constexpr int kBands = 6;   // 进度带数(两端淡入淡出)
+            for (int li = 0; li < lanes.size(); ++li) {
+                const auto& lane = lanes[li];
+                for (int band = 0; band < kBands; ++band) {
+                    const qreal b0 = qreal(band) / kBands;
+                    const qreal b1 = qreal(band + 1) / kBands;
+                    const qreal fade = topo_anim::photon_alpha((b0 + b1) / 2.0);
+                    if (fade <= 0.02) continue;
+                    // 淡底线:整条流线形状可见(汇聚束)
+                    // 亮段:流动相位命中的采样段加亮
+                    for (int pass = 0; pass < 2; ++pass) {
+                        QPainterPath path;
+                        bool pen_down = false;
+                        const int i0 = int(b0 * kSteps);
+                        const int i1 = int(b1 * kSteps);
+                        for (int i = i0; i <= i1; ++i) {
+                            const qreal pr = qreal(i) / kSteps;
+                            const bool on = pass == 0
+                                || topo_anim::photon_flow_on(pr, t, li);
+                            if (!on) { pen_down = false; continue; }
+                            const QPointF pt = topo_anim::photon_lane_point(
+                                from, to, pr, lane.offset);
+                            if (pen_down) path.lineTo(pt);
+                            else { path.moveTo(pt); pen_down = true; }
+                        }
+                        QColor c = pc;
+                        c.setAlpha(int((pass == 0 ? 42 : 205)
+                                       * lane.alpha * fade));
+                        p.setPen(QPen(c, pass == 0 ? 1.3 : 1.9,
+                                      Qt::SolidLine, Qt::RoundCap,
+                                      Qt::RoundJoin));
+                        p.drawPath(path);
+                    }
                 }
-                // 光晕加亮芯
-                QColor halo = pc;
-                halo.setAlpha(int(150 * ph.alpha));
-                p.setPen(Qt::NoPen);
-                p.setBrush(halo);
-                p.drawEllipse(pp, node_w * 0.090, node_w * 0.090);
-                QColor core = pc.lighter(125);
-                core.setAlpha(int(255 * ph.alpha));
-                p.setBrush(core);
-                p.drawEllipse(pp, node_w * 0.046, node_w * 0.046);
-                p.setBrush(QColor(255, 255, 255, int(230 * ph.alpha)));
-                p.drawEllipse(pp, node_w * 0.020, node_w * 0.020);
             }
         }
         // 拖尾:沿弧线回溯采样,越旧越淡越小(仅蜜蜂效果)
@@ -1227,8 +1244,8 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                                  Geom::kBadgeR);
             draw_merged_badge(p, pos + Geom::bee_merged_offset(),
                               a.merged_count, Geom::kBadgeR);
-        } else {
-            // 仅光子:合并计数徽标挂弧线中点上方,不随光子乱跑
+        } else if (show_photon) {
+            // 载波光子:合并计数徽标挂弧线中点上方,不随流线乱跑
             draw_merged_badge(p, topo_anim::arc_point(from, to, 0.5)
                                      + Geom::bee_merged_offset(),
                               a.merged_count, Geom::kBadgeR);
@@ -1639,12 +1656,12 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     top_lay->addWidget(m_layout_combo);
     top_lay->addWidget(new QLabel(trl::L("动画效果:"), this));
     m_anim_combo = new QComboBox(this);
-    m_anim_combo->setToolTip(trl::L("动画效果可选关/蜜蜂/光子/蜜蜂+光子:数据帧蜜蜂沿弧线飞行、光子快速沿链路穿梭同行不遮挡,中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随"));
+    m_anim_combo->setToolTip(trl::L("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、载波帧光子多条细流线沿链路汇聚快速流动,中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随"));
     m_anim_combo->addItem(trl::L("关"),
                           int(topo_anim::TopoAnimEffect::Off));
-    m_anim_combo->addItem(trl::L("蜜蜂"),
+    m_anim_combo->addItem(trl::L("蜜蜂(无线)"),
                           int(topo_anim::TopoAnimEffect::Bee));
-    m_anim_combo->addItem(trl::L("光子"),
+    m_anim_combo->addItem(trl::L("光子(载波)"),
                           int(topo_anim::TopoAnimEffect::Photon));
     m_anim_combo->addItem(trl::L("蜜蜂+光子"),
                           int(topo_anim::TopoAnimEffect::Both));
