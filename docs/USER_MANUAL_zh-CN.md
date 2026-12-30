@@ -425,7 +425,7 @@ db_path=
 |--------|------|
 | `lang` | `auto`、`zh`、`en` |
 | `protocol` | `gw_2022` 国网、`nw_2021` 南网 |
-| `theme` | `auto`、`dark`、`light` |
+| `theme` | `auto`（跟随系统）、`dark`（深色）、`light`（浅色）、`qlementine-dark`（Qlementine 深色）、`qlementine-light`（Qlementine 浅色） |
 | `filter` | 帧列表显示过滤器 |
 | `update_url` | `update.json` 更新清单地址 |
 | `mirror_mode` | 更新下载加速：`auto`（默认，按出口 IP 区域自动选路）、`native`（始终直连 GitHub）、`proxy`（始终走代理） |
@@ -439,7 +439,7 @@ db_path=
 | `dsn` | Sentry DSN，填了崩溃自动上报，空=只本地落盘 |
 | `db_path` | 崩溃转储目录，空=exe 同级 `crashpad_db` |
 
-语言和主题在“开始”对话框修改后通常会立即保存；部分窗口框架文本在重启程序后完全生效。
+语言和主题在“设置”对话框修改后通常会立即保存并即时生效；部分窗口框架文本在重启程序后完全生效。主题共五项：跟随系统、深色、浅色、Qlementine 深色、Qlementine 浅色，后两项使用 Qlementine 现代风格（自带配色与 Inter 字体），工具栏与菜单的彩色图标配色不变。
 
 ### 8.1 崩溃转储
 

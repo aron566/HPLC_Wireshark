@@ -140,10 +140,7 @@ void PluginWorker::start_load(const QString& dir) {
         // 界面主题:按 appcfg::theme 解析后是否深色注入(供 host.getEnv("BPLC_THEME"))
         {
             const QString t = appcfg::theme();
-            const bool dark =
-                (t == QLatin1String("dark")) ||
-                (t != QLatin1String("light") &&
-                 theme::resolve_auto() == QLatin1String("dark"));
+            const bool dark = theme::is_dark(t);
             b->set_ui_dark(dark);
         }
         if (m.graphics && !b->has_graphics()) {

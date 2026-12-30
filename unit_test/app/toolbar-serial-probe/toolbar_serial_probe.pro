@@ -24,3 +24,5 @@ SOURCES += main.cpp \
            $$REPO/src/common/i18n.cpp
 RESOURCES += $$REPO/src/app/toolbaricons.qrc \
              $$REPO/src/app/qdarkstyle/darkstyle.qrc
+# Qlementine 主题(qlementine-dark/light)与主程序同走 3rdparty pri
+include($$REPO/3rdparty/qlementine/qlementine.pri)

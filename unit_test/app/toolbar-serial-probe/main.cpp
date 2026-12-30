@@ -37,6 +37,11 @@
 #include <cmath>
 #include <cstdio>
 
+#include <QProxyStyle>
+
+#include <oclero/qlementine/style/QlementineStyle.hpp>
+
+#include "appconfig.h"
 #include "frame_wrap_launcher.h"
 #include "mcp_launcher.h"
 #include "serialwatch.h"
@@ -1022,6 +1027,76 @@ int main(int argc, char* argv[]) {
                 "m_stats->setProperty(\"panelTitle\", true)",
                 "m_btn->setIcon(toolbar_icons::icon(ToolbarIcon::Export))",
                 "m_btn->setProperty(\"primaryButton\", true)"});
+    }
+
+    // ---- Qlementine 主题:两主题 apply 后外层仍是菜单栏图标代理样式、
+    //      内层为 QlementineStyle,AutoIconColor::None 保彩色图标,
+    //      全局 QSS 清空,调色板/字体随主题,主题值可持久化;
+    //      通讯设置下拉五项(auto/dark/light/qlementine 深/浅)源码断言 ----
+    {
+        const struct { const char* value; bool dark; } qthemes[] = {
+            {"qlementine-dark", true},
+            {"qlementine-light", false},
+        };
+        for (const auto& qt : qthemes) {
+            const QString v = QString::fromLatin1(qt.value);
+            theme::apply(v);
+            auto* proxy = qobject_cast<QProxyStyle*>(app.style());
+            check(proxy != nullptr,
+                  "qlementine outer style is menu bar proxy");
+            QStyle* base = proxy ? proxy->baseStyle() : nullptr;
+            check(base != nullptr
+                      && QString::fromLatin1(base->metaObject()->className())
+                             == QStringLiteral(
+                                    "oclero::qlementine::QlementineStyle"),
+                  "qlementine base style class is QlementineStyle");
+            auto* qstyle =
+                qobject_cast<oclero::qlementine::QlementineStyle*>(base);
+            check(qstyle != nullptr
+                      && qstyle->autoIconColor()
+                             == oclero::qlementine::AutoIconColor::None,
+                  "qlementine auto icon color is None");
+            check(app.styleSheet().isEmpty(),
+                  "qlementine clears global stylesheet");
+            check((app.palette().color(QPalette::Window).lightness() < 128)
+                      == qt.dark,
+                  "qlementine palette follows dark/light");
+            check(app.font().family() == QStringLiteral("Inter"),
+                  "qlementine app font is Inter");
+            check(theme::is_dark(v) == qt.dark,
+                  "theme is_dark matches qlementine variant");
+            appcfg::set_theme(v);
+            check(appcfg::theme() == v,
+                  "qlementine theme value persists in config");
+        }
+        QFile dlg_src(QStringLiteral(BPLC_REPO_DIR
+                                     "/src/app/commconfigdialog.cpp"));
+        check(dlg_src.open(QIODevice::ReadOnly | QIODevice::Text),
+              "comm config dialog source readable for theme items");
+        const QString dlg = QString::fromUtf8(dlg_src.readAll());
+        check(dlg.count(QStringLiteral("cmb_theme->addItem")) == 5,
+              "theme dropdown has five items");
+        check(dlg.contains(QStringLiteral(
+                  "cmb_theme->addItem(trl::L(\"Qlementine 深色\"), "
+                  "QStringLiteral(\"qlementine-dark\"))")),
+              "theme dropdown has qlementine-dark item");
+        check(dlg.contains(QStringLiteral(
+                  "cmb_theme->addItem(trl::L(\"Qlementine 浅色\"), "
+                  "QStringLiteral(\"qlementine-light\"))")),
+              "theme dropdown has qlementine-light item");
+        check(dlg.contains(QStringLiteral(
+                  "trl::register_en(\"Qlementine 深色\", \"Qlementine Dark\")"))
+                  && dlg.contains(QStringLiteral(
+                         "trl::register_en(\"Qlementine 浅色\", "
+                         "\"Qlementine Light\")")),
+              "qlementine theme items registered in English");
+        // 切回深色:QSS 恢复、应用字体不再是 Inter(unpolish 恢复原字体)
+        theme::apply(QStringLiteral("dark"));
+        check(!app.styleSheet().isEmpty(),
+              "switching back to dark restores stylesheet");
+        check(app.font().family() != QStringLiteral("Inter"),
+              "switching back to dark restores app font");
+        appcfg::set_theme(QStringLiteral("auto"));
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",

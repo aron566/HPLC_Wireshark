@@ -2,7 +2,7 @@
 
 工具栏/菜单栏彩色多色字体图标(`src/app/toolbaricons.*`,Material Icons 子集字体
 分层叠色)、串口拔插差集/防抖纯逻辑(`src/app/serialwatch.h`)与主题控件面
-(`src/app/theme.cpp` 深浅 QSS)的回归探针。
+(`src/app/theme.cpp` 深浅 QSS 与 Qlementine 深/浅主题)的回归探针。
 
 覆盖分三档,勿混读:
 
@@ -17,6 +17,12 @@
   等控件按真实口径自建自挂,只证深浅主题 QSS 与图标在该类控件上渲染
   正确(含主按钮悬停/按下白字对比与禁用可分辨),不证真实对象挂了
   图标或属性。
+- Qlementine 主题:`qlementine-dark`/`qlementine-light` 真实 apply 后断言
+  外层为菜单栏图标代理样式、内层类名为 QlementineStyle、
+  AutoIconColor::None、全局 QSS 清空、调色板深浅与 Inter 字体随主题、
+  主题值经 config 持久化往返,切回深色 QSS 与原字体恢复;通讯设置主题
+  下拉五项与中英登记读源码断言(对话框不实例化)。探针运行会在二进制
+  同目录写 config.ini(主题值最后恢复为 auto)。
 - 源码接线断言:主窗口(`mainwindow.cpp` 五菜单与子菜单动作图标、插件
   页签滚动与类型图标映射)、市场(`market_dialog.cpp` 安装/卸载图标与
   安装主按钮属性)、插件面板(`plugin_panels.cpp` 统计图标与报表按钮

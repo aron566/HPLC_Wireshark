@@ -1,13 +1,20 @@
 /// @file theme.cpp
-/// @brief 界面主题实现:主题 = 基础风格(Fusion)+ 配套 QPalette + (深色) QSS
+/// @brief 界面主题实现:主题 = 基础风格 + 配套 QPalette + (非 Qlementine) QSS
 /// @details 控件底色统一由 QPalette 提供,不再在各处/各控件零散写死:
 ///          - 深色:QDarkStyleSheet 资源(darkstyle.qrc -> ":/qdarkstyle/dark/darkstyle.qss")
 ///            配暗色调色板,漏网控件(视口/滚动条/未覆盖子类)回落暗色而非白底;
 ///          - 浅色:浅色调色板(不再用 QSS 把 QTableView 等写死成 white);
-///          - auto:跟随 Windows 深浅色(Qt6.5+ QStyleHints::colorScheme)。
+///          - Qlementine 深/浅:oclero/qlementine 1.6.0 的 QlementineStyle
+///            (3rdparty/qlementine,MIT)配其 Theme::makeDark/makeLight,
+///            调色板与应用字体(Inter)随主题,全局 QSS 清空不与之打架;
+///          - auto:跟随 Windows 深浅色(Qt6.5+ QStyleHints::colorScheme),
+///            只在深色/浅色间选,不自动切到 Qlementine。
 ///          QDarkStyleSheet 上游文件保持原样(MIT,LICENSE.rst),修正以追加覆盖段实现。
 #include "theme.h"
 #include "appconfig.h"
+
+#include <oclero/qlementine/style/QlementineStyle.hpp>
+#include <oclero/qlementine/style/Theme.hpp>
 
 #include <QApplication>
 #include <QStyleFactory>
@@ -20,6 +27,8 @@
 #include <QProxyStyle>
 #include <QRegularExpression>
 #include <QStyleOptionMenuItem>
+
+#include <optional>
 
 namespace {
 
@@ -703,10 +712,46 @@ QString resolve_auto() {
     return QStringLiteral("light");
 }
 
+bool is_dark(const QString& name) {
+    if (name == QLatin1String("dark")
+        || name == QLatin1String("qlementine-dark"))
+        return true;
+    if (name == QLatin1String("light")
+        || name == QLatin1String("qlementine-light"))
+        return false;
+    return resolve_auto() == QLatin1String("dark");  // auto 与未知值
+}
+
 void apply(const QString& name) {
     const QString n = (name == QLatin1String("auto")) ? resolve_auto() : name;
 
     QApplication* app = qApp;
+    const bool qlementine_dark = n == QLatin1String("qlementine-dark");
+    const bool qlementine_light = n == QLatin1String("qlementine-light");
+    // Qlementine 会把应用字体换成 Inter;代理样式外包时其 unpolish
+    // 恢复不生效(探针实测切回深色仍是 Inter),故进入前记下原字体、
+    // 切回非 Qlementine 主题时显式恢复。
+    static std::optional<QFont> pre_qlementine_font;
+    if (qlementine_dark || qlementine_light) {
+        if (!pre_qlementine_font) pre_qlementine_font = app->font();
+        // Qlementine:自带绘制/调色板/字体,全局 QSS 必须清空,否则
+        // QStyleSheetStyle 叠在外面会把它的圆角与配色逐项盖掉。
+        // 菜单栏条目代理样式仍包外层(图标+标题并排,选中底取主题
+        // neutralColorHovered);AutoIconColor::None 不给图标染色,
+        // 保工具栏/菜单彩色多色图标原色。setTheme 触发其
+        // triggerCompleteRepaint,调色板与应用字体随主题落地。
+        auto* style = new oclero::qlementine::QlementineStyle;
+        const oclero::qlementine::Theme qtheme =
+            qlementine_dark ? oclero::qlementine::Theme::makeDark()
+                            : oclero::qlementine::Theme::makeLight();
+        style->setAutoIconColor(oclero::qlementine::AutoIconColor::None);
+        app->setStyleSheet(QString());
+        app->setStyle(new MenuBarIconStyle(style, qtheme.neutralColorHovered));
+        style->setTheme(qtheme);
+        app->setPalette(style->standardPalette());
+        return;
+    }
+
     // 统一 Fusion 基础风格(深/浅均按 Fusion 设计,保证两态一致);
     // 外包菜单栏条目代理样式(图标+标题并排,选中底同 @CHECKED@),
     // 须在 setStyleSheet 前安装,样式表样式才以它为基础样式委托条目
@@ -714,6 +759,10 @@ void apply(const QString& name) {
     app->setStyle(new MenuBarIconStyle(
         QStyleFactory::create(QStringLiteral("Fusion")),
         light ? QColor(0xD9, 0xE9, 0xF8) : QColor(0x34, 0x67, 0x92)));
+    if (pre_qlementine_font) {
+        app->setFont(*pre_qlementine_font);
+        pre_qlementine_font.reset();
+    }
 
     if (light) {
         // 浅色:调色板统一底色 + 现代圆角覆盖层(不写死控件底色)

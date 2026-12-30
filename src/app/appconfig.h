@@ -221,7 +221,7 @@ inline void ensure_default_file() {
         "update_url=https://raw.githubusercontent.com/aron566/HPLC_Wireshark/main/update.json\n"
         "; 显示过滤器(启动时自动应用,留空=不过滤)\n"
         "filter=\n"
-        "; 界面主题:auto=跟随系统(默认)/ dark=深色 / light=浅色\n"
+        "; 界面主题:auto=跟随系统(默认)/ dark=深色 / light=浅色 / qlementine-dark=Qlementine 深色 / qlementine-light=Qlementine 浅色\n"
         "theme=auto\n"
         "; 启动时自动检查更新(true=检查 / false=不检查)\n"
         "auto_check=true\n"

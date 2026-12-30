@@ -66,8 +66,14 @@ CONFIG(crash_crashpad)|CONFIG(crash_sentry) {
         QMAKE_CFLAGS_RELEASE += -g
     }
 }
-# QsLog 轻量日志库(3rdparty,文件轮转 + 调试输出)
+# ---- 第三方库(3rdparty/,各自独立 .pri 集成,源文件清单不散列进主 .pro)----
+# QsLog 轻量日志库(文件轮转 + 调试输出)
 include(3rdparty/qslog/QsLog.pri)
+# Qlementine 现代风格库(MIT):qlementine-dark/light 主题
+# (src/app/theme.cpp),静态编入,带 Inter/Roboto Mono 字体资源
+include(3rdparty/qlementine/qlementine.pri)
+
+# ---- 自有模块(src/,按底层到顶层顺序)----
 include(src/updater/updater.pri)
 include(src/common/common.pri)
 include(src/protocol/protocol.pri)

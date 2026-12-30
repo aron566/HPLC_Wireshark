@@ -417,7 +417,7 @@ db_path=
 |---------|--------|
 | `lang` | `auto`, `zh`, `en` |
 | `protocol` | `gw_2022` State Grid, `nw_2021` Southern Grid |
-| `theme` | `auto`, `dark`, `light` |
+| `theme` | `auto` (follow system), `dark`, `light`, `qlementine-dark` (Qlementine Dark), `qlementine-light` (Qlementine Light) |
 | `filter` | Frame-list display filter |
 | `update_url` | `update.json` manifest URL |
 | `mirror_mode` | Update download acceleration: `auto` (default, route by egress IP region), `native` (always direct to GitHub), `proxy` (always via mirror) |
@@ -431,7 +431,7 @@ db_path=
 | `dsn` | Sentry DSN; when set, crashes auto-upload; empty = local only |
 | `db_path` | Crash dump directory; empty = `crashpad_db` next to the exe |
 
-Language and theme changes made in the `Start` dialog are normally saved immediately. Some window-framework text is fully updated after restarting the application.
+Language and theme changes made in the `Settings` dialog are normally saved immediately and apply at once. Some window-framework text is fully updated after restarting the application. Five themes are available: Follow system, Dark, Light, Qlementine Dark, and Qlementine Light; the Qlementine themes use the Qlementine modern style (its own colors and the Inter font), while toolbar and menu icon colors stay unchanged.
 
 ### 8.1 Crash Dumps
 
