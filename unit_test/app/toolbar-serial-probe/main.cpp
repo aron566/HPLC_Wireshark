@@ -659,6 +659,12 @@ int main(int argc, char* argv[]) {
             return false;
         };
         QWidget w;
+        // 窗口底色纯红:数值框右上角弧让开处露出窗口底色,
+        // 与面色只差一点时容差判断永远过不了,对比底色才判得准
+        QPalette wpal = w.palette();
+        wpal.setColor(QPalette::Window, Qt::red);
+        w.setPalette(wpal);
+        w.setAutoFillBackground(true);
         auto* lay = new QVBoxLayout(&w);
         auto* combo = new QComboBox(&w);
         combo->addItems({QStringLiteral("COM3 - USB Serial Port"),
