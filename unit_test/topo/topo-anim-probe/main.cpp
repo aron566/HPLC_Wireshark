@@ -210,14 +210,44 @@ void test_effect_gate() {
               && topo_anim::effect_shows_event(TopoAnimEffect::Photon,
                                                Kind::Data, false, true),
           "effect gate filters mismatched medium before enqueue");
-    // 非树边:载波无连线不画光点不入队;无线蜜蜂沿弧线照飞
-    check(!topo_anim::effect_shows_event(TopoAnimEffect::Both, Kind::Data,
-                                         false, false)
+    // 非树边:载波无连线改蜜蜂飞向目的(站点间可向邻居发),
+    // 两者档与蜜蜂档入队,光子档不入队;无线蜜蜂沿弧线照飞
+    check(topo_anim::effect_shows_event(TopoAnimEffect::Both, Kind::Data,
+                                        false, false)
+              && topo_anim::effect_shows_event(TopoAnimEffect::Bee,
+                                               Kind::Ack, false, false)
               && !topo_anim::effect_shows_event(TopoAnimEffect::Photon,
                                                 Kind::Ack, false, false)
               && topo_anim::effect_shows_event(TopoAnimEffect::Both,
                                                Kind::Data, true, false),
-          "effect gate non-tree carrier no dot, rf bee still flies");
+          "effect gate non-tree carrier bee flies, photon tier skips");
+    // 画法分派:父子载波光点,非父子载波蜜蜂,无线蜜蜂,广播喇叭
+    using Render = topo_anim::TopoAnimRender;
+    check(topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                   false, true) == Render::Photon
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                          false, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Ack,
+                                          false, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                          true, true) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                          true, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Both,
+                                          Kind::Broadcast, false, false)
+                     == Render::Horn,
+          "render dispatch tree carrier photon, non-tree and rf bee");
+    check(topo_anim::effect_render(TopoAnimEffect::Bee, Kind::Data,
+                                   false, true) == Render::None
+              && topo_anim::effect_render(TopoAnimEffect::Bee, Kind::Data,
+                                          false, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Photon, Kind::Data,
+                                          false, true) == Render::Photon
+              && topo_anim::effect_render(TopoAnimEffect::Photon, Kind::Data,
+                                          false, false) == Render::None
+              && topo_anim::effect_render(TopoAnimEffect::Off, Kind::Data,
+                                          false, false) == Render::None,
+          "render tiers enable by drawing kind");
     // 广播喇叭任一非关档都画(两媒介);关档全不画
     check(topo_anim::effect_shows_event(TopoAnimEffect::Bee,
                                         Kind::Broadcast, false, false)
@@ -1120,18 +1150,26 @@ int main(int argc, char** argv) {
               && topo_anim::effect_has_bee(TopoAnimEffect::Both)
               && topo_anim::effect_has_photon(TopoAnimEffect::Both),
               "anim effect bee/photon matrix");
-        // 按媒介分派:蜜蜂只无线,光子只载波,两者各走各媒介
-        check(topo_anim::effect_shows_bee(TopoAnimEffect::Both, true)
-              && !topo_anim::effect_shows_bee(TopoAnimEffect::Both, false)
-              && topo_anim::effect_shows_photon(TopoAnimEffect::Both, false)
-              && !topo_anim::effect_shows_photon(TopoAnimEffect::Both, true)
-              && topo_anim::effect_shows_bee(TopoAnimEffect::Bee, true)
-              && !topo_anim::effect_shows_photon(TopoAnimEffect::Bee, false)
-              && topo_anim::effect_shows_photon(TopoAnimEffect::Photon, false)
-              && !topo_anim::effect_shows_bee(TopoAnimEffect::Photon, true)
-              && !topo_anim::effect_shows_bee(TopoAnimEffect::Off, true)
-              && !topo_anim::effect_shows_photon(TopoAnimEffect::Off, false),
-              "bee wireless only, photon carrier only");
+        // 按媒介与树关系分派:无线蜜蜂,父子载波光点,非父子载波蜜蜂
+        using Render = topo_anim::TopoAnimRender;
+        using Kind = TopoFrameAnimKind;
+        check(topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                       true, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                          false, true) == Render::Photon
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                          false, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Bee, Kind::Data,
+                                          true, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Bee, Kind::Data,
+                                          false, true) == Render::None
+              && topo_anim::effect_render(TopoAnimEffect::Photon, Kind::Data,
+                                          false, true) == Render::Photon
+              && topo_anim::effect_render(TopoAnimEffect::Photon, Kind::Data,
+                                          true, false) == Render::None
+              && topo_anim::effect_render(TopoAnimEffect::Off, Kind::Data,
+                                          true, false) == Render::None,
+              "bee rf and non-tree carrier, photon tree carrier");
         // 光点位置随视图缩放:同一世界点两档缩放屏幕距成比例
         const QPointF wp = topo_anim::photon_dot_point(QPointF(0, 0),
                                                        QPointF(400, 0),

@@ -48,7 +48,7 @@
 
 namespace {
 
-/// @brief 两站点是否为当前拓扑树父子边(光点只沿实际绘制连线)
+/// @brief 两站点是否为当前拓扑树父子边(父子载波光点,非父子蜜蜂)
 inline bool anim_on_tree_edge(const TopoState* state, quint16 a, quint16 b) {
     if (!state) return false;
     // 迭代器引用取 parent,不用 value() 每次拷贝整个节点
@@ -483,7 +483,7 @@ struct I18nRegTopoWindow {
         trl::register_en("光子(载波)", "Photon (carrier)");
         trl::register_en("蜜蜂(无线)", "Bee (wireless)");
         trl::register_en("蜜蜂+光子", "Bee + photon");
-        trl::register_en("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、载波帧光点沿网络连线快速移动(非父子站点间无连线,不画光点),中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随", "Animation effect selectable off/bee (wireless)/photon (carrier)/bee+photon: dispatched by medium, wireless frames fly as a bee along the arc (speed unchanged), carrier frames move as photon dots fast along the network link line (no dot between non-parent-child stations, where no link is drawn), R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning; animation follows zoom and pan with the nodes");
+        trl::register_en("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、父子载波帧光点沿网络连线快速移动,非父子载波帧蜜蜂飞向目的(站点间可向邻居发),中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随", "Animation effect selectable off/bee (wireless)/photon (carrier)/bee+photon: dispatched by medium, wireless frames fly as a bee along the arc (speed unchanged), parent-child carrier frames move as photon dots fast along the network link line, non-parent-child carrier frames fly as a bee to the destination (stations can send to neighbours), R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning; animation follows zoom and pan with the nodes");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
         trl::register_en("信号强度 (dBm)", "Signal Strength (dBm)");
@@ -601,7 +601,7 @@ void TopoGraphWidget::notify_frame_event(const TopoFrameAnimEvent& in_event) {
         && (event.kind == TopoFrameAnimKind::Broadcast
             || m_pos.contains(event.dst_tei));
     if (!on_graph) return;
-    // 入队前按效果开关过滤:不匹配媒介帧与非树边载波帧画出来也是
+    // 入队前按效果开关过滤:画法未被效果档启用的帧画出来也是
     // 空的,入队只占同屏上限饿死可见帧。失败证据红叉不随动画过滤
     // 丢弃(单独走徽标队列,不占采样名额);南网数据仍登记配对器,
     // 使发送方未知的失败确认能推断出接收节点打叉(配对器自有上限)。
@@ -1207,15 +1207,17 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
             auto dit = m_pos.constFind(ev.dst_tei);
             if (dit == m_pos.constEnd()) continue;
             to = dit.value();
-            // 按媒介分派:蜜蜂是无线信道动画(速度不变),光子代表
-            // 载波信道发出;效果开关决定启用哪一侧,两者即各走各媒介。
-            // 光点只沿实际绘制的父子连线:非树边画面上无连线,不
-            // 直飞。入队时已过滤,这里守效果/树关系在播放中变化
-            // 的存量条目,连中继光环一并不画,不留空动画痕迹。
-            show_bee = topo_anim::effect_shows_bee(m_anim_effect, ev.is_rf);
-            show_photon = topo_anim::effect_shows_photon(m_anim_effect,
-                                                         ev.is_rf)
-                && anim_on_tree_edge(m_state, ev.src_tei, ev.dst_tei);
+            // 按媒介与树关系分派:无线帧蜜蜂飞(速度不变);载波帧
+            // 父子之间光点沿实际绘制连线移动,非父子之间无连线,
+            // 改蜜蜂飞向目的(站点间可向邻居发)。效果档按画法
+            // 启用。入队时已过滤,这里按当前效果/树关系再分派
+            // 存量条目,画法未启用时连中继光环一并不画。
+            const topo_anim::TopoAnimRender render =
+                topo_anim::effect_render(
+                    m_anim_effect, ev.kind, ev.is_rf,
+                    anim_on_tree_edge(m_state, ev.src_tei, ev.dst_tei));
+            show_bee = render == topo_anim::TopoAnimRender::Bee;
+            show_photon = render == topo_anim::TopoAnimRender::Photon;
             if (!show_bee && !show_photon) continue;
         }
         // 中继出发光环:中继节点先亮一圈紫环再出发,表明本跳由它转发
@@ -1723,7 +1725,7 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     top_lay->addWidget(m_layout_combo);
     top_lay->addWidget(new QLabel(trl::L("动画效果:"), this));
     m_anim_combo = new QComboBox(this);
-    m_anim_combo->setToolTip(trl::L("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、载波帧光点沿网络连线快速移动(非父子站点间无连线,不画光点),中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随"));
+    m_anim_combo->setToolTip(trl::L("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、父子载波帧光点沿网络连线快速移动,非父子载波帧蜜蜂飞向目的(站点间可向邻居发),中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随"));
     m_anim_combo->addItem(trl::L("关"),
                           int(topo_anim::TopoAnimEffect::Off));
     m_anim_combo->addItem(trl::L("蜜蜂(无线)"),

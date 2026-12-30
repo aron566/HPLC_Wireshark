@@ -387,9 +387,9 @@ inline QPointF arc_point(const QPointF& from, const QPointF& to, qreal t,
 /// @brief 帧动画效果(界面可选,写入配置;关即不播任何帧动画)
 enum class TopoAnimEffect {
     Off,     ///< 关
-    Bee,     ///< 仅蜜蜂(无线信道动画;载波帧不播)
-    Photon,  ///< 仅光子(载波信道光点;无线帧不播)
-    Both,    ///< 按媒介分派:无线帧蜜蜂,载波帧光点沿连线
+    Bee,     ///< 仅蜜蜂(无线帧与非父子载波帧蜜蜂飞;父子载波不播)
+    Photon,  ///< 仅光子(父子载波光点沿连线;无线与非父子载波不播)
+    Both,    ///< 全画:无线蜜蜂,父子载波光点,非父子载波蜜蜂
 };
 
 /// @brief 效果是否画蜜蜂
@@ -400,34 +400,47 @@ inline bool effect_has_bee(TopoAnimEffect e) {
 inline bool effect_has_photon(TopoAnimEffect e) {
     return e == TopoAnimEffect::Photon || e == TopoAnimEffect::Both;
 }
-/// @brief 按媒介分派:蜜蜂是无线信道动画,只播无线帧,速度不变
-inline bool effect_shows_bee(TopoAnimEffect e, bool is_rf) {
-    return effect_has_bee(e) && is_rf;
-}
-/// @brief 按媒介分派:光子代表载波信道发出,只播载波帧
-inline bool effect_shows_photon(TopoAnimEffect e, bool is_rf) {
-    return effect_has_photon(e) && !is_rf;
-}
 /// @brief 两站点是否为拓扑树父子边(静态连线只画父子边)
 /// @details 光点口径是沿实际绘制连线移动:非父子站点对之间画面上
-///          没有连线,不得直飞一条不存在的线。父子任一方向都算
-///          同一条边(下行/上行/ACK 回程)。parent 为各自代理 TEI,
+///          没有连线,光点无线可走,改蜜蜂沿弧线飞向目的(站点间
+///          通讯可向邻居发,不必是父子)。父子任一方向都算同一条
+///          边(下行/上行/ACK 回程)。parent 为各自代理 TEI,
 ///          未知/根的取值与对方 TEI 不等即不算边。
 inline bool is_tree_edge(quint16 a, quint16 b, quint16 parent_a,
                          quint16 parent_b) {
     return a != b && (parent_a == b || parent_b == a);
 }
+/// @brief 一帧在当前效果下的画法
+enum class TopoAnimRender {
+    None,    ///< 不画(关档,或该画法未被效果档启用)
+    Bee,     ///< 蜜蜂沿弧线飞向目的
+    Photon,  ///< 光点沿父子连线移动
+    Horn,    ///< 广播喇叭
+};
+/// @brief 按媒介与树关系分派画法
+/// @details 无线帧蜜蜂飞(速度不变,不依赖连线);载波帧父子之间
+///          光点沿实际绘制连线移动,非父子之间无连线,改蜜蜂飞
+///          向目的。效果档按画法启用:蜜蜂档只画蜜蜂画法(无线与
+///          非父子载波),光子档只画光点画法(父子载波),两者档
+///          全画。广播喇叭在任一非关档都画。
+inline TopoAnimRender effect_render(TopoAnimEffect e,
+                                    TopoFrameAnimKind kind,
+                                    bool is_rf, bool on_tree_edge) {
+    if (e == TopoAnimEffect::Off) return TopoAnimRender::None;
+    if (kind == TopoFrameAnimKind::Broadcast) return TopoAnimRender::Horn;
+    if (!is_rf && on_tree_edge)
+        return effect_has_photon(e) ? TopoAnimRender::Photon
+                                    : TopoAnimRender::None;
+    return effect_has_bee(e) ? TopoAnimRender::Bee : TopoAnimRender::None;
+}
 /// @brief 帧事件在当前效果下是否真会画出来(入队前过滤判据)
-/// @details 不匹配媒介的帧(蜜蜂档的载波帧/光子档的无线帧)与
-///          非树边的载波帧画出来也是空的,入队只占同屏上限、
-///          饿死可见帧,故入队前按此过滤。广播喇叭在任一非关
-///          档都画;无线蜜蜂沿弧线飞,不依赖连线,非树边照飞。
+/// @details 画法未被效果档启用的帧(光子档的无线与非父子载波帧、
+///          蜜蜂档的父子载波帧)画出来也是空的,入队只占同屏上限、
+///          饿死可见帧,故入队前按此过滤。
 inline bool effect_shows_event(TopoAnimEffect e, TopoFrameAnimKind kind,
                                bool is_rf, bool on_tree_edge) {
-    if (e == TopoAnimEffect::Off) return false;
-    if (kind == TopoFrameAnimKind::Broadcast) return true;
-    if (is_rf) return effect_shows_bee(e, true);
-    return effect_shows_photon(e, false) && on_tree_edge;
+    return effect_render(e, kind, is_rf, on_tree_edge)
+        != TopoAnimRender::None;
 }
 /// @brief 效果配置字符串(持久化口径,未知值回退两者)
 inline QString anim_effect_to_string(TopoAnimEffect e) {
@@ -451,8 +464,8 @@ inline TopoAnimEffect anim_effect_from_string(const QString& s) {
 ///          (路径几何先行、光点按路径进度取点、单时钟驱动),
 ///          本实现独立编写,不抄其代码。光点沿源到目的的
 ///          拓扑连线(直线)从源向目的快速
-///          穿梭,一帧报文一个光点沿连线走一趟(蜜蜂
-///          是无线动画,速度不变)。同屏动画已有采样上限,
+///          穿梭,一帧报文一个光点沿连线走一趟(仅父子载波;
+///          非父子载波与无线帧蜜蜂飞,速度不变)。同屏动画已有采样上限,
 ///          总绘制量有界。光点不遮挡徽标;
 ///          两端淡入淡出,不在节点上爆亮。位置为世界坐标,
 ///          随视图缩放与节点同比例。
