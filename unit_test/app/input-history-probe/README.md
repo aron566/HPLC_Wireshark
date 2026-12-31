@@ -10,4 +10,4 @@ bash build.sh
 ./build/input_history_probe/input_history_probe shot.png # 另存回显形态截图
 ```
 
-期望：`input_history_probe: OK (27 checks, 0 failures)`，exit 0。
+期望：`input_history_probe: OK (32 checks, 0 failures)`，exit 0。
