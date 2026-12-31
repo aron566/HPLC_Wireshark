@@ -8,6 +8,7 @@
 #include <chrono>
 
 #include "topo_anim.h"
+#include "topo_hud_palette.h"
 #include "topo_input.h"
 
 namespace {

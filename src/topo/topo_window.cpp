@@ -1,6 +1,7 @@
 /// @file topo_window.cpp
 /// @brief 拓扑独立窗口实现(层次拓扑图 + 路由变更表 + TEI→MAC 表)
 #include "topo_window.h"
+#include "topo_hud_palette.h"
 #include <climits>
 #include "appconfig.h"
 #include "i18n.h"

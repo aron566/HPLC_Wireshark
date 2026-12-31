@@ -1,12 +1,11 @@
 /// @file topo_anim.h
 /// @brief 拓扑图帧动画的纯逻辑:ACK 失败归一、采样合并、星形布局、弧线轨迹
-/// @details 只依赖 QtCore/QtGui 几何类型,不碰 QWidget/解析器/盘块,供
+/// @details 只依赖 QtCore 类型,不碰 QWidget/解析器/盘块,供
 ///          unit_test 探针直接断言。帧事件由 topo_input 转换处归一后经
 ///          TopoWindow::notify_frame_event 旁路送入,不进拓扑状态机。
 #ifndef BPLC_TOPO_ANIM_H
 #define BPLC_TOPO_ANIM_H
 
-#include <QColor>
 #include <QHash>
 #include <QPointF>
 #include <QRectF>
@@ -1131,39 +1130,6 @@ inline int hud_scaled_alpha(int alpha_at_default, int opacity_percent) {
         * clamp_hud_opacity_percent(opacity_percent)
         + kHudOpacityDefaultPercent / 2) / kHudOpacityDefaultPercent;
     return scaled > 255 ? 255 : scaled;
-}
-
-/// @brief HUD 面板配色(深浅主题各一套,alpha 由不透明度另算)
-/// @details 深色主题深底浅字;浅色主题浅灰底低半透明加深字,
-///          不再深底压浅画布。源/目的/帧名等强调色浅色下加深
-///          以保对比。panel/border/separator/track 的 alpha 在
-///          绘制处按不透明度填,此处只定 RGB。
-struct HudPalette {
-    QColor panel;      ///< 面板底
-    QColor border;     ///< 面板描边
-    QColor separator;  ///< 条间分隔线
-    QColor track;      ///< 进度条轨道
-    QColor title;      ///< 标题与收尾行
-    QColor src;        ///< 源 TEI
-    QColor dst;        ///< 目的 TEI
-    QColor meta;       ///< 箭头/媒介频段/MAC/百分比等次要文字
-    QColor label;      ///< 帧名
-};
-
-/// @brief 按画布明暗取 HUD 配色(light=浅色主题)
-inline HudPalette hud_palette(bool light) {
-    if (light) {
-        return {QColor(232, 236, 240), QColor(148, 163, 184),
-                QColor(203, 213, 225), QColor(203, 213, 225),
-                QColor(51, 65, 85), QColor(180, 83, 9),
-                QColor(29, 78, 216), QColor(71, 85, 105),
-                QColor(21, 128, 61)};
-    }
-    return {QColor(26, 32, 38), QColor(51, 61, 74),
-            QColor(43, 56, 70), QColor(43, 56, 70),
-            QColor(186, 200, 214), QColor(250, 197, 46),
-            QColor(77, 163, 232), QColor(170, 190, 210),
-            QColor(140, 220, 170)};
 }
 
 /// @brief HUD 显示的 MSDU 关键字段(解析器已填标量子集,哨兵值表示无)
