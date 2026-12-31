@@ -6,7 +6,7 @@
 #include "mainwindow.h"
 #include "i18n.h"
 #include "appconfig.h"
-#include "theme.h"
+#include "app_theme.h"
 #include "crash_handler.h"
 #include "plugin_manager.h"
 #include "plugin_market.h"

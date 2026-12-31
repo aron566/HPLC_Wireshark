@@ -1033,7 +1033,8 @@ int main(int argc, char* argv[]) {
                {"QMAKE_TARGET_PRODUCT = \"HPLC/RF STA Monitor\"",
                 "QMAKE_TARGET_DESCRIPTION = \"HPLC/RF STA Monitor\""});
         wiring(read_source("main.cpp"), "main.cpp",
-               {"QStringLiteral(\"HPLC/RF STA Monitor\")"});
+               {"QStringLiteral(\"HPLC/RF STA Monitor\")",
+                "#include \"app_theme.h\""});
         wiring(read_source("src/app/mainwindow.cpp"),
                "src/app/mainwindow.cpp",
                {"setWindowTitle(QStringLiteral(\"HPLC/RF STA Monitor v%1\")"});
