@@ -2,10 +2,6 @@
 
 namespace {
 
-bool valid_tei(quint16 tei) {
-    return tei != 0 && tei != kTeiInvalid && tei != kTeiBroadcast;
-}
-
 /// @brief 本帧归一出动画事件(蜜蜂/喇叭/ACK 红叉);搜索/切换等不飞,返回空
 /// @details 信标与网间协调都算广播,走喇叭动画,国网南网同口径。
 /// @details 只读解析器已填字段,不动解析器与盘块。ACK 失败只认 ACK 自身
@@ -82,10 +78,10 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
         // 南网选择确认:帧内只有目的 TEI(原数据发送方),发送方未知,
         // 先出事件交视图侧配对(同链路数据帧的目的方即发送方)。
         // 国网 ACK 发送方在帧内,仍要求源/目的都有效。
-        const bool nw_sender_unknown = ev.is_nw && !valid_tei(ev.src_tei)
-            && valid_tei(ev.dst_tei);
+        const bool nw_sender_unknown = ev.is_nw && !is_valid_tei(ev.src_tei)
+            && is_valid_tei(ev.dst_tei);
         if (!nw_sender_unknown
-            && (!valid_tei(ev.src_tei) || !valid_tei(ev.dst_tei)
+            && (!is_valid_tei(ev.src_tei) || !is_valid_tei(ev.dst_tei)
                 || ev.src_tei == ev.dst_tei))
             return out;
         ev.kind = TopoFrameAnimKind::Ack;
@@ -115,7 +111,7 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
         // 该网络的 CCO,喇叭挂 CCO 节点。信标源无效时同样回落
         // CCO,不臆测其它站点。周期信标由采样合并限流。
         ev.kind = TopoFrameAnimKind::Broadcast;
-        if (!valid_tei(ev.src_tei)) ev.src_tei = kTeiCco;
+        if (!is_valid_tei(ev.src_tei)) ev.src_tei = kTeiCco;
         ev.dst_tei = kTeiBroadcast;
         ev.is_relay = false;  // 广播源即本跳发送方,不标中继
         ev.orig_src_tei = 0;
@@ -138,16 +134,16 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     case SofKind::NwDlOfdma: {
         // DL 数据:发送方 -> 各目的站;逐站表缺失时单站目的有效
         // 才画,广播目的无逐站表不画喇叭(不是广播语义)
-        if (!valid_tei(ev.src_tei)) return out;
+        if (!is_valid_tei(ev.src_tei)) return out;
         if (!m.sof_stations.isEmpty()) {
             for (const SofStationPb& st : m.sof_stations) {
-                if (!valid_tei(st.tei) || st.tei == ev.src_tei) continue;
+                if (!is_valid_tei(st.tei) || st.tei == ev.src_tei) continue;
                 TopoFrameAnimEvent one = ev;
                 one.kind = TopoFrameAnimKind::Data;
                 one.dst_tei = st.tei;
                 out.append(one);
             }
-        } else if (valid_tei(ev.dst_tei) && ev.dst_tei != ev.src_tei
+        } else if (is_valid_tei(ev.dst_tei) && ev.dst_tei != ev.src_tei
                    && !m.bc_flag) {
             ev.kind = TopoFrameAnimKind::Data;
             out.append(ev);
@@ -156,9 +152,9 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     }
     case SofKind::NwUlOfdmaData: {
         // UL 数据:各站 -> 目的接收方(源 TEI 为广播,逐站表给发送方)
-        if (!valid_tei(ev.dst_tei)) return out;
+        if (!is_valid_tei(ev.dst_tei)) return out;
         for (const SofStationPb& st : m.sof_stations) {
-            if (!valid_tei(st.tei) || st.tei == ev.dst_tei) continue;
+            if (!is_valid_tei(st.tei) || st.tei == ev.dst_tei) continue;
             TopoFrameAnimEvent one = ev;
             one.kind = TopoFrameAnimKind::Data;
             one.src_tei = st.tei;
@@ -170,9 +166,9 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     }
     case SofKind::NwDlOfdmaSack: {
         // DL-SACK:各站 -> 目的接收方,确认语义;无逐块状态,不打叉
-        if (!valid_tei(ev.dst_tei)) return out;
+        if (!is_valid_tei(ev.dst_tei)) return out;
         for (const SofStationPb& st : m.sof_stations) {
-            if (!valid_tei(st.tei) || st.tei == ev.dst_tei) continue;
+            if (!is_valid_tei(st.tei) || st.tei == ev.dst_tei) continue;
             TopoFrameAnimEvent one = ev;
             one.kind = TopoFrameAnimKind::Ack;
             one.src_tei = st.tei;
@@ -185,9 +181,9 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     }
     case SofKind::NwUlOfdmaSack: {
         // UL-SACK:发送方 -> 各站,确认语义;逐站表缺失不臆测站点
-        if (!valid_tei(ev.src_tei)) return out;
+        if (!is_valid_tei(ev.src_tei)) return out;
         for (const SofStationPb& st : m.sof_stations) {
-            if (!valid_tei(st.tei) || st.tei == ev.src_tei) continue;
+            if (!is_valid_tei(st.tei) || st.tei == ev.src_tei) continue;
             TopoFrameAnimEvent one = ev;
             one.kind = TopoFrameAnimKind::Ack;
             one.dst_tei = st.tei;
@@ -201,7 +197,7 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     default:
         break;
     }
-    if (!valid_tei(ev.src_tei))
+    if (!is_valid_tei(ev.src_tei))
         return out;
     if (m.bc_flag || ev.dst_tei == kTeiBroadcast) {
         ev.kind = TopoFrameAnimKind::Broadcast;
@@ -212,7 +208,7 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     if (!m.sof_stations.isEmpty()) {
         // 多站点帧(国网 OFDMA/TDA):每站一只蜜蜂,采样合并在视图侧限流
         for (const SofStationPb& st : m.sof_stations) {
-            if (!valid_tei(st.tei) || st.tei == ev.src_tei) continue;
+            if (!is_valid_tei(st.tei) || st.tei == ev.src_tei) continue;
             TopoFrameAnimEvent one = ev;
             one.kind = TopoFrameAnimKind::Data;
             one.dst_tei = st.tei;
@@ -220,7 +216,7 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
         }
         return out;
     }
-    if (valid_tei(ev.dst_tei) && ev.dst_tei != ev.src_tei) {
+    if (is_valid_tei(ev.dst_tei) && ev.dst_tei != ev.src_tei) {
         ev.kind = TopoFrameAnimKind::Data;
         out.append(ev);
     }

@@ -677,6 +677,13 @@ inline bool is_relay_frame(const PacketEntry& e) {
             && !cco_initiated);
 }
 
+/// @brief TEI 是否为可用的站点标识(非 0、非广播、非无效哨兵)
+/// @details 与拓扑帧动画同一口径(src/topo/topo_input.cpp 原 valid_tei),
+///          供 Dir 判定与动画共用,避免两处各写一份条件而口径漂移。
+inline bool is_valid_tei(quint16 tei) {
+    return tei != 0 && tei != kTeiInvalid && tei != kTeiBroadcast;
+}
+
 /// @brief Dir 列显示(界面列表 COL_DIR 与 CSV 导出共用):
 ///        广播报文(目的 TEI=0xFFF 且发送类型非单播)按 广播方向+剩余跳数 指示
 ///        ↓[R]N→ / ↑[R]N→ / [R]N→,方向未知/保留→*(中继→*R;广播中继且剩余跳数已知>1→RN→)
@@ -686,6 +693,9 @@ inline bool is_relay_frame(const PacketEntry& e) {
 ///        (CCO 作为发起者/回应者直发不算中继;CCO 当转发者仍标 R;CCO 原点被转发仍标 ↓R)
 ///        合并帧 present=false 且中继时方向未知,显示 *R;广播方向未知且中继时,
 ///        剩余跳数已知且>1(0xFF 为未知哨兵,不计)显示 RN→,否则中继仅标 *R。
+///        国网选择确认帧无 MSDU,按帧控制源/目的 TEI 判定:源=本跳确认方、
+///        目的=下一跳(原 SOF 发送方),目的为 CCO→↑、源为 CCO→↓;
+///        站间确认无层级信息仍为 *(不臆测上下行),ACK 本跳确认不标 R。
 inline QString dir_display(const PacketEntry& e) {
     // 合并帧中继:帧级无原始 TEI 且 orig_srcs 非空时,任一有效原始源 ≠ 本跳
     // 发送方即中继。发送方为 0 不比较(不算不一致);空源项 tei==0 跳过。
@@ -709,6 +719,27 @@ inline QString dir_display(const PacketEntry& e) {
         }
         if (has_cco && only_cco)
             return QStringLiteral("\u2193") + (merged_relay ? QStringLiteral("R") : QString());
+    }
+    // 国网选择确认帧(扩展类型 0)无 MSDU,present 门会一律落 *;帧控制
+    // 源 TEI=发送确认的本跳站点、目的 TEI=下一跳即原 SOF 发送方
+    // (HDC1.0 第4-2部分 表23/表34,HDC2.0 表14/15/19 同坐标),一端为
+    // CCO 即可定方向:ACK 发往 CCO 为上行、CCO 发出为下行。站间确认
+    // 两端皆 STA,帧内无层级信息,不臆测上下行,仍 *。南网选择确认
+    // 帧内只有目的 TEI,不在此支。
+    if (e.accepted
+        && static_cast<MpduFrameType>(e.mpdu.frame_type) == MpduFrameType::Ack
+        && e.mpdu.ack_ext_type == 0
+        && ((e.protocol & ~kProtocolPluginBit) == kProtocolGw2022
+            || (e.protocol & ~kProtocolPluginBit) == kProtocolGw2026)) {
+        const quint16 src = e.mpdu.src_tei;
+        const quint16 dst = e.mpdu.dst_tei;
+        if (is_valid_tei(src) && is_valid_tei(dst) && src != dst) {
+            if (dst == kTeiCco) return QStringLiteral("\u2191");
+            if (src == kTeiCco) return QStringLiteral("\u2193");
+        }
+        // ACK 是本跳确认(与 topo_input 同口径,那里 is_relay 恒 false),
+        // 不标 R:故此处直接返回 *,不追加下面的 merged_relay 后缀。
+        return QStringLiteral("*");
     }
     if (!e.accepted || !e.msdu.present || e.msdu.simple_head)
         return merged_relay ? QStringLiteral("*R") : QStringLiteral("*");
