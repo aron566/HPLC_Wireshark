@@ -3,6 +3,8 @@
 # 用法:bash scripts/package.sh [版本号,默认取 .pro 的 VERSION]
 set -e
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/qmake_checked.sh
+. scripts/qmake_checked.sh   # qmake 报 Failure to find 即失败
 # 版本号: 用 sed 而非 grep -oP —— GNU grep 的 PCRE 只支持 unibyte 与特定 UTF-8 locale,
 # 在 LC_CTYPE=C.UTF-8 下会直接报 "grep: -P supports only unibyte and UTF-8 locales" 并
 # 返回空, 导致产物名丢掉版本号(变成 BPLC_STA_Monitor_Setup_v.exe)。sed 是 POSIX 基本正则, 处处可用。
@@ -18,15 +20,15 @@ export PATH="$TOOLDIR:$QTDIR/bin:$PATH"
 
 echo "== 1/3 qmake + 构建"
 rm -rf release Makefile* .qmake.stash
-qmake BPLC_STA_Monitor.pro
+qmake_checked BPLC_STA_Monitor.pro
 mingw32-make -j"$(nproc)"
 # 插件宿主进程 bplc-plugin-host.exe:独立工程,主程序经 QLocalServer IPC
 # 启动它(须与主程序同目录),不在主 .pro 里,须单独构建并复制。
-( cd src/plugin/host && qmake bplc-plugin-host.pro && mingw32-make -j"$(nproc)" )
+( cd src/plugin/host && qmake_checked bplc-plugin-host.pro && mingw32-make -j"$(nproc)" )
 cp -f src/plugin/host/release/bplc-plugin-host.exe release/
 # MCP 服务器小工具 hplc_mcp_server.exe:独立工程,主程序工具菜单拉起
 # (须与主程序同目录),不在主 .pro 里,须单独构建并复制。
-( cd tools/mcp-server && qmake mcp_server.pro && mingw32-make -j"$(nproc)" )
+( cd tools/mcp-server && qmake_checked mcp_server.pro && mingw32-make -j"$(nproc)" )
 cp -f tools/mcp-server/release/hplc_mcp_server.exe release/
 
 echo "== 1.5/3 符号分离:存档带符号 exe(供符号化),再 strip 发布版"

@@ -329,11 +329,9 @@ int main(int argc, char** argv) {
     QApplication app(argc, argv);
     const QString host = QCoreApplication::applicationDirPath() +
                          QStringLiteral("/bplc-plugin-host");
+    // 故意先不放 host:下面第一轮加载验证"缺宿主"被逐个点名(见 host
+    // missing 断言),之后才把本探针自身装成 fake host 再加载。
     QFile::remove(host);
-    check("fake host installed as bplc-plugin-host",
-          QFile::copy(QCoreApplication::applicationFilePath(), host));
-    QFile(host).setPermissions(QFile(host).permissions() |
-                               QFileDevice::ExeOwner);
 
     QTemporaryDir tmp;
     check("temp dir valid", tmp.isValid());
@@ -373,12 +371,37 @@ int main(int argc, char** argv) {
                      [&](const PluginLoadedInfo& info) {
                          loaded.insert(info.plugin_id, info);
                      });
-    bool load_finished = false;
+    int load_rounds = 0;
     QObject::connect(&pm, &PluginManager::load_finished,
-                     [&] { load_finished = true; });
+                     [&] { ++load_rounds; });
+
+    // 第一轮:exe 目录没有 bplc-plugin-host,每个有效清单都要点名缺失
+    // 路径(而不是笼统的 "plugin host failed to start")。broken 夹具是
+    // 清单无效失败,原因不同,不在此列。
+    pm.load_all(plugins);
+    check("load_finished with host missing",
+          spin_until([&] { return load_rounds >= 1; }, 20000));
+    bool host_missing_named = true;
+    for (const QString& id : {QStringLiteral("panel-a"), QStringLiteral("panel-b"),
+                              QStringLiteral("panel-c"), QStringLiteral("panel-d"),
+                              QStringLiteral("panel-e")}) {
+        const PluginLoadedInfo info = loaded.value(id);
+        if (info.ok ||
+            !info.error.contains(QStringLiteral("plugin host binary missing")) ||
+            !info.error.contains(host))
+            host_missing_named = false;
+    }
+    check("host missing named in every failure", host_missing_named);
+    loaded.clear();
+
+    // 第二轮:装 fake host(本探针自身)后重新加载,走正常路径
+    check("fake host installed as bplc-plugin-host",
+          QFile::copy(QCoreApplication::applicationFilePath(), host));
+    QFile(host).setPermissions(QFile(host).permissions() |
+                               QFileDevice::ExeOwner);
     pm.load_all(plugins);
     check("load_finished after all ready/failed",
-          spin_until([&] { return load_finished; }, 20000));
+          spin_until([&] { return load_rounds >= 2; }, 20000));
     check("panel-a loaded ok topo+graphics",
           loaded.value(QStringLiteral("panel-a")).ok &&
               loaded.value(QStringLiteral("panel-a")).panel ==
@@ -850,10 +873,10 @@ end
                      [&](const QString& pid, const QString& status) {
                          statuses << pid + QLatin1Char('|') + status;
                      });
-    load_finished = false;
+    const int rounds_before_real_host = load_rounds;
     pm.load_all(plugins2);
     check("real-host load_finished",
-          spin_until([&] { return load_finished; }, 20000));
+          spin_until([&] { return load_rounds > rounds_before_real_host; }, 20000));
     check("js-reset loaded ok via real host",
           loaded.value(QStringLiteral("js-reset")).ok &&
               pm.is_plugin_protocol(QStringLiteral("JS_RESET")));

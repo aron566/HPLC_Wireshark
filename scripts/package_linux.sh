@@ -8,6 +8,8 @@
 # 依赖: qmake(Qt6) / make(需联网构建 crashpad 依赖)
 set -e
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/qmake_checked.sh
+. scripts/qmake_checked.sh   # qmake 报 Failure to find 即失败
 VER="${1:-1.0.1}"
 # 架构取自构建机(uname -m:x86_64 / aarch64 原样用于包名),可用 ARCH= 覆盖
 ARCH="${ARCH:-$(uname -m)}"
@@ -23,21 +25,21 @@ echo "== 1/4 qmake + 构建(默认 crashpad 后端)"
 rm -rf build_linux build_linux_host build_linux_mcp
 mkdir -p build_linux
 cd build_linux
-qmake ../BPLC_STA_Monitor.pro
+qmake_checked ../BPLC_STA_Monitor.pro
 make -j"$(nproc)"
 cd ..
 # 插件宿主进程 bplc-plugin-host:独立工程,主程序在同目录查找它
 # (plugin_manager.cpp),不在主 .pro 里,须单独构建(缺失会导致插件不可用)。
 mkdir -p build_linux_host
 cd build_linux_host
-qmake ../src/plugin/host/bplc-plugin-host.pro
+qmake_checked ../src/plugin/host/bplc-plugin-host.pro
 make -j"$(nproc)"
 cd ..
 # MCP 服务器小工具 hplc_mcp_server:独立工程,主程序工具菜单拉起
 # (须与主程序同目录),不在主 .pro 里,须单独构建。
 mkdir -p build_linux_mcp
 cd build_linux_mcp
-qmake ../tools/mcp-server/mcp_server.pro
+qmake_checked ../tools/mcp-server/mcp_server.pro
 make -j"$(nproc)"
 cd ..
 
