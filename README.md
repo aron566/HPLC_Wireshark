@@ -12,6 +12,25 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机(Windows,Qt 6 / C++17)。
 （贡献者与 AI agent 改动前先读）；编码风格细节见
 [docs/CODING_STYLE.md](docs/CODING_STYLE.md)。
 
+## 编译与打包
+
+| 组件 | 版本 |
+|------|------|
+| Qt | 6.11.3（mingw_64） |
+| 编译器 | MinGW 13.1.0 |
+| 构建 | qmake + mingw32-make（非 shadow 构建） |
+
+```bash
+export PATH="/c/Qt/Tools/mingw1310_64/bin:/c/Qt/6.11.3/mingw_64/bin:$PATH"
+qmake BPLC_STA_Monitor.pro
+mingw32-make -j4
+# 产物：release/BPLC_STA_Monitor.exe
+```
+
+Linux/CI 打包脚本、Windows 安装包制作与发布流程见
+[docs/PACKAGING.md](docs/PACKAGING.md)。
+用 clangd/LSP 时对 Qt 头会有假阳性报错，以实际编译结果为准。
+
 ## 辅助工具 / Helper Tools
 
 全部脚本索引见 **[`tools/README.md`](tools/README.md)**，常看的几项：
