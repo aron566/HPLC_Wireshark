@@ -453,6 +453,8 @@ QGroupBox::title {
   left: 10px;
   padding: 0 4px;
 }
+/* 页签面板本体透明透出所在卡面;pane 子控件不带 :selected 状态,
+   写成 QTabWidget::pane:selected 是死规则(实测加与不加渲染一致) */
 QTabWidget::pane {
   background: transparent;
   border: 1px solid @BORDER@;
@@ -460,8 +462,6 @@ QTabWidget::pane {
   top: -1px;
   padding: 4px;
 }
-/* 深色上游给选中页签面板写边框色底,压回透明透出所在面 */
-QTabWidget::pane:selected { background: transparent; }
 /* 堆叠容器/分割器本体透明:上游底色/边框会在卡面上成暗块/暗线,
    块间间隙应露窗口底色 */
 QStackedWidget { background: transparent; border: none; }
@@ -676,6 +676,11 @@ QLabel, QLabel:disabled,
 QCheckBox, QCheckBox:disabled,
 QRadioButton, QRadioButton:disabled,
 QSlider, QSlider:disabled, QDial { background: transparent; }
+/* 属性标签底色须在禁用态重申:QLabel:disabled 与属性选择器特异性同为
+   (0,1,1),靠后写者胜,不重申则面板整体置灰时标签丢底色 */
+QLabel[panelTitle="true"]:disabled { background-color: @BTN@; }
+QLabel[panelNote="true"]:disabled { background-color: @INPUT@; }
+QLabel[canvasFrame="true"]:disabled { background-color: @INPUT@; }
 /* 滑杆轨道/已填段/把手随主题变量走(深色与上游同档,浅色此前
    回落 Fusion 原生与圆角面不搭);本体透明只透轨道上下空白 */
 QSlider::groove:horizontal {

@@ -827,6 +827,20 @@ int main(int argc, char* argv[]) {
               "plugin panel stats icon colorful");
         check(colorful(btn->geometry()) > 40,
               "plugin panel report button icon colorful");
+        // 属性标签禁用态须保留底色:QLabel:disabled 与属性选择器特异性
+        // 同档(0,1,1),靠后写者胜,不在禁用态重申则置灰丢底色
+        const QRect chip(stats->mapTo(&host, QPoint(0, 0)), stats->size());
+        const QColor chip_on = img.pixelColor(chip.right() - 5,
+                                              chip.center().y());
+        const QColor panel_bg = img.pixelColor(2, chip.center().y());
+        stats->setEnabled(false);
+        app.processEvents();
+        const QColor chip_off = host.grab().toImage().pixelColor(
+            chip.right() - 5, chip.center().y());
+        stats->setEnabled(true);
+        app.processEvents();
+        check(chip_on == chip_off && (theme_i != 0 || chip_on != panel_bg),
+              "panel title chip keeps fill when disabled");
         host.hide();
 
         // 标签变多放不下:窄宽多标签不挤压,左右滚动按钮出现
@@ -1298,28 +1312,29 @@ int main(int argc, char* argv[]) {
                         ++strong;
             check(strong > 20, "hud settings card title contrasts with bg");
             if (QString::fromLatin1(ct.name) == QLatin1String("dark")) {
-                // 深色卡上复选行不得露上游窗口底色黑带:行右端
-                // 空白处像素须与卡面同色(本体透明透出卡面)
-                bool rows_clear = true;
+                // 深色卡上各行不得露上游窗口底色黑带:行内空白像素
+                // 须与卡面同色(本体透明透出卡面)
+                bool cb_rows_clear = true;
                 for (QCheckBox* cb : {hud_cb, hud_mac_cb}) {
                     const QRect cr(cb->mapTo(card, QPoint(0, 0)),
                                    cb->size());
-                    const QColor row = img.pixelColor(
-                        cr.right() - 2, cr.center().y());
-                    rows_clear = rows_clear && row == bg;
+                    cb_rows_clear = cb_rows_clear
+                        && img.pixelColor(cr.right() - 2,
+                                          cr.center().y()) == bg;
                 }
-                // 滑杆轨道上下空白与齿轮图标标签角部同理:
-                // 本体透明透出卡面,不得露窗口底色黑带
+                check(cb_rows_clear,
+                      "dark hud card checkbox rows show card bg, no black band");
+                // 滑杆轨道上下空白同理:本体透明透出卡面
                 const QRect sr(opacity_slider->mapTo(card, QPoint(0, 0)),
                                opacity_slider->size());
                 const QRect gr(gear_lab->mapTo(card, QPoint(0, 0)),
                                gear_lab->size());
-                rows_clear = rows_clear
-                    && img.pixelColor(sr.left() + 4, sr.top() + 1) == bg
-                    && img.pixelColor(sr.left() + 4, sr.bottom() - 1) == bg
-                    && img.pixelColor(gr.topLeft() + QPoint(1, 1)) == bg;
-                check(rows_clear,
-                      "dark hud card checkbox/slider/gear rows show card bg, no black band");
+                check(img.pixelColor(sr.left() + 4, sr.top() + 1) == bg
+                          && img.pixelColor(sr.left() + 4,
+                                            sr.bottom() - 1) == bg,
+                      "dark hud card slider row shows card bg, no black band");
+                check(img.pixelColor(gr.topLeft() + QPoint(1, 1)) == bg,
+                      "dark hud card gear label shows card bg, no black band");
                 // 禁用态伪状态特异性更高:HUD 关时滑杆/标签禁用,
                 // 黑带不得回来
                 opacity_slider->setEnabled(false);
@@ -1327,8 +1342,11 @@ int main(int argc, char* argv[]) {
                 app.processEvents();
                 const QImage img_dis = card->grab().toImage();
                 check(img_dis.pixelColor(sr.left() + 4, sr.top() + 1) == bg
-                          && img_dis.pixelColor(gr.topLeft() + QPoint(1, 1)) == bg,
-                      "dark hud card disabled slider/gear show card bg");
+                          && img_dis.pixelColor(sr.left() + 4,
+                                                sr.bottom() - 1) == bg,
+                      "dark hud card disabled slider shows card bg");
+                check(img_dis.pixelColor(gr.topLeft() + QPoint(1, 1)) == bg,
+                      "dark hud card disabled gear label shows card bg");
                 opacity_slider->setEnabled(true);
                 gear_lab->setEnabled(true);
                 app.processEvents();
