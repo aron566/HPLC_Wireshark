@@ -2113,28 +2113,38 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
         m_hud_opacity_spin->setEnabled(on);
         appcfg::settings().setValue(QStringLiteral("topo/frame_hud"), on);
     });
-    // 滑杆与数值框双向同步;任一变化都立即重绘面板(拖动实时跟随),
-    // 持久化随值写入,松开时已是最终值
+    // 滑杆与数值框双向同步;任一变化都立即重绘面板(拖动实时跟随)。
+    // 写盘节流:滑杆拖动中逐值只应用不写配置,松开才写最终值;
+    // 键盘/滚轮步进无拖动状态,直接写;数值框离散步进直接写
     auto apply_hud_opacity = [this](int percent) {
         m_graph->set_hud_opacity_percent(percent);
+    };
+    auto persist_hud_opacity = [](int percent) {
         appcfg::settings().setValue(
             QStringLiteral("topo/frame_hud_opacity"), percent);
     };
     connect(m_hud_opacity_slider, &QSlider::valueChanged,
-            this, [this, apply_hud_opacity](int percent) {
+            this, [this, apply_hud_opacity, persist_hud_opacity](int percent) {
         if (m_hud_opacity_spin->value() != percent) {
             const QSignalBlocker block(m_hud_opacity_spin);
             m_hud_opacity_spin->setValue(percent);
         }
         apply_hud_opacity(percent);
+        if (!m_hud_opacity_slider->isSliderDown())
+            persist_hud_opacity(percent);
+    });
+    connect(m_hud_opacity_slider, &QSlider::sliderReleased,
+            this, [this, persist_hud_opacity] {
+        persist_hud_opacity(m_hud_opacity_slider->value());
     });
     connect(m_hud_opacity_spin, qOverload<int>(&QSpinBox::valueChanged),
-            this, [this, apply_hud_opacity](int percent) {
+            this, [this, apply_hud_opacity, persist_hud_opacity](int percent) {
         if (m_hud_opacity_slider->value() != percent) {
             const QSignalBlocker block(m_hud_opacity_slider);
             m_hud_opacity_slider->setValue(percent);
         }
         apply_hud_opacity(percent);
+        persist_hud_opacity(percent);
     });
     connect(m_hud_mac_check, &QCheckBox::toggled, this, [this](bool on) {
         m_graph->set_hud_show_mac(on);

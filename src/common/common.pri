@@ -2,6 +2,7 @@
 #
 # 模块内文件:
 #   - bplcframe.h    帧/元信息/条目定义
+#   - tei_constants.h TEI 角色常量唯一定义处(轻量头,纯逻辑头可引)
 #   - phy_timing.h   载波物理层帧时序(前导/FC/载荷/SOF 帧长预留;示波器宽度用)
 #   - beacon_slot_plan.h CCO 时隙分配条目结构化 + 周期内区段划分(示波器时隙分割线)
 #   - i18n.h/.cpp    运行时中文/英文显示翻译(L()/register_en)
@@ -14,6 +15,7 @@
 
 HEADERS += \
     $$PWD/bplcframe.h \
+    $$PWD/tei_constants.h \
     $$PWD/phy_timing.h \
     $$PWD/beacon_slot_plan.h \
     $$PWD/mac_format.h \

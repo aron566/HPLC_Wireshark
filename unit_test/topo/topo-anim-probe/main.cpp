@@ -857,10 +857,13 @@ void test_hud() {
     using topo_anim::clamp_hud_opacity_percent;
     using topo_anim::hud_panel_alpha;
     using topo_anim::hud_scaled_alpha;
-    // 广播目的显「广播」不显裸编号 4095;CCO 与普通站点各归其类
-    check(hud_tei_label(1) == HudTeiLabel::Cco, "hud label cco");
-    check(hud_tei_label(0xFFF) == HudTeiLabel::Broadcast,
-          "hud label broadcast not tei 4095");
+    // 广播目的显「广播」不显裸编号;CCO 与普通站点各归其类。
+    // 编号常量单源 tei_constants.h,HUD 不裸写 1/0xFFF
+    check(kTeiCco == 1 && kTeiBroadcast == 0xFFF,
+          "tei constants single source values");
+    check(hud_tei_label(kTeiCco) == HudTeiLabel::Cco, "hud label cco");
+    check(hud_tei_label(kTeiBroadcast) == HudTeiLabel::Broadcast,
+          "hud label broadcast not bare tei");
     check(hud_tei_label(7) == HudTeiLabel::Node, "hud label node");
     // 面板计数只计画得出的动画:广播不要求目的在图上,
     // 数据/ACK 目的不在图上不计,源不在图上一律不计

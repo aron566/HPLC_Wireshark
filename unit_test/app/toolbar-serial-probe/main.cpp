@@ -1074,6 +1074,8 @@ int main(int argc, char* argv[]) {
                 "m_nid_combo->addItem(toolbar_icons::icon(ToolbarIcon::Topology)",
                 "m_nid_combo->setMinimumWidth(need)",
                 "hudControlCard",
+                "connect(m_hud_opacity_slider, &QSlider::sliderReleased",
+                "if (!m_hud_opacity_slider->isSliderDown())",
                 "toolbar_icons::render(ToolbarIcon::Settings, 16)"});
         wiring(read_source("src/plugin/app_integration/plugin_panels.cpp"),
                "src/plugin/app_integration/plugin_panels.cpp",

@@ -20,6 +20,7 @@
 #include <QVector>
 
 #include "mac_format.h"  // 48-bit MAC 格式化唯一实现(同目录)
+#include "tei_constants.h"  // TEI 角色常量唯一定义处(kTeiCco/kTeiBroadcast/kTeiInvalid)
 #include "beacon_slot_plan.h"  // CCO 时隙分配条目结构化(示波器时隙分割线)
 
 /// 链路类型取值:南网 SPLC-4 表79 / BPLC-2 表160;国网 HDC1.0 表61、表72 / HDC2.0 表56、表58 含义列
@@ -30,10 +31,6 @@ enum LinkTypeValue : quint8 {
     LinkTypeUnknown = 0xFF, ///< 未定(⚠️ 本机约定,非协议值:该域仅 1bit,协议只可能 0/1)
 };
 
-/// TEI 相关常量(12bit 域)
-constexpr quint16 kTeiCco       = 1;      ///< CCO 的 TEI(南网「TEI固定为1」/ HDC2.0 5.3.3.1 同)
-constexpr quint16 kTeiBroadcast = 0xFFF;  ///< 广播报文 TEI(南网「广播报文TEI为0xFFF」/ HDC2.0 5.3.3.1 同)
-constexpr quint16 kTeiInvalid   = 0xFFFF; ///< 无效/未分配(⚠️ 本机哨兵,超出 12bit 域,协议无此值)
 /// 重启次数无效(协议 4bit 域 0-15;0xFF 为本机哨兵,非协议值)
 constexpr quint8  kRestartCountInvalid = 0xFF;
 /// 非管理消息(non-MMe)的 mme_type 标记(本机约定;MMe 类型域 16bit)

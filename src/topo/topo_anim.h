@@ -13,6 +13,7 @@
 #include <QStringList>
 #include <QVector>
 #include <QtGlobal>
+#include "tei_constants.h"  // kTeiCco/kTeiBroadcast 单源,不裸写 1/0xFFF
 #include <algorithm>
 #include <cmath>
 
@@ -1073,16 +1074,15 @@ private:
 
 /// @brief HUD 条目里 TEI 的显示类别:CCO/广播不显裸编号
 enum class HudTeiLabel {
-    Cco,       ///< TEI=1,显「TEI 1 (CCO)」
-    Broadcast, ///< TEI=0xFFF 广播地址,显「广播」而非 TEI 4095
+    Cco,       ///< kTeiCco,显「TEI 1 (CCO)」
+    Broadcast, ///< kTeiBroadcast 广播地址,显「广播」而非裸编号
     Node,      ///< 普通站点,显「TEI N」
 };
 
-/// @brief TEI → HUD 显示类别(值同 bplcframe.h 的 kTeiCco/kTeiBroadcast,
-///        此处不引该头以保持纯逻辑头轻量)
+/// @brief TEI → HUD 显示类别(常量单源 tei_constants.h)
 inline HudTeiLabel hud_tei_label(quint16 tei) {
-    if (tei == 1) return HudTeiLabel::Cco;
-    if (tei == 0xFFF) return HudTeiLabel::Broadcast;
+    if (tei == kTeiCco) return HudTeiLabel::Cco;
+    if (tei == kTeiBroadcast) return HudTeiLabel::Broadcast;
     return HudTeiLabel::Node;
 }
 
