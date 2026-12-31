@@ -670,6 +670,14 @@ QFrame[cardPane="true"] {
 }
 /* 块内标题:已在圆角块内,只加粗不另套框,避免框中框 */
 QLabel[cardTitle="true"] { background: transparent; font-weight: bold; padding: 2px 4px; }
+/* 拓扑 HUD 设置弹出卡片:底色边框圆角随深/浅主题变量走;卡片本体
+   不设自带样式表,否则切 Qlementine 主题后调色板冻结旧主题白底。
+   Qlementine 时全局 QSS 清空,卡片由其样式按 StyledPanel 自绘 */
+QFrame#hudControlCard {
+  background-color: @CARD@;
+  border: 1px solid @BORDER@;
+  border-radius: 8px;
+}
 /* 三条横带本身是原生横带不圆,只去状态栏条目方框边 */
 QStatusBar::item { border: none; }
 QToolBar { border: none; spacing: 4px; padding: 2px 4px; }

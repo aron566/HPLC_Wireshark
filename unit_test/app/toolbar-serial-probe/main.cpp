@@ -22,6 +22,7 @@
 #include <QDockWidget>
 #include <QLabel>
 #include <QComboBox>
+#include <QCheckBox>
 #include <QDateTimeEdit>
 #include <QPushButton>
 #include <QSpinBox>
@@ -1195,6 +1196,70 @@ int main(int argc, char* argv[]) {
             }
         }
         theme::apply(QStringLiteral("dark"));
+    }
+
+    // ---- 拓扑 HUD 设置弹出卡片:只建一次跨四主题切换,底色与标题
+    //      文字须跟随主题(自带样式表时切 Qlementine 深色后调色板
+    //      冻结浅色,卡片白底文字近乎不可见;真实卡片为 QFrame
+    //      StyledPanel 无自带样式表,深/浅靠全局 QSS 规则) ----
+    {
+        QWidget parent;
+        parent.resize(500, 300);
+        parent.show();
+        auto* card = new QFrame(&parent, Qt::Popup);
+        card->setObjectName(QStringLiteral("hudControlCard"));
+        card->setFrameShape(QFrame::StyledPanel);
+        auto* lay = new QVBoxLayout(card);
+        auto* title = new QLabel(QString::fromUtf8("HUD 设置"), card);
+        title->setProperty("cardTitle", true);
+        lay->addWidget(title);
+        lay->addWidget(new QCheckBox(QStringLiteral("HUD"), card));
+        lay->addWidget(new QCheckBox(QStringLiteral("HUD MAC"), card));
+        card->resize(240, 140);
+        const struct { const char* name; bool dark; } card_themes[] = {
+            {"dark", true}, {"light", false},
+            {"qlementine-dark", true}, {"qlementine-light", false},
+        };
+        for (const auto& ct : card_themes) {
+            theme::apply(QString::fromLatin1(ct.name));
+            app.processEvents();
+            card->show();
+            app.processEvents();
+            const QImage img = card->grab().toImage();
+            const QColor bg = img.pixelColor(card->width() - 6,
+                                             card->height() - 6);
+            std::printf("hud card %s bg=%s\n", ct.name,
+                        qPrintable(bg.name()));
+            check((bg.lightness() < 128) == ct.dark,
+                  "hud settings card bg follows theme");
+            const QRect r(title->mapTo(card, QPoint(0, 0)), title->size());
+            int strong = 0;
+            for (int y = r.top(); y < r.bottom(); ++y)
+                for (int x = r.left(); x < r.right(); ++x)
+                    if (std::abs(img.pixelColor(x, y).lightness()
+                                 - bg.lightness()) > 60)
+                        ++strong;
+            check(strong > 20, "hud settings card title contrasts with bg");
+            card->hide();
+            app.processEvents();
+        }
+        theme::apply(QStringLiteral("dark"));
+        auto read_src = [](const char* rel) {
+            QFile f(QStringLiteral(BPLC_REPO_DIR "/")
+                    + QString::fromLatin1(rel));
+            if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+                return QString();
+            return QString::fromUtf8(f.readAll());
+        };
+        const QString topo_src = read_src("src/topo/topo_window.cpp");
+        check(topo_src.contains(QStringLiteral(
+                  "hud_card->setFrameShape(QFrame::StyledPanel)")),
+              "hud card real wiring is StyledPanel frame");
+        check(!topo_src.contains(QStringLiteral("hud_card->setStyleSheet")),
+              "hud card has no own stylesheet freezing palette");
+        check(read_src("src/app/app_theme.cpp").contains(
+                  QStringLiteral("QFrame#hudControlCard")),
+              "global qss has hud card theme rule");
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",

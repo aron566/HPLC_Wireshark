@@ -2108,11 +2108,13 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     // HUD 控制收进弹出卡片:工具栏只留一个图标按钮,点开卡片含
     // 面板开关/MAC 开关/透明度滑杆,不常占工具栏宽度
-    auto* hud_card = new QWidget(this, Qt::Popup);
+    // 卡片不设自带样式表:自带 QSS 会让调色板在切到 Qlementine
+    // 主题后冻结在旧主题(实测深色下卡片仍白底、文字近乎不可见)。
+    // 深/浅主题底色边框圆角由全局 QSS 的 #hudControlCard 规则给,
+    // Qlementine 全局 QSS 清空时由其样式按 StyledPanel 自绘跟随。
+    auto* hud_card = new QFrame(this, Qt::Popup);
     hud_card->setObjectName(QStringLiteral("hudControlCard"));
-    hud_card->setStyleSheet(QStringLiteral(
-        "#hudControlCard { background: palette(window);"
-        " border: 1px solid palette(mid); border-radius: 8px; }"));
+    hud_card->setFrameShape(QFrame::StyledPanel);
     auto* card_lay = new QVBoxLayout(hud_card);
     card_lay->setContentsMargins(12, 10, 12, 10);
     card_lay->setSpacing(8);
