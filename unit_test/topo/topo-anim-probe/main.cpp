@@ -922,6 +922,18 @@ void test_hud() {
               && bare_ev[0].frame_label == QStringLiteral("SOF")
               && bare_ev[0].msdu_detail.isEmpty(),
           "hud frame label falls back to mpdu type");
+    // 频段占位显星号:无值(裸导入无媒介头)不显占位 0,真频段 0 照显
+    check(topo_anim::hud_band_text(0, false) == QStringLiteral("*"),
+          "hud band placeholder star");
+    check(topo_anim::hud_band_text(0, true) == QStringLiteral("0")
+              && topo_anim::hud_band_text(2, true) == QStringLiteral("2"),
+          "hud band real zero and value shown");
+    PacketEntry raw = frame(MpduFrameType::Sof, 1, 5);
+    raw.meta.from_raw = true;
+    const auto raw_ev = make_topo_frame_input(raw).anim_events;
+    check(raw_ev.size() == 1 && !raw_ev[0].channel_valid
+              && bare_ev.size() == 1 && bare_ev[0].channel_valid,
+          "hud band validity from raw import flag");
 }
 
 }  // namespace

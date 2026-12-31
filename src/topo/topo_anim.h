@@ -52,6 +52,8 @@ struct TopoFrameAnimEvent {
     bool is_nw = false;              ///< 南网帧(南网 ACK 配对只认南网数据帧)
     bool is_rf = false;              ///< 媒介:无线 true / 载波 false(同链路判据)
     quint16 channel = 0;             ///< 无线信道索引 / 载波频段号(同链路判据)
+    bool channel_valid = false;      ///< channel 是否真有值(裸 hex 导入无媒介头
+                                     ///< 时为占位 0,不是真频段 0,HUD 显星号)
     bool ack_sender_unknown = false; ///< 南网选择确认帧内无发送方 TEI:
                                      ///< src_tei=0 待配对,dst_tei 为原数据发送方,
                                      ///< 由 NwAckPairer 按同链路数据帧后帧长预留窗内 内的数据帧
@@ -1082,6 +1084,13 @@ inline HudTeiLabel hud_tei_label(quint16 tei) {
     if (tei == 1) return HudTeiLabel::Cco;
     if (tei == 0xFFF) return HudTeiLabel::Broadcast;
     return HudTeiLabel::Node;
+}
+
+/// @brief HUD 频段/信道显示文本:真有值显数值(频段 0 是合法值照显),
+///        无值(裸 hex 导入无媒介头,channel 为占位 0)显星号,不误导
+inline QString hud_band_text(quint16 channel, bool channel_valid) {
+    return channel_valid ? QString::number(channel)
+                         : QStringLiteral("*");
 }
 
 /// @brief 一条在途动画是否计入 HUD 面板(标题总数与堆叠条目同口径)

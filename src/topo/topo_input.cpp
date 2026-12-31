@@ -27,6 +27,8 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     ev.is_nw = (proto == kProtocolNw2021 || proto == kProtocolNw2026);
     ev.is_rf = e.meta.is_rf;
     ev.channel = e.meta.channel;
+    // 裸 hex 导入无媒介头,channel 是占位 0 不是真频段 0,HUD 显星号
+    ev.channel_valid = !e.meta.from_raw;
     // 帧长占用时长(配对窗见 NwAckPairer):载波 10us/单位,
     // 无线 100us/单位(帧长字段单位随媒介)
     ev.frame_duration_us = qint64(m.frame_len) * (e.meta.is_rf ? 100 : 10);

@@ -465,7 +465,8 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
         p.setFont(f);
         QStringList meta;
         meta << (ev.is_rf ? trl::L("无线") : trl::L("载波"));
-        meta << QStringLiteral("%1 %2").arg(trl::L("频段")).arg(ev.channel);
+        meta << QStringLiteral("%1 %2").arg(trl::L("频段"),
+                    topo_anim::hud_band_text(ev.channel, ev.channel_valid));
         if (ev.frame_time_valid && ev.frame_duration_us > 0)
             meta << QStringLiteral("%1 ms").arg(ev.frame_duration_us / 1000.0, 0, 'f', 1);
         p.setPen(QColor(198, 212, 226));
