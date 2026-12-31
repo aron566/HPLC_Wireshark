@@ -184,6 +184,13 @@ int fake_host_main(int argc, char** argv) {
                                      .arg(req.width()).arg(req.height())
                                      .toUtf8());
                 QImage img(2, 2, QImage::Format_ARGB32);
+                // fake_render_size:回一张与请求尺寸无关的实心大图
+                // (实心 PNG 很小,走不到 1MiB 帧上限),用于验证主程序
+                // 侧的渲染响应尺寸校验(解压炸弹防护)。
+                const int fake_size =
+                    m.value(QStringLiteral("fake_render_size")).toInt();
+                if (fake_size > 0)
+                    img = QImage(fake_size, fake_size, QImage::Format_ARGB32);
                 img.fill(Qt::red);
                 QByteArray png;
                 QBuffer buf(&png);
@@ -354,6 +361,11 @@ int main(int argc, char** argv) {
     check("broken fixture", write_file(
         broken_dir + QStringLiteral("/plugin.json"),
         R"({"api_version":1,"name":"broken","entry":"nope.lua","runtime":"lua","version":"1.0.0"})"));
+    // panel-e:回 512x512 实心图(与请求尺寸无关),验证渲染响应尺寸校验
+    const QString e_dir = plugins + QStringLiteral("/panel-e");
+    check("panel-e fixture", make_fixture(e_dir,
+        R"({"api_version":1,"name":"panel-e","protocol_id":"PANEL_E","display_name":"面板 E","entry":"bomb.lua","runtime":"lua","version":"1.0.0","graphics":true,"panel":"topo","fake_graphics":true,"fake_render_size":512})",
+        QStringLiteral("bomb.lua")));
 
     auto& pm = PluginManager::instance();
     QMap<QString, PluginLoadedInfo> loaded;
@@ -395,8 +407,8 @@ int main(int argc, char** argv) {
               !pm.has_graphics(QStringLiteral("panel-d")) &&
               pm.has_graphics(QStringLiteral("panel-a")) &&
               !pm.has_graphics(QStringLiteral("panel-b")));
-    check("loaded_plugins snapshot has 4 ready",
-          pm.loaded_plugins(QStringList() << plugins).size() == 4);
+    check("loaded_plugins snapshot has 5 ready",
+          pm.loaded_plugins(QStringList() << plugins).size() == 5);
     check("loaded_plugins dir filter excludes others",
           pm.loaded_plugins(QStringList() << tmp.path()).isEmpty());
 
@@ -605,6 +617,27 @@ int main(int argc, char** argv) {
               pm.request_render_async(
                   QStringLiteral("panel-d"), 64, 64, &app,
                   [](quint64, bool, const QImage&) {}) == 0);
+    {   // 渲染响应尺寸校验:host 回 512x512 而请求 32x32(超 2 倍容忍) →
+        // 单帧失败 + 计数 +1,插件不 disable,后续请求照常(小于请求尺寸也收)
+        bool bomb_done = false;
+        bool bomb_ok = true;
+        pm.request_render_async(QStringLiteral("panel-e"), 32, 32, &app,
+                                [&](quint64, bool ok, const QImage&) {
+                                    bomb_done = true;
+                                    bomb_ok = ok;
+                                });
+        const bool answered = spin_until([&] { return bomb_done; }, 10000);
+        check("oversize render reply dropped (bomb guard)",
+              answered && !bomb_ok && pm.render_oversize_count() == 1);
+        bool again_ok = false;
+        pm.request_render_async(QStringLiteral("panel-e"), 1024, 1024, &app,
+                                [&](quint64, bool ok, const QImage& img) {
+                                    again_ok = ok && img.size() == QSize(512, 512);
+                                });
+        check("plugin still serves render after dropped frame",
+              spin_until([&] { return again_ok; }, 10000) &&
+                  pm.render_oversize_count() == 1);
+    }
     bool gfx_redraw = false;
     GraphicsEvent ge;
     ge.type = GraphicsEventType::MousePress;

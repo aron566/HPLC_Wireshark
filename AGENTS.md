@@ -68,6 +68,12 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机，Qt 6 / C++17，qmake 构建。
   静态链接、PIC），不自动拉最新，升级须显式并经测试；预编译产物在 `3rdparty/install`（不入库）。
 - （ipc 分支）无注册表而编译 `nw_2026_parser.cpp` 的目标（MCP 服务器、name_vocab 等探针）须带
   `builtin_parser_stub.cpp`，否则链接 undefined reference；`main` 上无该文件（探针直接编解析器）。
+- 插件宿主 `bplc-plugin-host` 是**独立工程**（`src/plugin/host/bplc-plugin-host.pro`，
+  不在主 `.pro` 里）：主程序按自身目录查找它，缺失时任何插件都起不来（启动日志点名
+  路径）。打包脚本会一起编译它，手工构建时要单独 qmake+make 并拷到产物同目录。
+- `.pro/.pri` 里的路径写错时 qmake 只报 `Failure to find` 警告、构建照样通过（增量构建
+  还拿不到这些头的依赖）。`scripts/qmake_checked.sh` 把该告警升级为失败，`package*.sh`
+  已接入；新脚本调 qmake 也请用它。
 - 共享源新增 include 后，搜全部编译它的 `.pro` 一次修完 include 路径，不要逐个 CI 报错再补。
 
 ## 检查与测试

@@ -634,6 +634,17 @@ static QString host_binary_path() {
          + QStringLiteral("/bplc-plugin-host");
 }
 
+/// @brief 渲染响应尺寸是否落在请求允许范围内(请求方 0 = 未指定,不校验)
+/// @details 容忍 2 倍:后端按逻辑尺寸绘制再放大(高 DPI)仍可用;再大按解压
+///          炸弹/失配处理,单帧丢弃,不算协议错误。
+static bool render_size_within_request(const QSize& got, int req_w, int req_h) {
+    constexpr int kFactor = 2;
+    if (got.width() <= 0 || got.height() <= 0) return false;
+    if (req_w > 0 && got.width() > req_w * kFactor) return false;
+    if (req_h > 0 && got.height() > req_h * kFactor) return false;
+    return true;
+}
+
 bool PluginManager::start_plugin(const PluginManifest& m) {
     // 最后一道防线:市场层已禁用(meta.json enabled=false)的插件不启动,
     // 也不登记进 m_known_manifests(否则随后的 restart_all 会复活它)。
@@ -688,6 +699,19 @@ bool PluginManager::start_plugin(const PluginManifest& m) {
         }
     }
     m_not_loaded.remove(m.name);  // 重新加载中:不再属未加载
+    // 宿主二进制是独立工程(src/plugin/host/bplc-plugin-host.pro,不在主
+    // .pro 里),开发构建常见的是编译了主程序却没编它。逐个插件都报
+    // "failed to start" 看不出根因,这里一次性点名路径与构建方式。
+    const QString host_path = host_binary_path();
+    const bool host_missing = !QFileInfo(host_path).isFile();
+    if (host_missing)
+        warn_legacy_once(
+            QStringLiteral("host-missing"),
+            QStringLiteral("PluginManager: plugin host binary '%1' is missing "
+                           "- no plugin can start. Build "
+                           "src/plugin/host/bplc-plugin-host.pro and place "
+                           "bplc-plugin-host next to the executable")
+                .arg(host_path));
     ensure_ipc_thread();
     auto* rt = new PluginRuntime;
     rt->manifest = m;
@@ -729,7 +753,7 @@ bool PluginManager::start_plugin(const PluginManifest& m) {
     connect(rt->process, &QProcess::errorOccurred,
             this, [this, rt, pid]() { on_process_error(rt, pid); });
 
-    rt->process->start(host_binary_path(),
+    rt->process->start(host_path,
         {QStringLiteral("--socket"), sock_name,
          QStringLiteral("--plugin"), m.dir_path});
     if (!rt->process->waitForStarted(5000)) {
@@ -740,7 +764,9 @@ bool PluginManager::start_plugin(const PluginManifest& m) {
         delete rt;
         emit plugin_loaded(make_loaded_info(
             m, false, false,
-            QStringLiteral("plugin host failed to start")));
+            host_missing
+                ? QStringLiteral("plugin host binary missing: %1").arg(host_path)
+                : QStringLiteral("plugin host failed to start")));
         return false;
     }
     rt->load_pending = true;  // ready/失败时结算,load_finished 以此为准
@@ -923,6 +949,20 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
                                          int(render_resp.image_png().size()));
                     res.ok = img.loadFromData(png, "PNG");
                     corrupt = !res.ok;  // 声称 ok 但 PNG 解不出 = 协议错误
+                    if (res.ok && !render_size_within_request(
+                                       img.size(), req.render_w, req.render_h)) {
+                        // 解压炸弹:几 KB 的 PNG 能解出上亿像素(主进程位图),
+                        // 且解码在本线程,会连累全部插件 IPC。只废掉这一帧、
+                        // 计数告警,不按协议错误 disable(尺寸超请求可能只是
+                        // 后端没按 w/h 绘制)。
+                        res.ok = false;
+                        if (m_render_oversize.fetch_add(1) == 0)
+                            qWarning() << "PluginManager: plugin" << rt->manifest.name
+                                       << "render reply" << img.size()
+                                       << "exceeds requested"
+                                       << QSize(req.render_w, req.render_h)
+                                       << "- frame dropped";
+                    }
                     if (res.ok) res.image = img;
                 }
             } else if (mt == plugin_ipc::MsgType::EventAck &&
@@ -2272,7 +2312,8 @@ quint64 PluginManager::start_async(PluginRuntime* rt, PluginAsyncRequest::Kind k
                                    QObject* context,
                                    std::function<void(const PluginAsyncResult&)> cb,
                                    const std::function<QByteArray(quint64)>& make_payload,
-                                   quint8 msg_type, bool require_graphics) {
+                                   quint8 msg_type, bool require_graphics,
+                                   int render_w, int render_h) {
     if (!rt->ready || rt->disabled || rt->retired.load() || !rt->connected.load())
         return 0;
     // 图形门认后端实际能力:声明 graphics 但后端无实现/旧 host 无
@@ -2287,6 +2328,8 @@ quint64 PluginManager::start_async(PluginRuntime* rt, PluginAsyncRequest::Kind k
         req.ctx = context;
         req.cb = std::move(cb);
         req.deadline_ms = steady_ms() + kGraphicsTimeoutMs;
+        req.render_w = render_w;
+        req.render_h = render_h;
         QMutexLocker lock(&rt->ipc_mutex);
         // 在锁内复查:断线/停用方先置标志再取锁 fail_async,二者必有其一看到对方,
         // 登记项不会成为孤儿(兜底还有超时扫描)
@@ -2337,7 +2380,7 @@ quint64 PluginManager::request_render_async(const QString& plugin_id, int w, int
             req.set_height(h);
             return plugin_ipc::serialize_message(req);
         },
-        static_cast<quint8>(plugin_ipc::MsgType::RenderRequest));
+        static_cast<quint8>(plugin_ipc::MsgType::RenderRequest), true, w, h);
     *seq_holder = seq;   // 回调总是排队执行,此时 seq 已写入
     return seq;
 }

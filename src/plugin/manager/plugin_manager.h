@@ -88,6 +88,8 @@ struct PluginAsyncRequest {
     QPointer<QObject> ctx;    ///< 回调上下文:已销毁则不回调(只在 GUI 线程解引用)
     std::function<void(const PluginAsyncResult&)> cb;  ///< 只在 GUI 线程调用
     qint64 deadline_ms = 0;   ///< 超时时刻(steady 时钟,ms)
+    int render_w = 0;         ///< Render:请求的面板像素宽(0 = 未指定,不校验)
+    int render_h = 0;         ///< Render:请求的面板像素高
 };
 
 /// @brief 单个插件的运行时状态
@@ -436,6 +438,10 @@ public:
     quint64 pong_mismatch_count() const {
         return m_pong_mismatch.load();
     }
+    /// @brief 渲染响应超尺寸丢弃数(解压炸弹防护;测试/诊断用)
+    quint64 render_oversize_count() const {
+        return m_render_oversize.load();
+    }
     /// @brief 注册图形视图(收 RequestRedraw 时通知重绘)
     void register_graphics_view(const QString& plugin_id,
                                 PluginGraphicsView* view);
@@ -555,7 +561,8 @@ private:
                         QObject* context,
                         std::function<void(const PluginAsyncResult&)> cb,
                         const std::function<QByteArray(quint64 seq)>& make_payload,
-                        quint8 msg_type, bool require_graphics = true);
+                        quint8 msg_type, bool require_graphics = true,
+                        int render_w = 0, int render_h = 0);
     /// @brief 把结果排队投递到 GUI 线程执行回调(任意线程;上下文已销毁则跳过)
     void deliver_async(PluginAsyncRequest req, const PluginAsyncResult& res);
     /// @brief 该插件全部登记中的异步请求以失败结束(任意线程,排队回调)
@@ -649,6 +656,7 @@ private:
     bool m_ui_english = false;  ///< 当前界面语言(缺省中文;仅 GUI)
     std::atomic<quint64> m_unknown_message{0};  ///< 未知 MsgType 忽略数(诊断)
     std::atomic<quint64> m_pong_mismatch{0};  ///< Pong seq 校验失败数(诊断)
+    std::atomic<quint64> m_render_oversize{0};  ///< 渲染响应超尺寸丢弃数(诊断)
     std::atomic<qint64> m_bus_delivery_warn_ms{0};   ///< 投递丢弃告警节流时刻
     QThread* m_ipc_thread = nullptr;  ///< "PluginIpc" 线程
     QObject* m_ipc_ctx = nullptr;     ///< 住在 IPC 线程的上下文对象:server 的父对象、
