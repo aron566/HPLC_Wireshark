@@ -799,6 +799,7 @@ jobs:
               frames/frame-probe
               frames/nextgen-probe
               frames/nextgen-probe-verify
+              frames/parser-extreme-probe
               protocol-gw/gw-beacon-harness
               protocol-gw/gw-beacon-harness-mg
               protocol-gw/gw-mcs-harness

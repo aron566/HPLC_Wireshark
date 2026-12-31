@@ -114,6 +114,15 @@ p_frames_nextgen_probe_verify() {   # 与 nextgen-probe 同源(main.cpp/.pro 相
     return $f
 }
 
+p_frames_parser_extreme_probe() {   # CRC 正确、逐字段极值/非法值报文喂四解析器,不崩溃且深路径覆盖
+    build frames/parser-extreme-probe || return 1
+    local B="$UT/frames/parser-extreme-probe/build/parser_extreme_probe/parser_extreme_probe"
+    [ -x "$B" ] || B="$B.exe"
+    [ -x "$B" ] || B="$UT/frames/parser-extreme-probe/build/parser_extreme_probe/release/parser_extreme_probe"
+    [ -x "$B" ] || B="$B.exe"
+    run parser-extreme 120 "$B" "$(np "$FP")" && has "RESULT: ALL PASS (11013 checks)"
+}
+
 # ---- protocol-gw ----
 p_protocol_gw_gw_beacon_harness() { build protocol-gw/gw-beacon-harness && run gw-beacon 60 "$UT/protocol-gw/gw-beacon-harness/build/harness/gw_beacon_harness" && has "RESULT: PASS"; }
 p_protocol_gw_gw_beacon_harness_mg() {
