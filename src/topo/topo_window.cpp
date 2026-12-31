@@ -448,7 +448,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
     p.setPen(pal.title);
     p.drawText(QRectF(box.left() + 12, box.top() + 4, w - 24, 16),
                Qt::AlignLeft | Qt::AlignVCenter,
-               trl::L("帧动画 · %1 条在途").arg(total));
+               trl::L("%1 条在途").arg(total));
 
     for (int i = 0; i < entries.size(); ++i) {
         const HudEntry& e = entries[i];
@@ -733,7 +733,7 @@ struct I18nRegTopoWindow {
         trl::register_en("蜜蜂(无线)", "Bee (wireless)");
         trl::register_en("蜜蜂+光子", "Bee + photon");
         trl::register_en("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、父子载波帧光点沿网络连线快速移动,非父子载波帧蜜蜂飞向目的(站点间可向邻居发),中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随", "Animation effect selectable off/bee (wireless)/photon (carrier)/bee+photon: dispatched by medium, wireless frames fly as a bee along the arc (speed unchanged), parent-child carrier frames move as photon dots fast along the network link line, non-parent-child carrier frames fly as a bee to the destination (stations can send to neighbours), R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning; animation follows zoom and pan with the nodes");
-        trl::register_en("帧动画 · %1 条在途", "Frame animation \u00b7 %1 in flight");
+        trl::register_en("%1 条在途", "%1 in flight");
         trl::register_en("+%1 条", "+%1 more");
         trl::register_en("广播", "Broadcast");
         trl::register_en("频段", "Band");

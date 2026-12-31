@@ -1285,6 +1285,11 @@ int main(int argc, char* argv[]) {
         check(read_src("src/app/app_theme.cpp").contains(
                   QStringLiteral("QFrame#hudControlCard")),
               "global qss has hud card theme rule");
+        check(topo_src.contains(QStringLiteral(
+                  "trl::L(\"%1 条在途\").arg(total)")),
+              "hud panel title is in-flight count only");
+        check(!topo_src.contains(QStringLiteral("帧动画 · %1 条在途")),
+              "hud panel title has no frame-animation wording");
     }
 
     // ---- 状态栏总数口径:MSDU 完整数是已计帧子集,不进总数。
