@@ -219,8 +219,10 @@ inline void ensure_default_file() {
         "lang=auto\n"
         "; 更新检查地址(update.json 清单)\n"
         "update_url=https://raw.githubusercontent.com/aron566/HPLC_Wireshark/main/update.json\n"
-        "; 显示过滤器(启动时自动应用,留空=不过滤)\n"
+        "; 显示过滤器(启动时自动应用,留空=不过滤;只存最后一条,运行期历史上限10条)\n"
         "filter=\n"
+        "; 跳转帧号最后一次应用值(只存最后一条,启动时上下键可回显)\n"
+        "goto_last=\n"
         "; 界面主题:auto=跟随系统(默认)/ dark=深色 / light=浅色 / qlementine-dark=Qlementine 深色 / qlementine-light=Qlementine 浅色\n"
         "theme=auto\n"
         "; 启动时自动检查更新(true=检查 / false=不检查)\n"
@@ -292,6 +294,15 @@ inline QString filter() {
 }
 inline void set_filter(const QString& f) {
     settings().setValue(QStringLiteral("app/filter"), f);
+}
+
+/// @brief 输入框历史最后一条(只存最后一条,启动时作历史种子;key 如 app/goto_last)
+inline QString history_last(const QString& key) {
+    ensure_default_file();
+    return settings().value(key, QString()).toString();
+}
+inline void set_history_last(const QString& key, const QString& v) {
+    settings().setValue(key, v);
 }
 
 inline QString theme() {

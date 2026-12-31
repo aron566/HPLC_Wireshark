@@ -12,11 +12,11 @@
 #include <functional>
 
 #include "plugin_market.h"
+#include "../../common/historyedit.h"
 
 class QCheckBox;
 class QComboBox;
 class QLabel;
-class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QPushButton;
@@ -37,6 +37,10 @@ public:
     void set_unload_cb(std::function<void()> cb);
     /// @brief 注入「重新加载插件」回调(卸载后部署/删除失败时调用)
     void set_reload_cb(std::function<void()> cb);
+    /// @brief 回注运行期搜索历史(对话框每次重建,持有方跨打开保住上限 10 条)
+    void set_search_history(const QStringList& entries);
+    /// @brief 取回运行期搜索历史(旧到新,关闭后由持有方保存)
+    QStringList search_history() const;
 
 private slots:
     void on_feed_ready(const QList<MarketPlugin>& plugins);
@@ -97,7 +101,7 @@ private:
     QMap<QString, QLabel*> m_badge_labels;
     QString                m_current_name;
 
-    QLineEdit*   m_search = nullptr;
+    HistoryLineEdit* m_search = nullptr;
     QComboBox*   m_filter = nullptr;
     QListWidget* m_list = nullptr;
     QLabel*      m_status = nullptr;

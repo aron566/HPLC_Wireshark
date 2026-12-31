@@ -114,6 +114,15 @@ p_frames_nextgen_probe_verify() {   # 与 nextgen-probe 同源(main.cpp/.pro 相
     return $f
 }
 
+p_frames_parser_extreme_probe() {   # CRC 正确、逐字段极值/非法值报文喂四解析器,不崩溃且深路径覆盖
+    build frames/parser-extreme-probe || return 1
+    local B="$UT/frames/parser-extreme-probe/build/parser_extreme_probe/parser_extreme_probe"
+    [ -x "$B" ] || B="$B.exe"
+    [ -x "$B" ] || B="$UT/frames/parser-extreme-probe/build/parser_extreme_probe/release/parser_extreme_probe"
+    [ -x "$B" ] || B="$B.exe"
+    run parser-extreme 120 "$B" "$(np "$FP")" && has "RESULT: ALL PASS (11013 checks)"
+}
+
 # ---- protocol-gw ----
 p_protocol_gw_gw_beacon_harness() { build protocol-gw/gw-beacon-harness && run gw-beacon 60 "$UT/protocol-gw/gw-beacon-harness/build/harness/gw_beacon_harness" && has "RESULT: PASS"; }
 p_protocol_gw_gw_beacon_harness_mg() {
@@ -403,6 +412,24 @@ p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 +
     cp "$UT/app/toolbar-serial-probe/build/toolbar_serial_probe/toolbar_serial_probe" "$d/" || return 1
     (cd "$d" && run toolbar-serial 120 ./toolbar_serial_probe) && OUT="$LOGD/toolbar-serial.out" \
         && has "toolbar_serial_probe: OK (431 checks, 0 failures)" && lacks "FAIL "
+}
+p_app_input_history_probe() {   # 过滤/跳转输入框历史:上限10/去重/草稿/上下键回显
+    # 接线断言:五框真调用入栈/回车入栈,市场历史跨打开回注,回车不触发默认按钮
+    grep -qF 'm_edt_filter->record_current()' "$REPO/src/app/mainwindow.cpp" || return 1
+    grep -qF 'm_edt_goto->record_current()' "$REPO/src/app/mainwindow.cpp" || return 1
+    grep -qF 'dlg.set_search_history(m_market_search_history)' "$REPO/src/app/mainwindow.cpp" || return 1
+    grep -qF 'm_market_search_history = dlg.search_history()' "$REPO/src/app/mainwindow.cpp" || return 1
+    grep -qF 'm_teimac_search->commit_on_enter()' "$REPO/src/topo/topo_window.cpp" || return 1
+    grep -qF 'm_routes_filter->commit_on_enter()' "$REPO/src/topo/topo_window.cpp" || return 1
+    grep -qF 'm_search->commit_on_enter()' "$REPO/src/plugin/market/market_dialog.cpp" || return 1
+    # setup_ui 末尾循环(关全部既有按钮)+ 两处动态按钮,少一处即回车误触发默认按钮
+    grep -qF 'for (auto* b : findChildren<QPushButton*>()) b->setAutoDefault(false);' "$REPO/src/plugin/market/market_dialog.cpp" || return 1
+    [ "$(grep -cF 'setAutoDefault(false)' "$REPO/src/plugin/market/market_dialog.cpp")" -ge 3 ] || return 1
+    build app/input-history-probe || return 1
+    local d; d=$(rundir input-history)
+    cp "$UT/app/input-history-probe/build/input_history_probe/input_history_probe" "$d/" || return 1
+    (cd "$d" && run input-history 60 ./input_history_probe) && OUT="$LOGD/input-history.out" \
+        && has "input_history_probe: OK (32 checks, 0 failures)" && lacks "FAIL "
 }
 p_app_pipeline_timeline_probe() {   # 流水线状态机 + 信道时间轴数据层/控件 + 百万帧聚合耗时
     build app/pipeline-timeline-probe || return 1

@@ -6,13 +6,13 @@
 
 #include "topo_anim.h"
 #include "topo_state.h"
+#include "historyedit.h"
 #include <QComboBox>
 #include <QHash>
 #include <QList>
 #include <QWidget>
 
 class QLabel;
-class QLineEdit;
 class QPushButton;
 class QTableView;
 class QStandardItemModel;
@@ -289,10 +289,10 @@ private:
     TopoGraphWidget*    m_graph;
     QTableView*         m_routes_table;
     QStandardItemModel* m_routes_model;
-    QLineEdit*          m_routes_filter;
+    HistoryLineEdit*    m_routes_filter;
     QTableView*         m_teimac_table;
     QStandardItemModel* m_teimac_model;
-    QLineEdit*          m_teimac_search;
+    HistoryLineEdit*    m_teimac_search;
     int m_teimac_col7_fit_width = -1; ///< TEI-MAC 表第 7 列手动适配宽度(>=0 时重建保持 Interactive 定宽;-1=未适配过,随全部邻居内容自动扩展不封顶)
     /// @brief 邻居表列量宽缓存:STA TEI → 上次量过的邻居序列(排序后)与其文本宽
     /// @details 每 200ms 重建只对邻居序列变化的行重新量宽(纯文本分词度量,

@@ -39,6 +39,8 @@
 #include <climits>
 
 #include "../../common/i18n.h"
+#include "../../common/historyedit.h"
+#include "../../app/appconfig.h"
 #include "../../app/toolbaricons.h"  // 彩色多色字体图标(与主工具栏同风格)
 #include "../manager/plugin_manager.h"
 #include "../plugin_api/plugin_env.h"
@@ -51,6 +53,8 @@ struct I18nRegMarket {
     I18nRegMarket() {
         trl::register_en("插件市场", "Plugin Marketplace");
         trl::register_en("搜索插件", "Search plugins");
+        trl::register_en("上下键回显搜索历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。",
+                         "Up/Down recalls search history (up to 10 per session, only the last survives restart); Enter records it.");
         trl::register_en("%1 个插件", "%1 plugins");
         trl::register_en("全部", "All");
         trl::register_en("已安装", "Installed");
@@ -258,6 +262,15 @@ void PluginMarketDialog::set_reload_cb(std::function<void()> cb) {
     if (m_market) m_market->reload_cb = std::move(cb);
 }
 
+void PluginMarketDialog::set_search_history(const QStringList& entries) {
+    // 空列表不注入:保留构造函数里的持久化种子(首次打开不丢种子),非漏 clear
+    if (m_search && !entries.isEmpty()) m_search->seed_history_entries(entries);
+}
+
+QStringList PluginMarketDialog::search_history() const {
+    return m_search ? m_search->history().entries() : QStringList();
+}
+
 void PluginMarketDialog::set_versions_text(const QString& t) {
     m_d_versions->setText(t);
     m_d_versions->setVisible(!t.isEmpty());
@@ -273,8 +286,14 @@ void PluginMarketDialog::setup_ui() {
 
     // 顶栏:搜索 + 过滤
     auto* top = new QHBoxLayout();
-    m_search = new QLineEdit(this);
+    m_search = new HistoryLineEdit(this);
     m_search->setPlaceholderText(trl::L("搜索插件"));
+    m_search->setToolTip(trl::L("上下键回显搜索历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。"));
+    m_search->seed_history(appcfg::history_last(QStringLiteral("plugin/search_last")));
+    m_search->set_on_commit([](const QString& v) {
+        appcfg::set_history_last(QStringLiteral("plugin/search_last"), v);
+    });
+    m_search->commit_on_enter();
     m_search->setClearButtonEnabled(true);
     connect(m_search, &QLineEdit::textChanged, this,
             &PluginMarketDialog::on_search_changed);
@@ -433,6 +452,11 @@ void PluginMarketDialog::setup_ui() {
     bottom->addStretch(1);
     bottom->addWidget(btn_close);
     root->addLayout(bottom);
+
+    // 回车只记搜索历史,不得触发默认按钮(首个 autoDefault 按钮是重加载,
+    // 装了插件变可用后回车即重载全部插件)。全部关 autoDefault 且不设
+    // 默认按钮;动态创建的更新/保存按钮在创建处同样关闭。
+    for (auto* b : findChildren<QPushButton*>()) b->setAutoDefault(false);
 }
 
 void PluginMarketDialog::refresh_installed() {
@@ -525,6 +549,7 @@ QWidget* make_card(const QString& icon_key, const QString& title,
     if (badge_update && update_btn_out) {
         auto* btn = new QPushButton(trl::L("更新"), w);
         btn_icon(btn, ToolbarIcon::Update);
+        btn->setAutoDefault(false);  // 回车不触发(见 setup_ui 末尾说明)
         btn->setStyleSheet(QStringLiteral(
             "QPushButton { background-color: #1a72bb; color: #ffffff; "
             "border: none; border-radius: 8px; padding: 4px 14px; "
@@ -874,6 +899,7 @@ void PluginMarketDialog::rebuild_settings_tab(const InstalledPlugin* ip) {
         auto* btn_row = new QHBoxLayout();
         auto* save = new QPushButton(trl::L("保存"), page);
         btn_icon(save, ToolbarIcon::Save);
+        save->setAutoDefault(false);  // 回车不触发(见 setup_ui 末尾说明)
         connect(save, &QPushButton::clicked, this,
                 &PluginMarketDialog::on_settings_save);
         btn_row->addStretch(1);
