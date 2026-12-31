@@ -51,7 +51,7 @@
 #include "mcp_launcher.h"
 #include "serialwatch.h"
 #include "statistics.h"
-#include "theme.h"
+#include "app_theme.h"
 #include "toolbaricons.h"
 
 namespace {

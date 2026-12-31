@@ -493,10 +493,19 @@ void MainWindow::build_ui() {
     // 三段文字统一垂直居中:只写水平对齐时垂直默认靠顶,
     // 右侧计数会比左侧状态与中间流水线文字高出一截
     m_status_left->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    // 左段可被压缩省略(全文在 tooltip),不反过来挤右侧计数
+    m_status_left->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_status_left->setMinimumWidth(0);
     m_status_mid = new QLabel(this);   // 状态栏中间:选中两行时间差(不干涉左侧串口状态)
     m_status_mid->setAlignment(Qt::AlignCenter);
     m_status_right = new QLabel(this);
     m_status_right->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    // 右侧计数不被裁:按模板文本(数字留 6 位)设最小宽,窄窗口先压左段;
+    // 右对齐的 QLabel 被压到 sizeHint 以下会从左侧裁掉 "Total:" 开头
+    m_status_right->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
+    m_status_right->setMinimumWidth(m_status_right->fontMetrics().horizontalAdvance(
+        QStringLiteral("Total: 000000  |  BEACON: 000000  SOF: 000000  ACK: 000000  "
+                       "COORD: 000000  |  Drop: 000000  |  MSDU: 000000")));
     m_pipeline = new PipelineWidget(this);
     statusBar()->setMinimumHeight(38);  // 容纳流水线图标加标签两行,不裁底
     m_status_mid->setVisible(false);  // 平时流水线占中间,选中两行时时间差让位显示

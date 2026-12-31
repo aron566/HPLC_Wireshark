@@ -1,4 +1,4 @@
-/// @file theme.cpp
+/// @file app_theme.cpp
 /// @brief 界面主题实现:主题 = 基础风格 + 配套 QPalette + (非 Qlementine) QSS
 /// @details 控件底色统一由 QPalette 提供,不再在各处/各控件零散写死:
 ///          - 深色:QDarkStyleSheet 资源(darkstyle.qrc -> ":/qdarkstyle/dark/darkstyle.qss")
@@ -10,7 +10,7 @@
 ///          - auto:跟随 Windows 深浅色(Qt6.5+ QStyleHints::colorScheme),
 ///            只在深色/浅色间选,不自动切到 Qlementine。
 ///          QDarkStyleSheet 上游文件保持原样(MIT,LICENSE.rst),修正以追加覆盖段实现。
-#include "theme.h"
+#include "app_theme.h"
 #include "appconfig.h"
 
 #include <oclero/qlementine/style/QlementineStyle.hpp>

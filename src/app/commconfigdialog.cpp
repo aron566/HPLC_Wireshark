@@ -3,7 +3,7 @@
 #include "commconfigdialog.h"
 #include "i18n.h"
 #include "appconfig.h"
-#include "theme.h"
+#include "app_theme.h"
 #include "toolbaricons.h"
 #include "protocolfactory.h"   // registered_protocols():协议下拉框取自协议注册表
 

@@ -7,7 +7,7 @@
 #include <QFile>
 #include "commconfigdialog.h"
 #include "protocolfactory.h"
-#include "theme.h"
+#include "app_theme.h"
 
 // 截图工具不链协议实现:空注册表,协议下拉为空(其余布局照常)
 QVector<ProtocolProviderPtr> registered_protocols() { return {}; }

@@ -1,11 +1,11 @@
-/// @file theme.h
+/// @file app_theme.h
 /// @brief 界面主题:深色(QDarkStyleSheet,见 qdarkstyle/ 目录,MIT)+ 浅色(内置)
 ///        + Qlementine 深/浅(3rdparty/qlementine,MIT)
 /// @details 主题应用为全局 QApplication 样式/样式表,切换即时生效。
 ///          主题值存 config.ini [app] theme = auto(默认)/dark/light/
 ///          qlementine-dark/qlementine-light。
-#ifndef BPLC_THEME_H
-#define BPLC_THEME_H
+#ifndef BPLC_APP_THEME_H
+#define BPLC_APP_THEME_H
 
 #include <QString>
 
@@ -25,4 +25,4 @@ void apply(const QString& name);
 
 }  // namespace theme
 
-#endif  // BPLC_THEME_H
+#endif  // BPLC_APP_THEME_H

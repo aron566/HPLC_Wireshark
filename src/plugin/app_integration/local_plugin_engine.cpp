@@ -15,7 +15,7 @@
 #include "i18n.h"
 #include "plugin_backend.h"
 #include "appconfig.h"
-#include "theme.h"
+#include "app_theme.h"
 
 namespace {
 

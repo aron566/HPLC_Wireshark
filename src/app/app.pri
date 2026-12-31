@@ -26,7 +26,7 @@ HEADERS += \
     $$PWD/mcp_launcher.h \
     $$PWD/frame_wrap_launcher.h \
     $$PWD/net_size_cap.h \
-    $$PWD/theme.h \
+    $$PWD/app_theme.h \
     $$PWD/toolbaricons.h \
     $$PWD/serialwatch.h \
     $$PWD/serialportwatcher.h \

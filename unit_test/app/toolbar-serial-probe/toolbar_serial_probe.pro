@@ -11,7 +11,7 @@ TEMPLATE = app
 REPO = $$PWD/../../..
 DEFINES += BPLC_REPO_DIR=\\\"$$REPO\\\"
 INCLUDEPATH += $$REPO/src/app $$REPO/src/common $$REPO/src/protocol
-HEADERS += $$REPO/src/app/theme.h \
+HEADERS += $$REPO/src/app/app_theme.h \
            $$REPO/src/app/toolbaricons.h \
            $$REPO/src/app/serialwatch.h \
            $$REPO/src/app/mcp_launcher.h \
