@@ -19,7 +19,7 @@
 | `windeployqt`(Qt 自带) | 收集 Qt 运行库 DLL 到 release/ | 随 Qt 安装,`<Qt>\6.11.3\mingw_64\bin\windeployqt.exe` |
 | NSIS 3.x | 安装包制作 | <https://nsis.sourceforge.io/Download>(便携 zip 解压到工程 `tools/nsis-3.09/` 即可,免安装) |
 | Python 3 + Pillow | 重新生成应用图标(可选) | `pip install pillow` |
-| GitHub 账号 + PAT | 发布 release / 上传安装包(仓库需公开才能被免鉴权拉取) | GitHub Settings → Developer settings |
+| GitHub 账号(仓库写权限) | 推 tag 触发 CI 发布 release | 仓库维护者 |
 
 > NSIS 脚本里含中文字符串,文件必须以 **UTF-8 BOM** 编码保存(否则报
 > `Bad text encoding`)。脚本本体 `scripts/installer.nsi` 入库;便携 NSIS 解压目录
@@ -32,12 +32,12 @@
 python scripts/make_icon.py
 
 # 2.一键打包:全量构建 → windeployqt → NSIS 生成安装包
-bash scripts/package.sh 1.3.0
-#   产物:dist/BPLC_STA_Monitor_Setup_v1.3.0.exe
+bash scripts/package.sh <版本>
+#   产物:dist/BPLC_STA_Monitor_Setup_v<版本>.exe
 
 # 3.安装包验证(静默安装/升级,免 UAC)
-dist/BPLC_STA_Monitor_Setup_v1.3.0.exe /S                 # 静默安装到默认目录
-dist/BPLC_STA_Monitor_Setup_v1.3.0.exe /S /D=C:\my\dir    # 静默装到指定目录
+dist/BPLC_STA_Monitor_Setup_v<版本>.exe /S                 # 静默安装到默认目录
+dist/BPLC_STA_Monitor_Setup_v<版本>.exe /S /D=C:\my\dir    # 静默装到指定目录
 "%LOCALAPPDATA%\Programs\BPLC_STA_Monitor\uninstall.exe" /S  # 静默卸载
 ```
 
@@ -49,9 +49,9 @@ dist/BPLC_STA_Monitor_Setup_v1.3.0.exe /S /D=C:\my\dir    # 静默装到指定�
 1. **版本号**:只改 `BPLC_STA_Monitor.pro` 的 `VERSION`(程序版本号唯一来源)。
    `mainwindow.cpp` 的 `kAppVersion` 取自编译宏 `APP_VERSION_STRING`,自动跟随,
    勿硬编码、不要另行修改。
-2. `bash scripts/package.sh <新版本>` 得到安装包
-3. **推代码 + 建 release**:在 GitHub 仓库建 tag/release(如 `v1.3.0`),
-   上传安装包为 release asset
+2. 合入 `main` 且 CI 全绿后,打附注 tag `v<新版本>` 并推送;
+   tag 触发 `.github/workflows/build.yml` 构建双平台产物并建 release,不要手工上传安装包。
+   手动触发该 workflow 只构建调试、不建 release。
 4. **改 `update.json`**(仓库根,提交推送):
    `latest-version` 抬高新版本号,`download-url` 指向 release asset 地址
    (形如 `https://github.com/<owner>/<repo>/releases/download/<tag>/<文件名>.exe`)。

@@ -1,4 +1,4 @@
-# AGENTS.md — HPLC_Wireshark 工程规范
+# AGENTS.md — HPLC/RF STA Monitor 工程规范
 
 BPLC/HRF(HPLC) 协议 STA 报文监控上位机，Qt 6 / C++17，qmake 构建。
 本文件是给 AI agent 与贡献者的工程约定汇总；细节以各专题文档为准，冲突时专题文档优先。
@@ -16,9 +16,18 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机，Qt 6 / C++17，qmake 构建。
   每个用户可见字符串必须 `register_en` 中英配对。
   自查（都加 `--strict`，不加时 `check_title_case.py` 只报硬伤、内部实词小写不列）：
   `python tools/check_title_case.py --strict`、`python tools/check_i18n.py --strict`。
-- 协议相关注释必须写表号；协议字段含义硬编码，禁止只写「见表 N」；
+- 字段树定义注释必须写文档名加表号（如某协议某部分表 N），只写表号不够；
+  新增或改动字段树时当次补齐，不留「表号待核实」占位，核实不到就不引表号；
+  协议字段含义硬编码，禁止只写「见表 N」；
   位域坐标以原始 PDF 为准（`docs/protocol_doc/`，MinerU 转的 md 会摊平 rowspan）；
-  位域布局禁类推，同一 bit 在不同帧类型下含义可不同。
+  位域布局禁类推，同一 bit 在不同帧类型下含义可不同。没有协议文档核实，不建分支改解析。
+- 保留字段节点名用 `RSV` 加序号，按出现顺序编号，不同媒介各自编号，禁用 `Reserved` 全称；
+  存量节点触及时改名并同步探针期望。字段树节点名恒英文（程序与脚本、各层一致），
+  中文留源码注释；值与枚举含义、专家信息与摘要双语。单位写数值右侧，不写进左侧字段名。
+- 类型判断用枚举，禁裸数字立即数比较或 switch；界值用用途命名并注文档与表号，
+  编号到含义的映射用查表。纯数量（长度、坐标、容量等）不算类型判断。
+- 第三方库放 `3rdparty/` 并以独立 `.pri` 集成，主工程文件只引入并分段注释，源文件不散列。
+- 耗时计算优先放工作线程，主线程只负责绘制与交互。
 - **无绝对路径**：代码和测试不得写死本机路径（`/home/`、`/tmp/`、`C:/`、`/opt/` 等）；
   Qt 路径经环境变量、相对路径或脚本参数传入。例外：探针 `build.sh` 中 env 优先的 Qt 候选查找列表、
   探针内测试夹具路径、`.pro` 用 `$$PWD` 生成构建期 define，以及 `scripts/package.sh` 里写死的
@@ -67,8 +76,8 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机，Qt 6 / C++17，qmake 构建。
 - 探针套件：`unit_test/ci/probe_suite.sh` 按目录登记探针（未登记即失败），
   `QT_ROOT=<Qt 前缀> bash unit_test/ci/probe_suite.sh <探针目录>...`。
   新增探针必须登记进 probe_suite 与 workflow。
-- **计数钉**：探针断言数钉在 probe_suite/workflow 注释里，改断言数须同步改钉，
-  三处（探针输出、probe_suite、workflow/PR 说明）一致。
+- **计数钉**：探针断言数钉在 probe_suite/workflow 注释与 `unit_test/README.md` 里，
+  改断言数须同步改钉；`python3 tools/check_probe_pins.py` 比对三处，不一致即失败（CI 硬检查）。
 - 改动要有单元测试，含**反向测试**（旧代码/去掉修复应 FAIL，实跑验证后复绿）；
   修坏夹具而不是放宽正确门禁。修复后逐条自验，不只跑一遍套件。
 - 本地验证须覆盖 CI 构建的每个新/改目标，不只跑离改动最近的探针；
@@ -94,8 +103,8 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机，Qt 6 / C++17，qmake 构建。
 - Linux 包系统门槛：glibc 不低于构建机（Ubuntu 24.04 / glibc 2.39 起），旧系统起不来；
   干净 Debian 13 另缺 `libEGL.so.1`，包不带、指望系统，须 `sudo apt install libegl1`（包内 README 已点名）。
   `package_linux.sh` 对 xcb/wayland 平台插件做依赖硬检查，有未解依赖即不出包。
-- **实机验证**：打包产物传到 Instabox 机器 eric566 安装运行（ldd 无缺失、GUI 启动截图），
-  不只看本地检查；机器闲置自动暂停，跑前先 resume/续租约。
+- **实机验证**：打包产物在干净的 Linux 与 Windows 环境安装运行
+  （依赖无缺失、GUI 启动、安装/重装/卸载冒烟），不只看本地检查。
   Windows GUI 实机未覆盖时须明示，CI build-windows 绿不等于 GUI 实机验证。
 - 本地打包复用预编译 vendored 依赖时，汇报须保留此范围说明（CI 从源码编）。
 
@@ -154,8 +163,9 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机，Qt 6 / C++17，qmake 构建。
   查两边都改过的文件与语义交叉点（版本常量/枚举/序列化字段/消息类型/新结构体字段是否进 proto 契约），
   合并前再读一次远端头，核合并双亲与预期副作用；同步中 main 再前进时停在已定目标头回报，不擅自追。
   行为/设计修复折进同步合并提交须维护者明确选择。
-- 不擅自合并、推送或改 PR；讨论并拿到明确同意后再执行。**推前汇报**：
-  推送/合并前报清将推的提交、目标分支与验证结果；每次推送后核实 SHA 与可执行位。
-  推送走本地 git + fine-grained PAT，git 协议被拒时用 Git Data API 重建，不用 snapshot push（丢可执行位和历史）。
+- 合入 `main` 与推送 `main` 须维护者逐次确认；非 `main` 分支推送可直接进行。
+  不擅自改 PR。**推前汇报**：推送/合并前报清将推的提交、目标分支与验证结果；
+  每次推送后核实 SHA 与可执行位。远端状态以两次 `ls-remote` 与 GitHub API 一致为准，
+  API 不可用或限流时明示。不用 snapshot push（丢可执行位和历史）。
 - 贡献者 PR 逐项复核，意见先报维护者；维护者说回复 PR 才评论到 PR。
   维护者下令合并后：核 CI 全绿 → 合并 → 读回确认 → 删已合分支 → 同步 main 进 ipc。
