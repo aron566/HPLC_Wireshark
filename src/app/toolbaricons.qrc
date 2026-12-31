@@ -1,5 +1,7 @@
 <RCC>
     <qresource prefix="/toolbar-icons">
         <file alias="material-icons-subset.ttf">iconfont/material-icons-subset.ttf</file>
+        <file alias="down-arrow-dark.png">iconfont/down-arrow-dark.png</file>
+        <file alias="down-arrow-light.png">iconfont/down-arrow-light.png</file>
     </qresource>
 </RCC>

@@ -13,11 +13,11 @@
 
 #include "market_discovery.h"
 #include "plugin_market.h"
+#include "../../common/historyedit.h"
 
 class QCheckBox;
 class QComboBox;
 class QLabel;
-class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QPushButton;
@@ -38,6 +38,10 @@ public:
     void set_unload_cb(std::function<void()> cb);
     /// @brief 注入「重新加载插件」回调(卸载后部署/删除失败时调用)
     void set_reload_cb(std::function<void()> cb);
+    /// @brief 回注运行期搜索历史(对话框每次重建,持有方跨打开保住上限 10 条)
+    void set_search_history(const QStringList& entries);
+    /// @brief 取回运行期搜索历史(旧到新,关闭后由持有方保存)
+    QStringList search_history() const;
 
 private slots:
     /// @brief MarketLoader 加载完成:官方 + 社区条目,记录数据来源层级供状态栏展示
@@ -78,6 +82,12 @@ private:
                                     const MarketVersion& v);
     /// @brief 安装会替换另一来源的同名已装插件时确认。返回 true=继续
     bool confirm_replace(const MarketPlugin& p, const InstalledPlugin& old);
+    /// @brief 把卡片控件几何同步到条目矩形
+    /// @details Qlementine 样式下 QListWidget 不给条目控件落几何
+    ///          (实测控件恒 0x0、卡片整片空白,原深/浅主题正常),
+    ///          故重建/滚动/列表尺寸变化后手动同步,四主题同口径。
+    void sync_card_geometries();
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void refresh_installed();
     QString category_name(const QString& cat) const;
     QString source_label(const QString& source) const;
@@ -105,7 +115,7 @@ private:
     /// @brief 当前选中的市场条目下标(m_feed);已安装行 / 未选中为 -1
     int                    m_current_feed_index = -1;
 
-    QLineEdit*   m_search = nullptr;
+    HistoryLineEdit* m_search = nullptr;
     QComboBox*   m_filter = nullptr;
     QListWidget* m_list = nullptr;
     QLabel*      m_status = nullptr;

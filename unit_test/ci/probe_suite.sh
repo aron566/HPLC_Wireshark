@@ -564,14 +564,32 @@ p_topo_topo_anim_probe() {   # 拓扑帧动画纯逻辑:ACK 归一/采样合并/
     local d; d=$(rundir topo-anim)
     cp "$UT/topo/topo-anim-probe/build/topo_anim_probe/topo_anim_probe" "$d/" || return 1
     (cd "$d" && run topo-anim 120 ./topo_anim_probe) && OUT="$LOGD/topo-anim.out" \
-        && has "topo_anim_probe: OK (127 checks, 0 failures)" && lacks "FAIL "
+        && has "topo_anim_probe: OK (177 checks, 0 failures)" && lacks "FAIL "
 }
-p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 + 串口拔插差集/防抖假快照
+p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 + 串口拔插差集/防抖假快照 + 主题控件面/主按钮状态对比 + Qlementine 深/浅主题 + 真实菜单实例化与源码接线断言
     build app/toolbar-serial-probe || return 1
     local d; d=$(rundir toolbar-serial)
     cp "$UT/app/toolbar-serial-probe/build/toolbar_serial_probe/toolbar_serial_probe" "$d/" || return 1
     (cd "$d" && run toolbar-serial 120 ./toolbar_serial_probe) && OUT="$LOGD/toolbar-serial.out" \
-        && has "toolbar_serial_probe: OK (62 checks, 0 failures)" && lacks "FAIL "
+        && has "toolbar_serial_probe: OK (431 checks, 0 failures)" && lacks "FAIL "
+}
+p_app_input_history_probe() {   # 过滤/跳转输入框历史:上限10/去重/草稿/上下键回显
+    # 接线断言:五框真调用入栈/回车入栈,市场历史跨打开回注,回车不触发默认按钮
+    grep -qF 'm_edt_filter->record_current()' "$REPO/src/app/mainwindow.cpp" || return 1
+    grep -qF 'm_edt_goto->record_current()' "$REPO/src/app/mainwindow.cpp" || return 1
+    grep -qF 'dlg.set_search_history(m_market_search_history)' "$REPO/src/app/mainwindow.cpp" || return 1
+    grep -qF 'm_market_search_history = dlg.search_history()' "$REPO/src/app/mainwindow.cpp" || return 1
+    grep -qF 'm_teimac_search->commit_on_enter()' "$REPO/src/topo/topo_window.cpp" || return 1
+    grep -qF 'm_routes_filter->commit_on_enter()' "$REPO/src/topo/topo_window.cpp" || return 1
+    grep -qF 'm_search->commit_on_enter()' "$REPO/src/plugin/market/market_dialog.cpp" || return 1
+    # setup_ui 末尾循环(关全部既有按钮)+ 两处动态按钮,少一处即回车误触发默认按钮
+    grep -qF 'for (auto* b : findChildren<QPushButton*>()) b->setAutoDefault(false);' "$REPO/src/plugin/market/market_dialog.cpp" || return 1
+    [ "$(grep -cF 'setAutoDefault(false)' "$REPO/src/plugin/market/market_dialog.cpp")" -ge 3 ] || return 1
+    build app/input-history-probe || return 1
+    local d; d=$(rundir input-history)
+    cp "$UT/app/input-history-probe/build/input_history_probe/input_history_probe" "$d/" || return 1
+    (cd "$d" && run input-history 60 ./input_history_probe) && OUT="$LOGD/input-history.out" \
+        && has "input_history_probe: OK (32 checks, 0 failures)" && lacks "FAIL "
 }
 p_app_pipeline_timeline_probe() {   # 流水线状态机 + 信道时间轴数据层/控件 + 百万帧聚合耗时
     build app/pipeline-timeline-probe || return 1

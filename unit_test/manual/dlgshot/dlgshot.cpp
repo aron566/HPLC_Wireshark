@@ -6,7 +6,11 @@
 #include <QAbstractItemView>
 #include <QFile>
 #include "commconfigdialog.h"
-#include "theme.h"
+#include "protocolfactory.h"
+#include "app_theme.h"
+
+// 截图工具不链协议实现:空注册表,协议下拉为空(其余布局照常)
+QVector<ProtocolProviderPtr> registered_protocols() { return {}; }
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);

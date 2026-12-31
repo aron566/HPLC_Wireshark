@@ -4,6 +4,7 @@
 
 #include "appconfig.h"
 #include "i18n.h"
+#include "toolbaricons.h"  // 菜单彩色多色字体图标(与主工具栏同枚举)
 
 #include <QAction>
 #include <QApplication>
@@ -127,15 +128,20 @@ McpLauncher::~McpLauncher() {
 QMenu* McpLauncher::setup_menu(QMenuBar* menu_bar, QWidget* window) {
     m_window = window;
     QMenu* menu = menu_bar->addMenu(trl::L("MCP(&M)"));
+    menu->setIcon(toolbar_icons::icon(ToolbarIcon::McpMenu));
     m_act_start = menu->addAction(trl::L("启动 MCP 服务器"));
+    m_act_start->setIcon(toolbar_icons::icon(ToolbarIcon::Start));
     connect(m_act_start, &QAction::triggered, this, &McpLauncher::on_start);
     m_act_stop = menu->addAction(trl::L("停止 MCP 服务器"));
+    m_act_stop->setIcon(toolbar_icons::icon(ToolbarIcon::Stop));
     connect(m_act_stop, &QAction::triggered, this, &McpLauncher::on_stop);
     menu->addSeparator();
     m_act_admin = menu->addAction(trl::L("打开 MCP 管理页"));
+    m_act_admin->setIcon(toolbar_icons::icon(ToolbarIcon::McpAdmin));
     connect(m_act_admin, &QAction::triggered, this,
             &McpLauncher::on_open_admin);
     m_act_prompt = menu->addAction(trl::L("复制 Agent 配置提示词"));
+    m_act_prompt->setIcon(toolbar_icons::icon(ToolbarIcon::CopyPrompt));
     connect(m_act_prompt, &QAction::triggered, this,
             &McpLauncher::on_show_agent_prompt);
     connect(menu, &QMenu::aboutToShow, this, &McpLauncher::refresh_actions);

@@ -47,6 +47,7 @@ chmod +x AppDir/AppRun
 # 系统库已在 package_linux.sh 里按 excludelist 剔除(压缩包与镜像共用一份
 # 库清单),这里只复核
 [ -f AppDir/usr/lib/libQt6Core.so.6 ] || { echo "错误: AppDir 缺 Qt 主库" >&2; exit 1; }
+[ -f AppDir/usr/lib/libQt6Svg.so.6 ] || { echo "错误: AppDir 缺 libQt6Svg.so.6(Qlementine 依赖)" >&2; exit 1; }
 [ -f AppDir/usr/lib/libgpg-error.so.0 ] || { echo "错误: AppDir 缺 libgpg-error.so.0,请用当前 package_linux.sh 重建" >&2; exit 1; }
 for lib in libc.so.6 libstdc++.so.6 libGL.so.1 libX11.so.6 libdbus-1.so.3; do
     [ ! -e "AppDir/usr/lib/$lib" ] || { echo "错误: AppDir 里仍有系统库 $lib,请用当前 package_linux.sh 重建" >&2; exit 1; }

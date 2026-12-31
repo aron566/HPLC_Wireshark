@@ -29,7 +29,7 @@ HEADERS += \
     $$PWD/mcp_launcher.h \
     $$PWD/frame_wrap_launcher.h \
     $$PWD/net_size_cap.h \
-    $$PWD/theme.h \
+    $$PWD/app_theme.h \
     $$PWD/toolbaricons.h \
     $$PWD/serialwatch.h \
     $$PWD/serialportwatcher.h \
@@ -47,7 +47,7 @@ SOURCES += \
     $$PWD/updatemirror.cpp \
     $$PWD/mcp_launcher.cpp \
     $$PWD/frame_wrap_launcher.cpp \
-    $$PWD/theme.cpp \
+    $$PWD/app_theme.cpp \
     $$PWD/toolbaricons.cpp \
     $$PWD/serialportwatcher.cpp \
     $$PWD/channeltimeline.cpp

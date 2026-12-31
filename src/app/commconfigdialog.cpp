@@ -3,7 +3,8 @@
 #include "commconfigdialog.h"
 #include "i18n.h"
 #include "appconfig.h"
-#include "theme.h"
+#include "app_theme.h"
+#include "toolbaricons.h"
 #include "protocolfactory.h"   // registered_protocols():协议下拉框取自协议注册表
 #include "plugin_manager.h"    // plugin_not_loaded:崩掉的插件不补占位项
 
@@ -122,6 +123,8 @@ void CommConfigDialog::build_ui() {
     auto* file_lay = new QHBoxLayout(file_group);
     m_edt_file_path = new QLineEdit(file_group);
     m_btn_browse = new QPushButton(trl::L("浏览..."), file_group);
+    m_btn_browse->setIcon(toolbar_icons::icon(ToolbarIcon::InstallFile));
+    m_btn_browse->setIconSize(QSize(18, 18));
     file_lay->addWidget(new QLabel(trl::L("路径:"), file_group));
     file_lay->addWidget(m_edt_file_path, 1);
     file_lay->addWidget(m_btn_browse);
@@ -143,13 +146,17 @@ void CommConfigDialog::build_ui() {
     lang_row->addStretch(1);
     opt_lay->addLayout(lang_row);
 
-    // 主题/Theme:dark=深色(QDarkStyleSheet)/ light=浅色(config.ini general/theme)
+    // 主题/Theme:dark=深色(QDarkStyleSheet)/ light=浅色 /
+    // qlementine-dark=Qlementine 深色 / qlementine-light=Qlementine 浅色
+    // (config.ini app/theme)
     auto* theme_row = new QHBoxLayout;
     theme_row->addWidget(new QLabel(trl::L("主题/Theme:"), opt_group));
     auto* cmb_theme = new QComboBox(opt_group);
     cmb_theme->addItem(trl::L("跟随系统"), QStringLiteral("auto"));
     cmb_theme->addItem(trl::L("深色"), QStringLiteral("dark"));
     cmb_theme->addItem(trl::L("浅色"), QStringLiteral("light"));
+    cmb_theme->addItem(trl::L("Qlementine 深色"), QStringLiteral("qlementine-dark"));
+    cmb_theme->addItem(trl::L("Qlementine 浅色"), QStringLiteral("qlementine-light"));
     cmb_theme->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     cmb_theme->setMinimumContentsLength(8);
     theme_row->addWidget(cmb_theme);
@@ -240,10 +247,9 @@ void CommConfigDialog::build_ui() {
         const QString v = cmb_theme->currentData().toString();
         appcfg::set_theme(v);
         theme::apply(v);        // 样式表全局应用,即时生效
-        // 通知主界面/插件跟随主题(manager UiEnvironment 下发 host)
-        const bool dark = (v == QLatin1String("dark")) ||
-                          (v != QLatin1String("light") &&
-                           theme::resolve_auto() == QLatin1String("dark"));
+        // 通知主界面/插件跟随主题(manager UiEnvironment 下发 host;
+        // theme::is_dark:qlementine-dark 算深、qlementine-light 算浅)
+        const bool dark = theme::is_dark(v);
         emit theme_changed(dark);
     });
 
@@ -417,6 +423,8 @@ struct I18nRegCommConfig {
         trl::register_en("主题/Theme:", "Theme:");
         trl::register_en("深色", "Dark");
         trl::register_en("浅色", "Light");
+        trl::register_en("Qlementine 深色", "Qlementine Dark");
+        trl::register_en("Qlementine 浅色", "Qlementine Light");
         // 协议名(中/英)由 IProtocolProvider 提供,填充协议列表时登记,不在此硬编码
     }
 };

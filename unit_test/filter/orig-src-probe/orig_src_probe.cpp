@@ -653,6 +653,57 @@ int main(int argc, char** argv) {
         check(dirF(16) == QStringLiteral("*"), "dir bcast unknown direct hops3 no arrow");
     }
 
+    // ---- G. Dir: GW selective ACK direction from FC src/dst TEI ----
+    // GW ACK carries no MSDU; FC source TEI is the acknowledging hop,
+    // destination TEI the next hop (original SOF sender). ACK toward
+    // CCO is uplink, ACK from CCO is downlink; station-to-station ACK
+    // has no level info and stays "*". NW ACK (dst only) unchanged.
+    {
+        PacketListModel modelH;
+        auto ack = [](quint8 proto, quint16 src, quint16 dst, quint8 ext = 0) {
+            PacketEntry e;
+            e.accepted = true;
+            e.protocol = proto;
+            e.mpdu.frame_type = static_cast<quint8>(MpduFrameType::Ack);
+            e.mpdu.ack_ext_type = ext;
+            e.mpdu.src_tei = src;
+            e.mpdu.dst_tei = dst;
+            return e;
+        };
+        PacketEntry dropped = ack(kProtocolGw2022, 5, 1);
+        dropped.accepted = false;
+        modelH.append_packets(QVector<PacketEntry>{
+            ack(kProtocolGw2022, 5, 1),        // 0: STA ack to CCO -> up
+            ack(kProtocolGw2022, 1, 5),        // 1: CCO ack to STA -> down
+            ack(kProtocolGw2026, 5, 1),        // 2: GW2026 same
+            ack(kProtocolGw2026, 1, 5),        // 3: GW2026 same
+            ack(kProtocolGw2022, 5, 7),        // 4: STA-STA, no level -> *
+            ack(kProtocolGw2022, 0, 1),        // 5: src invalid -> *
+            ack(kProtocolGw2022, 1, 0xFFF),    // 6: dst broadcast (src=CCO)-> *
+            ack(kProtocolGw2022, 1, 1),        // 7: src == dst (both CCO) -> *
+            ack(kProtocolGw2022, 5, 1, 1),     // 8: ext type != 0 -> *
+            ack(kProtocolNw2021, 5, 1),        // 9: NW ack unchanged -> *
+            dropped,                           // 10: dropped -> *
+            ack(kProtocolGw2022, 0xFFFF, 1),   // 11: src invalid sentinel -> *
+        });
+        modelH.set_display_filter(QString());
+        const auto dirH = [&](int row) {
+            return modelH.data(modelH.index(row, PacketListModel::COL_DIR), Qt::DisplayRole).toString();
+        };
+        check(dirH(0) == QStringLiteral("\u2191"), "dir GW2022 ack STA->CCO uplink");
+        check(dirH(1) == QStringLiteral("\u2193"), "dir GW2022 ack CCO->STA downlink");
+        check(dirH(2) == QStringLiteral("\u2191"), "dir GW2026 ack STA->CCO uplink");
+        check(dirH(3) == QStringLiteral("\u2193"), "dir GW2026 ack CCO->STA downlink");
+        check(dirH(4) == QStringLiteral("*"), "dir GW ack STA-STA unknown");
+        check(dirH(5) == QStringLiteral("*"), "dir GW ack src invalid unknown");
+        check(dirH(6) == QStringLiteral("*"), "dir GW ack dst broadcast unknown");
+        check(dirH(7) == QStringLiteral("*"), "dir GW ack src==dst unknown");
+        check(dirH(8) == QStringLiteral("*"), "dir GW ack ext type unknown");
+        check(dirH(9) == QStringLiteral("*"), "dir NW ack unchanged");
+        check(dirH(10) == QStringLiteral("*"), "dir GW ack dropped unknown");
+        check(dirH(11) == QStringLiteral("*"), "dir GW ack src invalid sentinel unknown");
+    }
+
     std::printf("RESULT: %s (%d failures)\n", g_fails == 0 ? "ALL PASS" : "FAIL", g_fails);
     return g_fails == 0 ? 0 : 1;
 }

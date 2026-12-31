@@ -8,6 +8,7 @@ TEMPLATE = app
 REPO = $$PWD/../../..
 INCLUDEPATH += $$REPO/src/topo $$REPO/src/common
 HEADERS += $$REPO/src/topo/topo_anim.h \
+           $$REPO/src/topo/topo_hud_palette.h \
            $$REPO/src/topo/topo_input.h
 SOURCES += main.cpp \
            $$REPO/src/topo/topo_input.cpp

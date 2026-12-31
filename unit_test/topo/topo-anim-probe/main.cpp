@@ -8,6 +8,7 @@
 #include <chrono>
 
 #include "topo_anim.h"
+#include "topo_hud_palette.h"
 #include "topo_input.h"
 
 namespace {
@@ -157,6 +158,146 @@ void test_sampler() {
     check(s4.offer(relay_ev, 80, 600) == Sampler::OfferResult::Merged
               && s4.active().size() == 2,
           "sampler relay merges with relay");
+
+    // 媒介入合并键:双模同站点载波帧先到,窗内无线帧不得并入载波
+    // 条目(否则只画光点,蜜蜂永不出现),两媒介各成一条
+    Sampler s5;
+    s5.offer(ev(TopoFrameAnimKind::Data, 1, 5), 0, 600);  // 载波
+    TopoFrameAnimEvent rf_ev = ev(TopoFrameAnimKind::Data, 1, 5);
+    rf_ev.is_rf = true;
+    check(s5.offer(rf_ev, 50, 600) == Sampler::OfferResult::Accepted
+              && s5.active().size() == 2
+              && !s5.active()[0].event.is_rf
+              && s5.active()[1].event.is_rf,
+          "sampler medium in merge key, bee not swallowed by carrier");
+    check(s5.offer(rf_ev, 80, 600) == Sampler::OfferResult::Merged
+              && s5.active().size() == 2
+              && s5.active()[0].merged_count == 1
+              && s5.active()[1].merged_count == 2,
+          "sampler rf merges with rf only");
+    // 无线失败确认不并入同方向载波确认:红蜂单独成条不被光点吞
+    Sampler s6;
+    s6.offer(ev(TopoFrameAnimKind::Ack, 5, 1, TopoAckOutcome::AllOk),
+             0, 600);
+    TopoFrameAnimEvent rf_fail = ev(TopoFrameAnimKind::Ack, 5, 1,
+                                    TopoAckOutcome::PbFailed);
+    rf_fail.is_rf = true;
+    check(s6.offer(rf_fail, 50, 600) == Sampler::OfferResult::Accepted
+              && s6.active().size() == 2
+              && Sampler::is_failure(s6.active()[1].event)
+              && s6.active()[1].event.is_rf,
+          "sampler rf failure ack separate from carrier ack");
+    // 广播喇叭与媒介无关:双模信标跨媒介仍合并,不双喇叭叠画
+    Sampler s7;
+    s7.offer(ev(TopoFrameAnimKind::Broadcast, 1, 0xFFF), 0, 900);
+    TopoFrameAnimEvent rf_bc = ev(TopoFrameAnimKind::Broadcast, 1, 0xFFF);
+    rf_bc.is_rf = true;
+    check(s7.offer(rf_bc, 50, 900) == Sampler::OfferResult::Merged
+              && s7.active().size() == 1
+              && s7.active()[0].merged_count == 2,
+          "sampler broadcast merges across medium");
+}
+
+void test_effect_gate() {
+    using topo_anim::TopoAnimEffect;
+    using Kind = TopoFrameAnimKind;
+    // 入队前过滤:不匹配媒介不入队,匹配媒介入队
+    check(!topo_anim::effect_shows_event(TopoAnimEffect::Bee, Kind::Data,
+                                         false, true)
+              && topo_anim::effect_shows_event(TopoAnimEffect::Bee,
+                                               Kind::Data, true, true)
+              && !topo_anim::effect_shows_event(TopoAnimEffect::Photon,
+                                                Kind::Data, true, true)
+              && topo_anim::effect_shows_event(TopoAnimEffect::Photon,
+                                               Kind::Data, false, true),
+          "effect gate filters mismatched medium before enqueue");
+    // 非树边:载波无连线改蜜蜂飞向目的(站点间可向邻居发),
+    // 两者档与蜜蜂档入队,光子档不入队;无线蜜蜂沿弧线照飞
+    check(topo_anim::effect_shows_event(TopoAnimEffect::Both, Kind::Data,
+                                        false, false)
+              && topo_anim::effect_shows_event(TopoAnimEffect::Bee,
+                                               Kind::Ack, false, false)
+              && !topo_anim::effect_shows_event(TopoAnimEffect::Photon,
+                                                Kind::Ack, false, false)
+              && topo_anim::effect_shows_event(TopoAnimEffect::Both,
+                                               Kind::Data, true, false),
+          "effect gate non-tree carrier bee flies, photon tier skips");
+    // 画法分派:父子载波光点,非父子载波蜜蜂,无线蜜蜂,广播喇叭
+    using Render = topo_anim::TopoAnimRender;
+    check(topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                   false, true) == Render::Photon
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                          false, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Ack,
+                                          false, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                          true, true) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                          true, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Both,
+                                          Kind::Broadcast, false, false)
+                     == Render::Horn,
+          "render dispatch tree carrier photon, non-tree and rf bee");
+    check(topo_anim::effect_render(TopoAnimEffect::Bee, Kind::Data,
+                                   false, true) == Render::None
+              && topo_anim::effect_render(TopoAnimEffect::Bee, Kind::Data,
+                                          false, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Photon, Kind::Data,
+                                          false, true) == Render::Photon
+              && topo_anim::effect_render(TopoAnimEffect::Photon, Kind::Data,
+                                          false, false) == Render::None
+              && topo_anim::effect_render(TopoAnimEffect::Off, Kind::Data,
+                                          false, false) == Render::None,
+          "render tiers enable by drawing kind");
+    // 广播喇叭任一非关档都画(两媒介);关档全不画
+    check(topo_anim::effect_shows_event(TopoAnimEffect::Bee,
+                                        Kind::Broadcast, false, false)
+              && topo_anim::effect_shows_event(TopoAnimEffect::Photon,
+                                               Kind::Broadcast, true, false)
+              && !topo_anim::effect_shows_event(TopoAnimEffect::Off,
+                                                Kind::Broadcast, true, true)
+              && !topo_anim::effect_shows_event(TopoAnimEffect::Off,
+                                                Kind::Data, true, true),
+          "effect gate broadcast horn any non-off, off none");
+    // 树边判据:父子两方向算边;兄弟/祖孙/自环/未知父不算
+    check(topo_anim::is_tree_edge(1, 5, 0, 1)
+              && topo_anim::is_tree_edge(5, 1, 1, 0)
+              && !topo_anim::is_tree_edge(5, 6, 1, 1)
+              && !topo_anim::is_tree_edge(1, 9, 0, 5)
+              && !topo_anim::is_tree_edge(5, 5, 1, 1)
+              && !topo_anim::is_tree_edge(5, 6, 0xFFFF, 0xFFFF),
+          "tree edge parent-child both ways only");
+    // 饿死回归:蜜蜂档灌满上限的载波帧经门过滤一条不入队,
+    // 随后无线帧仍能入场(窗口入队口径:先过门再 offer)
+    using Sampler = topo_anim::AnimSampler;
+    Sampler bee_sampler;
+    for (int i = 0; i < Sampler::kMaxActive + 8; ++i) {
+        const TopoFrameAnimEvent e =
+            ev(Kind::Data, 1, quint16(10 + i));  // 载波
+        if (topo_anim::effect_shows_event(TopoAnimEffect::Bee, e.kind,
+                                          e.is_rf, true))
+            bee_sampler.offer(e, 0, 60000);
+    }
+    TopoFrameAnimEvent rf_ev = ev(Kind::Data, 1, 5);
+    rf_ev.is_rf = true;
+    check(bee_sampler.empty()
+              && bee_sampler.offer(rf_ev, 10, 600)
+                     == Sampler::OfferResult::Accepted,
+          "effect gate carrier flood does not starve bee");
+    // 光子档同理:无线帧与非树边载波帧灌满也不占名额,
+    // 树边载波帧仍能入场画光点
+    Sampler photon_sampler;
+    for (int i = 0; i < Sampler::kMaxActive + 8; ++i) {
+        TopoFrameAnimEvent e = ev(Kind::Data, 1, quint16(10 + i));
+        e.is_rf = (i % 2 == 0);  // 无线与非树边载波交替
+        if (topo_anim::effect_shows_event(TopoAnimEffect::Photon, e.kind,
+                                          e.is_rf, false))
+            photon_sampler.offer(e, 0, 60000);
+    }
+    check(photon_sampler.empty()
+              && photon_sampler.offer(ev(Kind::Data, 1, 5), 10, 600)
+                     == Sampler::OfferResult::Accepted,
+          "effect gate rf and non-tree flood does not starve photon");
 }
 
 void test_star_and_arc() {
@@ -357,6 +498,22 @@ void test_nw_ack_pairer() {
     TopoFrameAnimEvent past_win = nw_ack(1, 40000, TopoAckOutcome::AllOk);
     check(!p10.resolve_ack(past_win),
           "nw ack past reservation window no pair");
+    // 被过滤南网帧洪泛不挤掉已播放可见帧:超限优先淘汰过滤登记
+    // (playback_id==0),无线失败确认仍配得上、红叉不丢
+    Pairer p11;
+    TopoFrameAnimEvent rf_data = nw_data(1, 5, 0);
+    rf_data.is_rf = true;
+    p11.observe_data(rf_data);
+    for (int i = 0; i < Pairer::kMaxPending + 64; ++i) {
+        TopoFrameAnimEvent filtered = nw_data(1, quint16(100 + i), i);
+        filtered.playback_id = 0;  // 效果过滤登记,仅供红叉推断
+        p11.observe_data(filtered);
+    }
+    TopoFrameAnimEvent rf_fail = nw_ack(1, 5000, TopoAckOutcome::PbFailed);
+    rf_fail.is_rf = true;
+    check(p11.pending_count() == Pairer::kMaxPending
+              && p11.resolve_ack(rf_fail) && rf_fail.src_tei == 5,
+          "nw pairer filtered flood keeps played rf data");
     // 国网数据不登记(配对只认南网)
     Pairer p8;
     TopoFrameAnimEvent gw = nw_data(1, 5, 0);
@@ -693,16 +850,122 @@ void test_classify() {
               .anim_events.isEmpty(), "classify invalid dst none");
 }
 
+void test_hud() {
+    using topo_anim::HudTeiLabel;
+    using topo_anim::hud_counts_in_panel;
+    using topo_anim::hud_tei_label;
+    using topo_anim::clamp_hud_opacity_percent;
+    using topo_anim::hud_panel_alpha;
+    using topo_anim::hud_scaled_alpha;
+    // 广播目的显「广播」不显裸编号;CCO 与普通站点各归其类。
+    // 编号常量单源 tei_constants.h,HUD 不裸写 1/0xFFF
+    check(kTeiCco == 1 && kTeiBroadcast == 0xFFF,
+          "tei constants single source values");
+    check(hud_tei_label(kTeiCco) == HudTeiLabel::Cco, "hud label cco");
+    check(hud_tei_label(kTeiBroadcast) == HudTeiLabel::Broadcast,
+          "hud label broadcast not bare tei");
+    check(hud_tei_label(7) == HudTeiLabel::Node, "hud label node");
+    // 面板计数只计画得出的动画:广播不要求目的在图上,
+    // 数据/ACK 目的不在图上不计,源不在图上一律不计
+    check(hud_counts_in_panel(TopoFrameAnimKind::Broadcast, true, false),
+          "hud counts broadcast without dst node");
+    check(!hud_counts_in_panel(TopoFrameAnimKind::Broadcast, false, false),
+          "hud skips broadcast without src node");
+    check(hud_counts_in_panel(TopoFrameAnimKind::Data, true, true),
+          "hud counts data both in graph");
+    check(!hud_counts_in_panel(TopoFrameAnimKind::Data, true, false),
+          "hud skips data dst off graph");
+    check(!hud_counts_in_panel(TopoFrameAnimKind::Ack, true, false),
+          "hud skips ack dst off graph");
+    // 不透明度钳制与 alpha:30..100%,默认 67% 约原 alpha 172
+    check(clamp_hud_opacity_percent(0) == 30, "hud opacity clamp low");
+    check(clamp_hud_opacity_percent(200) == 100, "hud opacity clamp high");
+    check(hud_panel_alpha(67) == 171, "hud opacity default alpha");
+    check(hud_panel_alpha(30) == 77, "hud opacity min alpha");
+    check(hud_panel_alpha(100) == 255, "hud opacity full alpha");
+    check(hud_scaled_alpha(170, 30) < hud_panel_alpha(30)
+              && hud_scaled_alpha(170, 100) == 254,
+          "hud opacity scaled alpha follows panel");
+    // MSDU 关键字段串:只列真有字段,哨兵不臆测,无 MSDU 为空
+    topo_anim::HudMsduFields mf;
+    check(topo_anim::hud_msdu_detail(mf).isEmpty(),
+          "hud msdu detail empty without msdu");
+    mf.present = true;
+    mf.mme_type = 0x0008;
+    mf.seq_valid = true;
+    mf.msdu_seq = 42;
+    mf.total_len = 128;
+    mf.route_hops_left = 3;
+    check(topo_anim::hud_msdu_detail(mf)
+              == QStringLiteral("MMe 0x0008 \u00b7 seq 42 \u00b7 128B \u00b7 hops 3"),
+          "hud msdu detail mme fields");
+    topo_anim::HudMsduFields af;
+    af.present = true;
+    af.business_id = 0x123;
+    af.app_packet_type = 2;
+    af.cascade = true;
+    check(topo_anim::hud_msdu_detail(af)
+              == QStringLiteral("BID 0x123 \u00b7 APP 2 \u00b7 cascade"),
+          "hud msdu detail app fields");
+    // 帧名/关键字段经分类链带入动画事件;无 MSDU 回落帧型名
+    PacketEntry named = frame(MpduFrameType::Sof, 1, 5);
+    named.msdu.present = true;
+    named.msdu.summary = QStringLiteral("MMeDiscoverNodeList");
+    named.msdu.mme_type = 0x0008;
+    named.msdu.msdu_seq = 7;
+    named.msdu.total_len = 96;
+    const auto named_ev = make_topo_frame_input(named).anim_events;
+    check(named_ev.size() == 1
+              && named_ev[0].frame_label
+                     == QStringLiteral("MMeDiscoverNodeList")
+              && named_ev[0].msdu_detail.contains(QStringLiteral("seq 7")),
+          "hud frame label from msdu summary");
+    const auto bare_ev = make_topo_frame_input(
+        frame(MpduFrameType::Sof, 1, 5)).anim_events;
+    check(bare_ev.size() == 1
+              && bare_ev[0].frame_label == QStringLiteral("SOF")
+              && bare_ev[0].msdu_detail.isEmpty(),
+          "hud frame label falls back to mpdu type");
+    // 频段占位显星号:无值(裸导入无媒介头)不显占位 0,真频段 0 照显
+    // 面板配色随主题:浅色浅灰底深字,深色深底浅字,强调色浅色加深
+    const auto pal_light = topo_anim::hud_palette(true);
+    const auto pal_dark = topo_anim::hud_palette(false);
+    check(pal_light.panel.lightness() > 200
+              && pal_light.title.lightness() < 100
+              && pal_light.meta.lightness() < 120,
+          "hud palette light gray panel dark text");
+    check(pal_dark.panel.lightness() < 60
+              && pal_dark.title.lightness() > 150,
+          "hud palette dark panel light text");
+    check(pal_light.src.lightness() < pal_dark.src.lightness()
+              && pal_light.dst.lightness() < pal_dark.dst.lightness()
+              && pal_light.label.lightness() < pal_dark.label.lightness(),
+          "hud palette light accents darkened for contrast");
+    check(topo_anim::hud_band_text(0, false) == QStringLiteral("*"),
+          "hud band placeholder star");
+    check(topo_anim::hud_band_text(0, true) == QStringLiteral("0")
+              && topo_anim::hud_band_text(2, true) == QStringLiteral("2"),
+          "hud band real zero and value shown");
+    PacketEntry raw = frame(MpduFrameType::Sof, 1, 5);
+    raw.meta.from_raw = true;
+    const auto raw_ev = make_topo_frame_input(raw).anim_events;
+    check(raw_ev.size() == 1 && !raw_ev[0].channel_valid
+              && bare_ev.size() == 1 && bare_ev[0].channel_valid,
+          "hud band validity from raw import flag");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     test_ack_derive();
     test_sampler();
+    test_effect_gate();
     test_star_and_arc();
     test_nw_ack_pairer();
     test_playback_sequencing();
     test_classify();
+    test_hud();
     {
         // 千节点星形布局(工作线程计算的纯逻辑部分):零重叠且确定性
         QVector<int> parents;
@@ -886,6 +1149,141 @@ int main(int argc, char** argv) {
         const auto out_fail = sampler.offer_at(fail, 20, 20, 900);
         check(out_fail.cancelled_ids.contains(out_ret.id),
               "evicting outbound reports cancelled queued return");
+    }
+    {
+        // 光子光点:一帧一个沿网络连线移动
+        using topo_anim::TopoAnimEffect;
+        check(topo_anim::photon_progress(0.0) == 0.0
+              && topo_anim::photon_progress(0.5) == 0.5
+              && topo_anim::photon_progress(1.0) == 1.0,
+              "single photon dot travels link once");
+        // 落在实际绘制连线上:层级布局连线是上节点下沿中心到
+        // 下节点上沿中心(非中心连线),星形是中心到中心;
+        // 下行上行两方向光点都须与该线段共线且端点重合
+        const QPointF pf(110, 70), pt(610, 370);
+        const qreal nh = topo_anim::AnimGeom::kNodeH;
+        bool on_line = true;
+        for (auto style : {TopoLayoutStyle::Hierarchy,
+                           TopoLayoutStyle::Star}) {
+            for (int rev = 0; rev < 2; ++rev) {
+                const QPointF a = rev ? pt : pf, b = rev ? pf : pt;
+                const auto seg = topo_anim::link_segment_endpoints(
+                    a, b, style, nh);
+                if (style == TopoLayoutStyle::Hierarchy) {
+                    const QPointF ea = a + QPointF(0, rev ? -nh / 2 : nh / 2);
+                    const QPointF eb = b + QPointF(0, rev ? nh / 2 : -nh / 2);
+                    if (seg.first != ea || seg.second != eb) on_line = false;
+                } else if (seg.first != a || seg.second != b) {
+                    on_line = false;
+                }
+                for (int i = 0; i <= 20; ++i) {
+                    const QPointF q = topo_anim::photon_dot_point(
+                        a, b, i / 20.0, style, nh);
+                    const qreal cross =
+                        (q.x() - seg.first.x())
+                            * (seg.second.y() - seg.first.y())
+                        - (q.y() - seg.first.y())
+                            * (seg.second.x() - seg.first.x());
+                    if (std::abs(cross) > 1e-6) on_line = false;
+                }
+                if (topo_anim::photon_dot_point(a, b, 0.0, style, nh)
+                        != seg.first
+                    || topo_anim::photon_dot_point(a, b, 1.0, style, nh)
+                        != seg.second)
+                    on_line = false;
+            }
+        }
+        check(on_line, "photon dots move on the drawn link segment");
+        // 一趟:光点随动画进度走一趟,蜜蜂节奏不变;
+        // 光点进度随时间单调推进并回源端再出发
+        check(topo_anim::photon_progress(2.0) == 1.0
+              && topo_anim::photon_progress(-1.0) == 0.0,
+              "one photon trip per frame, bee pace unchanged");
+        // 邻居排序同计数按 TEI 决胜:任意输入序结果恒定不跳
+        {
+            QVector<QPair<int, quint16>> scored{{5, 9}, {5, 3}, {7, 8}, {5, 6}};
+            std::sort(scored.begin(), scored.end(),
+                      [](const QPair<int, quint16>& a,
+                         const QPair<int, quint16>& b) {
+                          return topo_anim::neighbor_order_less(
+                              a.first, a.second, b.first, b.second);
+                      });
+            check(scored == QVector<QPair<int, quint16>>{
+                      {7, 8}, {5, 3}, {5, 6}, {5, 9}},
+                  "neighbor tie count orders by TEI stably");
+        }
+        int wraps = 0;
+        qreal prev = topo_anim::photon_progress(0.0);
+        bool monotonic = true;
+        for (int i = 1; i <= 200; ++i) {
+            const qreal cur = topo_anim::photon_progress(i / 200.0);
+            if (cur < prev - 1e-9) ++wraps;
+            else if (cur < prev) monotonic = false;
+            prev = cur;
+        }
+        check(wraps == 0 && monotonic,
+              "photon dots keep travelling along link");
+        bool alpha_ok = true;
+        for (int i = 0; i <= 100; ++i) {
+            const qreal a = topo_anim::photon_alpha(i / 100.0);
+            if (a < 0.0 || a > 1.0) alpha_ok = false;
+            if ((i < 2 || i > 98) && a > 0.25) alpha_ok = false;
+        }
+        check(alpha_ok, "photon alpha fades at both ends");
+        // 效果选择:四档往返、未知回退、蜜蜂/光子矩阵
+        check(topo_anim::anim_effect_from_string(
+                  topo_anim::anim_effect_to_string(TopoAnimEffect::Off))
+                  == TopoAnimEffect::Off
+              && topo_anim::anim_effect_from_string(
+                  topo_anim::anim_effect_to_string(TopoAnimEffect::Bee))
+                  == TopoAnimEffect::Bee
+              && topo_anim::anim_effect_from_string(
+                  topo_anim::anim_effect_to_string(TopoAnimEffect::Photon))
+                  == TopoAnimEffect::Photon
+              && topo_anim::anim_effect_from_string(
+                  topo_anim::anim_effect_to_string(TopoAnimEffect::Both))
+                  == TopoAnimEffect::Both,
+              "anim effect config roundtrip");
+        check(topo_anim::anim_effect_from_string(QStringLiteral("junk"))
+                  == TopoAnimEffect::Both,
+              "unknown anim effect falls back to both");
+        check(!topo_anim::effect_has_bee(TopoAnimEffect::Off)
+              && !topo_anim::effect_has_photon(TopoAnimEffect::Off)
+              && topo_anim::effect_has_bee(TopoAnimEffect::Bee)
+              && !topo_anim::effect_has_photon(TopoAnimEffect::Bee)
+              && !topo_anim::effect_has_bee(TopoAnimEffect::Photon)
+              && topo_anim::effect_has_photon(TopoAnimEffect::Photon)
+              && topo_anim::effect_has_bee(TopoAnimEffect::Both)
+              && topo_anim::effect_has_photon(TopoAnimEffect::Both),
+              "anim effect bee/photon matrix");
+        // 按媒介与树关系分派:无线蜜蜂,父子载波光点,非父子载波蜜蜂
+        using Render = topo_anim::TopoAnimRender;
+        using Kind = TopoFrameAnimKind;
+        check(topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                       true, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                          false, true) == Render::Photon
+              && topo_anim::effect_render(TopoAnimEffect::Both, Kind::Data,
+                                          false, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Bee, Kind::Data,
+                                          true, false) == Render::Bee
+              && topo_anim::effect_render(TopoAnimEffect::Bee, Kind::Data,
+                                          false, true) == Render::None
+              && topo_anim::effect_render(TopoAnimEffect::Photon, Kind::Data,
+                                          false, true) == Render::Photon
+              && topo_anim::effect_render(TopoAnimEffect::Photon, Kind::Data,
+                                          true, false) == Render::None
+              && topo_anim::effect_render(TopoAnimEffect::Off, Kind::Data,
+                                          true, false) == Render::None,
+              "bee rf and non-tree carrier, photon tree carrier");
+        // 光点位置随视图缩放:同一世界点两档缩放屏幕距成比例
+        const QPointF wp = topo_anim::photon_dot_point(QPointF(0, 0),
+                                                       QPointF(400, 0),
+                                                       0.3);
+        const topo_anim::ViewTransform v1{1.0, QPointF(0, 0)};
+        const topo_anim::ViewTransform v2{2.0, QPointF(0, 0)};
+        check(std::abs(v2.to_screen(wp).x() - 2.0 * v1.to_screen(wp).x()) < 1e-9,
+              "photon world position follows zoom");
     }
     std::printf("topo_anim_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);

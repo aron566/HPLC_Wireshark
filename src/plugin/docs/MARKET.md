@@ -1,6 +1,6 @@
 # Plugin Marketplace
 
-VS Code-style extension marketplace for BPLC STA Monitor.
+VS Code-style extension marketplace for HPLC/RF STA Monitor.
 Source: `src/plugin/market/` (`plugin_market.*` backend, `market_discovery.*`
 official feed + community discovery with cache/fallback, `market_dialog.*` UI).
 

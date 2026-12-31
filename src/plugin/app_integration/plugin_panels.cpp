@@ -3,6 +3,7 @@
 #include "plugin_panels.h"
 
 #include <QHeaderView>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
@@ -17,6 +18,7 @@
 #include <chrono>
 
 #include "i18n.h"
+#include "../../app/toolbaricons.h"  // 彩色多色字体图标(与主工具栏同风格)
 
 void register_plugin_panel_i18n() {
     static bool done = false;
@@ -47,10 +49,19 @@ PluginPanel::PluginPanel(PluginManager* manager, const PluginLoadedInfo& info,
     register_plugin_panel_i18n();
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(6, 6, 6, 6);
+    // 统计条:插件面板图标 + 接受/拒绝计数,圆角标题条同全局风格
+    auto* stats_row = new QHBoxLayout();
+    stats_row->setContentsMargins(0, 0, 0, 0);
+    stats_row->setSpacing(6);
+    auto* stats_icon = new QLabel(this);
+    stats_icon->setPixmap(toolbar_icons::render(ToolbarIcon::PluginPanel, 18));
+    stats_icon->setFixedSize(18, 18);
+    stats_row->addWidget(stats_icon);
     m_stats = new QLabel(this);
     m_stats->setProperty("panelTitle", true);
     m_stats->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    outer->addWidget(m_stats);
+    stats_row->addWidget(m_stats, 1);
+    outer->addLayout(stats_row);
     m_body = new QVBoxLayout();
     outer->addLayout(m_body, 1);
     on_plugin_stats(info.plugin_id, 0, 0);
@@ -345,6 +356,9 @@ ReportPluginPanel::ReportPluginPanel(PluginManager* manager,
       m_func(info.panel_function.isEmpty() ? QStringLiteral("get_report")
                                            : info.panel_function) {
     m_btn = new QPushButton(trl::L("生成报表"), this);
+    m_btn->setIcon(toolbar_icons::icon(ToolbarIcon::Export));
+    m_btn->setIconSize(QSize(18, 18));
+    m_btn->setProperty("primaryButton", true);  // 主操作强调色同市场安装按钮
     connect(m_btn, &QPushButton::clicked, this, &ReportPluginPanel::on_generate);
     body_layout()->addWidget(m_btn);
     m_text = new QTextEdit(this);

@@ -1,4 +1,4 @@
-# BPLC STA Monitor
+# HPLC/RF STA Monitor
 
 BPLC/HRF(HPLC) 协议 STA 报文监控上位机(Windows,Qt 6 / C++17)。
 
@@ -6,33 +6,30 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机(Windows,Qt 6 / C++17)。
 输出的 `0x3C … 0x3E` 封装帧,并以字段树 + 十六进制字节联动高亮展示各层协议
 结构。
 
-## 📋 编码风格规范（必读）
+## 开发规范
 
-**任何改动前请先读 [docs/CODING_STYLE.md](docs/CODING_STYLE.md)** —— 其中规定了：
+编码、编译、检查测试、打包验证与分支流程等工程规范见 [AGENTS.md](AGENTS.md)
+（贡献者与 AI agent 改动前先读）；编码风格细节见
+[docs/CODING_STYLE.md](docs/CODING_STYLE.md)。
 
-**命名**
-- **函数 `snake_case`**（`get_bits` / `tree_add_bit_field`；Qt 虚函数除外）
-- **常量 `k` + PascalCase**（`kAppVersion` / `kLiteStaSlotSpecN`）
-- **结构体字段 `snake_case`，无 `m_` 前缀**；**QObject 成员 `m_` + `snake_case`**
-- **宏全大写 + 下划线**，能用 `constexpr` 就不用宏
-- **禁匈牙利前缀 / 拼音 / 单字母**（`i`/`j`/`k` 循环变量除外）
-- **协议字段名沿用协议原文**（`PBNum`→`pb_num`、`TMI`→`tmi`、`TEI`→`tei`）
+## 编译与打包
 
-**文案**
-- **英文文案必须 Title Case**（`Empty Frame` 不是 `empty frame`；64 条单位后缀例外）
-- **每个用户可见字符串必须 `register_en` 中英配对**
+| 组件 | 版本 |
+|------|------|
+| Qt | 6.11.3（mingw_64） |
+| 编译器 | MinGW 13.1.0 |
+| 构建 | qmake + mingw32-make（非 shadow 构建） |
 
-**协议**
-- **协议相关注释必须写表号**
-- **协议字段含义必须硬编码**（禁止只写「见表N」）
-- **位域坐标以原始 PDF 为准**（MinerU 转的 md 会摊平 rowspan，不可直接下结论）
-- **位域布局禁类推**（同一 bit 在不同帧类型下含义可不同）
+```bash
+export PATH="/c/Qt/Tools/mingw1310_64/bin:/c/Qt/6.11.3/mingw_64/bin:$PATH"
+qmake BPLC_STA_Monitor.pro
+mingw32-make -j4
+# 产物：release/BPLC_STA_Monitor.exe
+```
 
-**数据/显示**
-- **CRC 显示三态**（`N/A` 未校验 / `OK` 通过 / `FAIL` 失败）
-- **新增字段必须进 block_version 序列化**
-
-自查脚本：`python tools/check_title_case.py`（扫全项目英文文案合规性）
+Linux/CI 打包脚本、Windows 安装包制作与发布流程见
+[docs/PACKAGING.md](docs/PACKAGING.md)。
+用 clangd/LSP 时对 Qt 头会有假阳性报错，以实际编译结果为准。
 
 ## 辅助工具 / Helper Tools
 
@@ -42,9 +39,6 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机(Windows,Qt 6 / C++17)。
 |---|---|---|
 | **MCP 服务器** | 抓包解析供 AI agent 调用(只读,随包同发) | 主程序 MCP 菜单启动,或见 [`tools/mcp-server/README.md`](tools/mcp-server/README.md) |
 | **报文封装 GUI** | 原始报文 → `0x3C/0x3E` 封装 txt（时间值固定 0，可选 isRF） | Windows 双击 `tools/frame_wrap/frame_wrap.bat`<br>Linux `./tools/frame_wrap/frame_wrap.sh` |
-| `tools/check_i18n.py` | i18n 配对与裸中文自查（`trl::L` + `register_en`） | `py -3 tools/check_i18n.py --strict` |
-| `tools/check_title_case.py` | 英文 Title Case 合规 | `py -3 tools/check_title_case.py --strict` |
-| `tools/gen_*.py` | 从 `docs/protocol_doc/` 规约生成帧目录 / 跨协议对照 / 3 级帧型矩阵 | 见 `tools/README.md` |
 
 ## 使用说明书 / User Manual
 
@@ -150,24 +144,6 @@ coord & 0xcda1d5       指定网络的协调帧
 hplc & beacon          HPLC 信标(排除 HRF)
 ```
 
-## 环境与构建
-
-| 组件   | 版本 |
-|--------|------|
-| Qt     | 6.11.3(mingw_64) |
-| 编译器 | MinGW 13.1.0 |
-| 构建   | qmake + mingw32-make(非 shadow 构建) |
-
-```bash
-export PATH="/c/Qt/Tools/mingw1310_64/bin:/c/Qt/6.11.3/mingw_64/bin:$PATH"
-qmake BPLC_STA_Monitor.pro
-mingw32-make -j4
-# 产物:release/BPLC_STA_Monitor.exe
-```
-
-> 注:工程代码采用 clangd/LSP 时对 Qt 头会有假阳性报错,以本机
-> mingw32-make 编译结果为准。
-
 ## 使用
 
 1. **串口模式**:工具栏选择 COM 口与波特率后开始捕获(停止/暂停/清空)
@@ -177,7 +153,7 @@ mingw32-make -j4
    多 PB 报文每块 Header/Body/CRC24 均逐块可点
 4. **检查更新**:菜单 `帮助 → 检查更新`,更新清单地址见
    `config.ini` 的 `app/update_url`(默认指向 GitHub
-   `aron566/HPLC_Wireshark` 仓库 `main` 分支的 `update.json`,当前版本 2.0.0)。
+   `aron566/HPLC_Wireshark` 仓库 `main` 分支的 `update.json`,当前版本 2.6.0)。
    检查前会按出口 IP 区域自动选路:中国 IP 时从 `app/mirror_list`
    镜像前缀中探活选第一个可用者,清单与安装包下载同走该代理,探活
    失败自动回退直连;`app/mirror_mode` 可设 `auto`(默认)/
@@ -371,103 +347,6 @@ data = [dlen 2B LE][ts 4B LE][phr_mcs 1B][option 1B][channel 1B][isRF 1B][MPDU..
 **起始时间戳**:首行 `TIME:` 给出段首帧的绝对时刻,段内按帧内 NTB 差
 推进;无 `TIME:` 行时以首帧本地接收时刻为基准。每行必须是完整的
 0x3C/0x3E 帧,其它行直接忽略。导出路径:菜单 `捕获 → 导出...` → 文件类型选「裸 hex 文本 (*.txt)」。
-
-## 打包发布(安装包制作)
-
-### 需要的工具软件
-
-| 工具 | 用途 | 获取方式 |
-|------|------|----------|
-| Qt 6.11.3 mingw_64 + MinGW 13.1.0 | 编译(qmake/mingw32-make) | Qt 在线安装器 |
-| `windeployqt`(Qt 自带) | 收集 Qt 运行库 DLL 到 release/ | 随 Qt 安装,`<Qt>\6.11.3\mingw_64\bin\windeployqt.exe` |
-| NSIS 3.x | 安装包制作 | <https://nsis.sourceforge.io/Download>(便携 zip 解压到工程 `tools/nsis-3.09/` 即可,免安装) |
-| Python 3 + Pillow | 重新生成应用图标(可选) | `pip install pillow` |
-| GitHub 账号 + PAT | 发布 release / 上传安装包(仓库需公开才能被免鉴权拉取) | GitHub Settings → Developer settings |
-
-> NSIS 脚本里含中文字符串,文件必须以 **UTF-8 BOM** 编码保存(否则报
-> `Bad text encoding`)。脚本文件已被 `tools/` 目录加入 `.gitignore`,
-> NSIS 便携包无需随仓库提交。
-
-### 打包步骤
-
-```bash
-# 1.(可选)重新生成图标:icons/app.ico 与 icons/app.png
-python scripts/make_icon.py
-
-# 2.一键打包:全量构建 → windeployqt → NSIS 生成安装包
-bash scripts/package.sh 1.3.0
-#   产物:dist/BPLC_STA_Monitor_Setup_v1.3.0.exe
-
-# 3.安装包验证(静默安装/升级,免 UAC)
-dist/BPLC_STA_Monitor_Setup_v1.3.0.exe /S                 # 静默安装到默认目录
-dist/BPLC_STA_Monitor_Setup_v1.3.0.exe /S /D=C:\my\dir    # 静默装到指定目录
-"%LOCALAPPDATA%\Programs\BPLC_STA_Monitor\uninstall.exe" /S  # 静默卸载
-```
-
-安装器特性:per-user 安装(免 UAC)、升级前自动关闭运行中的程序、覆盖式更新
-(旧的 exe/DLL 直接替换)、生成开始菜单/桌面快捷方式与卸载项。
-
-### 发布与更新流程
-
-1. **版本号**:改 `src/app/mainwindow.cpp` 顶部 `kAppVersion` 与
-   `BPLC_STA_Monitor.pro` 的 `VERSION`(两者保持一致)
-2. `bash scripts/package.sh <新版本>` 得到安装包
-3. **推代码 + 建 release**:在 GitHub 仓库建 tag/release(如 `v1.3.0`),
-   上传安装包为 release asset
-4. **改 `update.json`**(仓库根,提交推送):
-   `latest-version` 抬高新版本号,`download-url` 指向 release asset 地址
-   (形如 `https://github.com/<owner>/<repo>/releases/download/<tag>/<文件名>.exe`)。
-   内置更新器不校验安装包 SHA-256,清单无需(也不应再)带 `sha256` 字段(旧字段会被忽略)。
-   - tag 触发的 CI(`.github/workflows/build.yml` 的 `release-manifest` job)会从
-     Release 下回全部产物,改好上述两项生成 `update.json`,并对每个 Release asset
-     (Windows 安装包/符号包、Linux tar.gz/符号包、`update.json`)生成 `sha256sum` 格式的
-     `SHA256SUMS.txt`,两者作为 Release asset 发布(job summary 里也有全文)。
-     把这份 `update.json` 原样提交到仓库根即可(CI 不自动推 main)。
-   - 手工发布时用同一脚本:
-     `python3 scripts/update_json_release.py --version <新版本> --base-url https://github.com/<owner>/<repo>/releases/download/<tag> windows=dist/BPLC_STA_Monitor_Setup_v<新版本>.exe linux=dist/BPLC_STA_Monitor_v<新版本>_linux_x86_64.tar.gz`
-     (不给 `--base-url` 时要求现有 `download-url` 已指向同名文件,防止指错包);
-     校验和用 `cd dist && sha256sum <各 asset> > SHA256SUMS.txt` 生成并一并上传。
-5. 用户端:程序内 `帮助 → 检查更新` → 发现新版本 → 下载安装包 → 运行
-   即覆盖安装(自动关闭旧进程,完成后即可用新版本)
-
-## 更新清单格式
-
-`update.json`(放仓库根或发布服务器):
-
-```json
-{
-  "updates": {
-    "windows": {
-      "latest-version": "1.3.0",
-      "download-url": "https://example.com/BPLC_STA_Monitor.exe",
-      "changelog": "修复 xxx",
-      "mandatory-update": false
-    }
-  }
-}
-```
-
-程序发现远端版本高于本地版本即弹窗询问下载;确认后内置下载器直接下载并打开安装包
-(不做 SHA-256 校验)。如需核对完整性,到 Release 下载页取 `SHA256SUMS.txt` 后
-`sha256sum -c SHA256SUMS.txt --ignore-missing` 手动比对。
-
-## 目录结构
-
-```
-├── main.cpp                    入口(qMain)
-├── src/
-│   ├── common/                 帧/消息数据结构(含位域节点、高亮坐标)
-│   ├── protocol/               帧解析器(BPLC MPDU/MSDU/BEACON)+ 统计
-│   ├── io/                     串口读取与帧分发
-│   ├── ui/                     帧列表模型、协议字段树、十六进制视图
-│   ├── app/                    主窗口、配置持久化
-│   └── updater/                QSimpleUpdater(第三方,MIT)
-├── icons/                      应用图标(app.ico / app.png)
-├── scripts/                    打包与辅助脚本(package.sh / installer.nsi / make_icon.py)
-├── dist/                       安装包产物(本地,不入库)
-├── samples/                    回放转换/校验脚本、无头回归测试
-└── BPLC_STA_Monitor.pro
-```
 
 ## 第三方组件
 

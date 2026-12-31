@@ -1,11 +1,11 @@
-# BPLC STA Monitor User Manual
+# HPLC/RF STA Monitor User Manual
 
 Applies to: `v2.6.0`  
 Platform: Windows
 
 ## 1. Overview
 
-BPLC STA Monitor is a Windows desktop application for monitoring BPLC/HRF (HPLC) STA frames. It can:
+HPLC/RF STA Monitor is a Windows desktop application for monitoring BPLC/HRF (HPLC) STA frames. It can:
 
 - Capture `0x3C ... 0x3E` frames from a live debug serial port.
 - Replay raw `.bin` files or raw hex text files.
@@ -141,7 +141,7 @@ Requirements and notes:
 | Export | Exports all frames as `.bin` or raw hex text |
 | Settings | Opens the communication, language, and theme settings dialog |
 | Topology | Opens the TOPO topology window (per-NID topology, route-change log) |
-| Display filter | Applies a filter expression to the frame list |
+| Display filter | Applies a filter expression to the frame list; Up/Down recalls applied filters (up to 10 per session, only the last survives restart), same for the goto-frame, TOPO search and plugin marketplace search boxes |
 
 Toolbar buttons show colorful multi-color font icons beside their labels (Start/Stop/Pause/Clear/Export/Settings/Topology/Auto fit/Apply/Goto, and the Update Now button when a new version is available); Pause shows an amber border and tint while active, disabled icons turn gray, and icon colors stay the same in dark and light themes.
 
@@ -243,7 +243,7 @@ Click the toolbar `Topology` button to open a standalone window that visualizes 
 - When a device powers back on and sends an association request again, the old node state for the same MAC is removed first, avoiding duplicate "online" and "joining" states for one device.
 - The right-hand `TEI-to-MAC` table lists the TEI and MAC mapping of each node.
 - Topology data refreshes with incoming frames (throttled to ~200 ms to avoid lag during high-rate replay).
-- Frame animation: in live mode data frames fly as a bee along an arc toward the destination node; relay (proxy) forwarded frames play too, with the bee departing the relay node with a purple trail and an R badge (same relay criteria as the R in the list Dir column); broadcast or management frames get a megaphone marker (relay broadcasts also carry the R badge), and beacon and inter-network coordination frames count as broadcasts with the same megaphone marker (same for GW and NW; coordination frames carry no sender TEI, so the megaphone sits on that network's CCO node), and failed ACKs get a red cross; NW selective ACKs carry no sender TEI, so the sender is inferred by pairing with a data frame on the same link (same NID, medium and channel/band, reversed station pair) within its frame-length reservation window (at least 10 ms for short frames) — a green bee flies back on success, a red bee plus red cross on PB failure, and on timeout no return bee appears and the outbound bee simply disappears at the destination; the return bee departs only after the outbound bee reaches the destination, and if the outbound bee was not actually played (sampled out or destination off-graph) the ACK does not fly back alone; at high frame rates same-kind events are sampled and merged instead of playing every frame, with a count badge beside the bee or megaphone when more than one frame is merged. The topology wheel zooms steplessly, scaling continuously with the scroll delta around the mouse position; zooming or panning while animation plays moves and scales the bee, megaphone, red cross and badges together with the nodes. Nothing plays during history replay, pause, or while the window is hidden.
+- Frame animation: the topology toolbar animation effect is selectable off, bee (wireless), photon (carrier), or bee plus photon and persists (a previously disabled frame-animation switch migrates to off); dispatched by medium, the bee is the wireless-channel animation with unchanged speed, and photons represent the carrier channel as dots moving fast along the network link line. In live mode wireless data frames fly as a bee along an arc toward the destination node and parent-child carrier data frames flow as photon dots along the link line toward it, and non-parent-child carrier frames (stations can send to neighbours) fly as a bee to the destination instead; relay (proxy) forwarded frames play too, with the bee departing the relay node with a purple trail and an R badge (same relay criteria as the R in the list Dir column); broadcast or management frames get a megaphone marker (relay broadcasts also carry the R badge), and beacon and inter-network coordination frames count as broadcasts with the same megaphone marker (same for GW and NW; coordination frames carry no sender TEI, so the megaphone sits on that network's CCO node), and failed ACKs get a red cross; NW selective ACKs carry no sender TEI, so the sender is inferred by pairing with a data frame on the same link (same NID, medium and channel/band, reversed station pair) within its frame-length reservation window (at least 10 ms for short frames) — a green return animation (wireless bee, carrier photon dots) comes back on success, a red return animation plus red cross on PB failure, and on timeout no return animation appears and the outbound animation simply disappears at the destination; the return animation departs only after the outbound animation reaches the destination, and if the outbound animation was not actually played (sampled out or destination off-graph) the ACK does not return alone; at high frame rates same-kind events are sampled and merged instead of playing every frame, with a count badge beside the bee or megaphone when more than one frame is merged. The topology wheel zooms steplessly, scaling continuously with the scroll delta around the mouse position; zooming or panning while animation plays moves and scales the bee, photons, megaphone, red cross and badges together with the nodes. Nothing plays during history replay, pause, or while the window is hidden. Frame animation progress HUD: a translucent panel at the top-left of the topology stacks in-flight frames (source → destination TEI, with a broadcast destination shown as "Broadcast", medium/band (a bare-imported frame without a media header shows an asterisk placeholder for the band; a real band 0 is shown as 0)/frame length, what frame it is (MSDU summary name such as a management-message or application-packet name, or the MPDU frame type when there is no MSDU) with key fields (MMe type code/BID/sequence/length/hops left, only fields actually present), progress bar and percentage), showing at most 5 entries with "+N more" for the rest and the in-flight total at the top of the panel; only animations actually drawn are counted (frames whose source or destination node is off-graph, or whose rendering the selected effect does not enable, are excluded). The toolbar keeps only an HUD icon button; clicking it pops up a control card where the "HUD" checkbox toggles the panel (bees, photons and arrival rings keep playing when off) and "HUD MAC" additionally shows source/destination MAC addresses (from topology nodes, omitted when unknown); both settings persist; the opacity slider in the card adjusts (panel follows live while dragging) panel opacity (30%-100%, default 67%, text and progress bars stay opaque) and also persists. Network dropdown entries carry a topology icon and the dropdown width follows the longest label so the network number is fully shown. The panel follows the theme (dark panel with light text in dark themes, light-gray translucent panel with dark text in light themes) and is mouse-transparent: clicks, drags, hover and wheel act on the topology beneath it.
 - Star layout: with many nodes, children are arranged in a star around their parent to reduce edge crossings; drag to pan and wheel to zoom as usual. For large topologies (hundreds to a thousand nodes) layout runs on a background thread and the static layer is cached, so animation, panning and zooming stay smooth; when zoomed far out the three-line node labels hide automatically, leaving icons and edges, and return when zooming in.
 
 ### 4.7 TOPO History Replay Debugging
@@ -417,7 +417,7 @@ db_path=
 |---------|--------|
 | `lang` | `auto`, `zh`, `en` |
 | `protocol` | `gw_2022` State Grid, `nw_2021` Southern Grid |
-| `theme` | `auto`, `dark`, `light` |
+| `theme` | `auto` (follow system), `dark`, `light`, `qlementine-dark` (Qlementine Dark), `qlementine-light` (Qlementine Light) |
 | `filter` | Frame-list display filter |
 | `update_url` | `update.json` manifest URL |
 | `mirror_mode` | Update download acceleration: `auto` (default, route by egress IP region), `native` (always direct to GitHub), `proxy` (always via mirror) |
@@ -431,7 +431,7 @@ db_path=
 | `dsn` | Sentry DSN; when set, crashes auto-upload; empty = local only |
 | `db_path` | Crash dump directory; empty = `crashpad_db` next to the exe |
 
-Language and theme changes made in the `Start` dialog are normally saved immediately. Some window-framework text is fully updated after restarting the application.
+Language and theme changes made in the `Settings` dialog are normally saved immediately and apply at once. Some window-framework text is fully updated after restarting the application. Five themes are available: Follow system, Dark, Light, Qlementine Dark, and Qlementine Light; the Qlementine themes use the Qlementine modern style (its own colors and the Inter font), while toolbar and menu icon colors stay unchanged.
 
 ### 8.1 Crash Dumps
 

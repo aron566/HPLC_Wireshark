@@ -1,6 +1,6 @@
 /// @file topo_anim.h
 /// @brief 拓扑图帧动画的纯逻辑:ACK 失败归一、采样合并、星形布局、弧线轨迹
-/// @details 只依赖 QtCore/QtGui 几何类型,不碰 QWidget/解析器/盘块,供
+/// @details 只依赖 QtCore 类型,不碰 QWidget/解析器/盘块,供
 ///          unit_test 探针直接断言。帧事件由 topo_input 转换处归一后经
 ///          TopoWindow::notify_frame_event 旁路送入,不进拓扑状态机。
 #ifndef BPLC_TOPO_ANIM_H
@@ -10,8 +10,10 @@
 #include <QPointF>
 #include <QRectF>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 #include <QtGlobal>
+#include "tei_constants.h"  // kTeiCco/kTeiBroadcast 单源,不裸写 1/0xFFF
 #include <algorithm>
 #include <cmath>
 
@@ -51,6 +53,8 @@ struct TopoFrameAnimEvent {
     bool is_nw = false;              ///< 南网帧(南网 ACK 配对只认南网数据帧)
     bool is_rf = false;              ///< 媒介:无线 true / 载波 false(同链路判据)
     quint16 channel = 0;             ///< 无线信道索引 / 载波频段号(同链路判据)
+    bool channel_valid = false;      ///< channel 是否真有值(裸 hex 导入无媒介头
+                                     ///< 时为占位 0,不是真频段 0,HUD 显星号)
     bool ack_sender_unknown = false; ///< 南网选择确认帧内无发送方 TEI:
                                      ///< src_tei=0 待配对,dst_tei 为原数据发送方,
                                      ///< 由 NwAckPairer 按同链路数据帧后帧长预留窗内 内的数据帧
@@ -64,6 +68,11 @@ struct TopoFrameAnimEvent {
                                      ///< 未播放不登记配对,确认不单独飞)
     qint64 playback_arrival_ms = 0;  ///< 去程蜜蜂到达墙钟时刻(回程起飞下限)
     quint64 playback_id = 0;         ///< 去程动画条目号(回程依赖它,被挤掉则取消)
+    QString frame_label;             ///< 发的什么帧:MSDU 概要(如管理消息名/
+                                     ///< 应用报文名),无 MSDU 时为 MPDU 帧型名;
+                                     ///< HUD 每条显示,合并帧以首帧为准
+    QString msdu_detail;             ///< MSDU 关键字段紧凑串(类型码/序号/长度/
+                                     ///< 跳数等,见 hud_msdu_detail;空=无)
 };
 
 /// @brief ACK 字段所属协议族(各族 RxRes/RxStatus/RxPBNum 语义不同,归一判据)
@@ -384,6 +393,134 @@ inline QPointF arc_point(const QPointF& from, const QPointF& to, qreal t,
 }
 
 
+/// @brief 帧动画效果(界面可选,写入配置;关即不播任何帧动画)
+enum class TopoAnimEffect {
+    Off,     ///< 关
+    Bee,     ///< 仅蜜蜂(无线帧与非父子载波帧蜜蜂飞;父子载波不播)
+    Photon,  ///< 仅光子(父子载波光点沿连线;无线与非父子载波不播)
+    Both,    ///< 全画:无线蜜蜂,父子载波光点,非父子载波蜜蜂
+};
+
+/// @brief 效果是否画蜜蜂
+inline bool effect_has_bee(TopoAnimEffect e) {
+    return e == TopoAnimEffect::Bee || e == TopoAnimEffect::Both;
+}
+/// @brief 效果是否画光子
+inline bool effect_has_photon(TopoAnimEffect e) {
+    return e == TopoAnimEffect::Photon || e == TopoAnimEffect::Both;
+}
+/// @brief 两站点是否为拓扑树父子边(静态连线只画父子边)
+/// @details 光点口径是沿实际绘制连线移动:非父子站点对之间画面上
+///          没有连线,光点无线可走,改蜜蜂沿弧线飞向目的(站点间
+///          通讯可向邻居发,不必是父子)。父子任一方向都算同一条
+///          边(下行/上行/ACK 回程)。parent 为各自代理 TEI,
+///          未知/根的取值与对方 TEI 不等即不算边。
+inline bool is_tree_edge(quint16 a, quint16 b, quint16 parent_a,
+                         quint16 parent_b) {
+    return a != b && (parent_a == b || parent_b == a);
+}
+/// @brief 一帧在当前效果下的画法
+enum class TopoAnimRender {
+    None,    ///< 不画(关档,或该画法未被效果档启用)
+    Bee,     ///< 蜜蜂沿弧线飞向目的
+    Photon,  ///< 光点沿父子连线移动
+    Horn,    ///< 广播喇叭
+};
+/// @brief 按媒介与树关系分派画法
+/// @details 无线帧蜜蜂飞(速度不变,不依赖连线);载波帧父子之间
+///          光点沿实际绘制连线移动,非父子之间无连线,改蜜蜂飞
+///          向目的。效果档按画法启用:蜜蜂档只画蜜蜂画法(无线与
+///          非父子载波),光子档只画光点画法(父子载波),两者档
+///          全画。广播喇叭在任一非关档都画。
+inline TopoAnimRender effect_render(TopoAnimEffect e,
+                                    TopoFrameAnimKind kind,
+                                    bool is_rf, bool on_tree_edge) {
+    if (e == TopoAnimEffect::Off) return TopoAnimRender::None;
+    if (kind == TopoFrameAnimKind::Broadcast) return TopoAnimRender::Horn;
+    if (!is_rf && on_tree_edge)
+        return effect_has_photon(e) ? TopoAnimRender::Photon
+                                    : TopoAnimRender::None;
+    return effect_has_bee(e) ? TopoAnimRender::Bee : TopoAnimRender::None;
+}
+/// @brief 帧事件在当前效果下是否真会画出来(入队前过滤判据)
+/// @details 画法未被效果档启用的帧(光子档的无线与非父子载波帧、
+///          蜜蜂档的父子载波帧)画出来也是空的,入队只占同屏上限、
+///          饿死可见帧,故入队前按此过滤。
+inline bool effect_shows_event(TopoAnimEffect e, TopoFrameAnimKind kind,
+                               bool is_rf, bool on_tree_edge) {
+    return effect_render(e, kind, is_rf, on_tree_edge)
+        != TopoAnimRender::None;
+}
+/// @brief 效果配置字符串(持久化口径,未知值回退两者)
+inline QString anim_effect_to_string(TopoAnimEffect e) {
+    switch (e) {
+        case TopoAnimEffect::Off:    return QStringLiteral("off");
+        case TopoAnimEffect::Bee:    return QStringLiteral("bee");
+        case TopoAnimEffect::Photon: return QStringLiteral("photon");
+        case TopoAnimEffect::Both:   return QStringLiteral("both");
+    }
+    return QStringLiteral("both");
+}
+inline TopoAnimEffect anim_effect_from_string(const QString& s) {
+    if (s == QLatin1String("off"))    return TopoAnimEffect::Off;
+    if (s == QLatin1String("bee"))    return TopoAnimEffect::Bee;
+    if (s == QLatin1String("photon")) return TopoAnimEffect::Photon;
+    return TopoAnimEffect::Both;
+}
+
+/// @brief 光子光点:载波信道光点沿网络连线快速移动
+/// @details 算法参考 yetone/magpie 官网与脱敏界面的流线动画
+///          (路径几何先行、光点按路径进度取点、单时钟驱动),
+///          本实现独立编写,不抄其代码。光点沿源到目的的
+///          拓扑连线(直线)从源向目的快速
+///          穿梭,一帧报文一个光点沿连线走一趟(仅父子载波;
+///          非父子载波与无线帧蜜蜂飞,速度不变)。同屏动画已有采样上限,
+///          总绘制量有界。光点不遮挡徽标;
+///          两端淡入淡出,不在节点上爆亮。位置为世界坐标,
+///          随视图缩放与节点同比例。
+/// @brief 光点在动画进度 t 时的连线进度 0..1
+/// @details 一帧报文一个光点,沿连线向目的移动一趟。
+inline qreal photon_progress(qreal t) {
+    return qBound(0.0, t, 1.0);
+}
+/// @brief 邻居排序判据:计数降序,计数相同按 TEI 升序
+/// @details 只比计数时同计数顺序随输入序(哈希/发现序)跳变,
+///          刷新时行内邻居次序抖动;TEI 作决胜键顺序恒定。
+inline bool neighbor_order_less(int count_a, quint16 tei_a,
+                                int count_b, quint16 tei_b) {
+    if (count_a != count_b) return count_a > count_b;
+    return tei_a < tei_b;
+}
+/// @brief 拓扑连线实际绘制线段两端(静态连线与光点共用同一口径)
+/// @details 星形布局连线为中心到中心;层级布局连线为上节点
+///          下沿中心到下节点上沿中心。光点必须沿这条实际线段
+///          移动,不能走中心连线,否则与画面上的连线错开。
+///          from/to 为源/目的节点中心,方向决定行进方向,
+///          线段本身与静态绘制完全重合。
+inline QPair<QPointF, QPointF> link_segment_endpoints(
+        const QPointF& from, const QPointF& to,
+        TopoLayoutStyle style, qreal node_h) {
+    if (style == TopoLayoutStyle::Star) return {from, to};
+    const qreal dir = (to.y() >= from.y()) ? 1.0 : -1.0;
+    return {from + QPointF(0, dir * node_h / 2),
+            to - QPointF(0, dir * node_h / 2)};
+}
+/// @brief 光点在连线某进度处的世界坐标:落在实际绘制连线上
+inline QPointF photon_dot_point(const QPointF& from, const QPointF& to,
+                                qreal progress,
+                                TopoLayoutStyle style
+                                    = TopoLayoutStyle::Star,
+                                qreal node_h = 0.0) {
+    const auto seg = link_segment_endpoints(from, to, style, node_h);
+    const qreal p = qBound(0.0, progress, 1.0);
+    return seg.first + (seg.second - seg.first) * p;
+}
+/// @brief 光点不透明度包络:两端淡入淡出
+inline qreal photon_alpha(qreal progress) {
+    constexpr qreal kPi = 3.14159265358979323846;
+    return std::pow(std::sin(kPi * qBound(0.0, progress, 1.0)), 0.7);
+}
+
 /// @brief 南网 ACK 配对器:帧内不知发送方,按同链路数据帧后(帧长预留窗内 内)推断
 /// @details 南网选择确认帧只有目的 TEI(=原数据发送方),无发送方 TEI。
 ///          判据:同一通讯链路(NID+媒介+信道/频段相同,站点对反向)且
@@ -419,7 +556,16 @@ public:
             || !ev.frame_time_valid || !ev.playback_played)
             return;
         m_pending.append(ev);
-        while (m_pending.size() > kMaxPending) m_pending.removeFirst();
+        while (m_pending.size() > kMaxPending) {
+            // 超限优先淘汰被效果过滤的登记(playback_id==0,仅供失败
+            // 红叉推断):被过滤南网帧洪泛不得挤掉已播放可见帧的
+            // 配对登记,否则无线失败确认配不上、红叉丢失。
+            int victim = 0;
+            for (int i = 0; i < m_pending.size(); ++i) {
+                if (m_pending[i].playback_id == 0) { victim = i; break; }
+            }
+            m_pending.remove(victim);
+        }
     }
 
     /// @brief 为发送方未知的南网 ACK 找配对数据帧并回填发送方
@@ -538,17 +684,26 @@ public:
                           quint64 waits_for_id = 0) {
         prune(now_ms);
         const bool failure = is_failure(ev);
-        // 同方向合并:窗内同 (类别,源,目的) 并入;排队中(未起飞)的
-        // 同方向回程也并入。失败帧并入时升级该条( outcome/位图以
-        // 失败为准),保证红叉证据不被普通帧吞掉。合并到的那只蜂
-        // 即本帧去程,回程衔接它的到达时刻。
+        // 同方向合并:窗内同 (类别,源,目的,媒介) 并入;排队中(未起飞)的
+        // 同方向回程也并入。媒介必须入键:双模同站点载波帧先到时,
+        // 无线帧并入载波条目只画光点,蜜蜂永不出现。广播喇叭画法
+        // 与媒介无关,跨媒介仍合并,免双模信标双喇叭叠画占名额。
+        // 失败帧并入时升级该条(outcome/位图以失败为准),保证红叉
+        // 证据不被普通帧吞掉。合并到的那只蜂即本帧去程,回程衔接
+        // 它的到达时刻。
         for (Active& a : m_active) {
             if (a.event.kind == ev.kind && a.event.src_tei == ev.src_tei
                 && a.event.dst_tei == ev.dst_tei
+                && (ev.kind == TopoFrameAnimKind::Broadcast
+                    || a.event.is_rf == ev.is_rf)
                 && a.event.is_relay == ev.is_relay
                 && (a.start_ms > now_ms
                     || now_ms - a.start_ms <= kMergeWindowMs)) {
                 ++a.merged_count;
+                if (a.event.frame_label.isEmpty())
+                    a.event.frame_label = ev.frame_label;
+                if (a.event.msdu_detail.isEmpty())
+                    a.event.msdu_detail = ev.msdu_detail;
                 if (failure && !is_failure(a.event)) {
                     a.event.ack_outcome = ev.ack_outcome;
                     a.event.failed_pb_mask = ev.failed_pb_mask;
@@ -916,6 +1071,104 @@ private:
     bool m_seen = false;
     quint64 m_key = 0;
 };
+
+/// @brief HUD 条目里 TEI 的显示类别:CCO/广播不显裸编号
+enum class HudTeiLabel {
+    Cco,       ///< kTeiCco,显「TEI 1 (CCO)」
+    Broadcast, ///< kTeiBroadcast 广播地址,显「广播」而非裸编号
+    Node,      ///< 普通站点,显「TEI N」
+};
+
+/// @brief TEI → HUD 显示类别(常量单源 tei_constants.h)
+inline HudTeiLabel hud_tei_label(quint16 tei) {
+    if (tei == kTeiCco) return HudTeiLabel::Cco;
+    if (tei == kTeiBroadcast) return HudTeiLabel::Broadcast;
+    return HudTeiLabel::Node;
+}
+
+/// @brief HUD 频段/信道显示文本:真有值显数值(频段 0 是合法值照显),
+///        无值(裸 hex 导入无媒介头,channel 为占位 0)显星号,不误导
+inline QString hud_band_text(quint16 channel, bool channel_valid) {
+    return channel_valid ? QString::number(channel)
+                         : QStringLiteral("*");
+}
+
+/// @brief 一条在途动画是否计入 HUD 面板(标题总数与堆叠条目同口径)
+/// @details 只计画面上真画得出的动画:源节点不在图上不计;广播只画
+///          发送方喇叭,不要求目的在图上;数据/ACK 蜜蜂要飞向目的,
+///          目的不在图上不计。否则面板会报「N 条在途」却无对应蜜蜂,
+///          还占掉至多 5 条的堆叠名额。
+inline bool hud_counts_in_panel(TopoFrameAnimKind kind, bool src_in_graph,
+                                bool dst_in_graph) {
+    return src_in_graph
+        && (kind == TopoFrameAnimKind::Broadcast || dst_in_graph);
+}
+
+/// @brief HUD 面板不透明度范围与默认值(百分比)
+/// @details 默认 67% 与原写死背景 alpha 172/255 约等;下限 30% 保证
+///          面板仍可辨认,上限 100% 为完全不透明。
+inline constexpr int kHudOpacityMinPercent = 30;
+inline constexpr int kHudOpacityMaxPercent = 100;
+inline constexpr int kHudOpacityDefaultPercent = 67;
+
+/// @brief 把任意来源(配置/控件)的 HUD 不透明度钳到可调范围
+inline int clamp_hud_opacity_percent(int percent) {
+    return percent < kHudOpacityMinPercent ? kHudOpacityMinPercent
+        : percent > kHudOpacityMaxPercent ? kHudOpacityMaxPercent : percent;
+}
+
+/// @brief HUD 面板背景 alpha(0..255):不透明度百分比直算,四舍五入
+inline int hud_panel_alpha(int opacity_percent) {
+    return (clamp_hud_opacity_percent(opacity_percent) * 255 + 50) / 100;
+}
+
+/// @brief HUD 描边/分隔线/进度条轨道 alpha:以默认不透明度下的
+///        alpha 为基准随不透明度等比缩放,避免低不透明度时描边
+///        反而比面板底更实;100% 时钳到 255。
+inline int hud_scaled_alpha(int alpha_at_default, int opacity_percent) {
+    const int scaled = (alpha_at_default
+        * clamp_hud_opacity_percent(opacity_percent)
+        + kHudOpacityDefaultPercent / 2) / kHudOpacityDefaultPercent;
+    return scaled > 255 ? 255 : scaled;
+}
+
+/// @brief HUD 显示的 MSDU 关键字段(解析器已填标量子集,哨兵值表示无)
+struct HudMsduFields {
+    bool present = false;        ///< 本帧携带完整 MSDU
+    quint16 mme_type = 0xFFFF;   ///< 管理消息类型(0xFFFF=非管理消息)
+    quint16 business_id = 0xFF;  ///< 应用层业务 ID(0xFF=非应用层)
+    quint8 app_packet_type = 0xFF;  ///< 应用层帧类型(0xFF=无)
+    quint16 msdu_seq = 0;        ///< MSDU 序号
+    bool seq_valid = false;      ///< 序号可用(长头 MSDU;简头无序号)
+    int total_len = -1;          ///< MSDU 总长字节(-1=未知)
+    quint8 route_hops_left = 0xFF;  ///< 路由剩余跳数(0xFF=无)
+    bool cascade = false;        ///< 聚合级联帧
+};
+
+/// @brief MSDU 关键字段 → HUD 紧凑串(语言中立缩略记号,无字段返回空)
+/// @details 只列真有的字段:管理消息给 MMe 类型码,应用报文给 BID/帧
+///          类型,序号/长度/剩余跳数/级联按有无追加;哨兵值不臆测。
+inline QString hud_msdu_detail(const HudMsduFields& f) {
+    if (!f.present) return QString();
+    QStringList parts;
+    if (f.mme_type != 0xFFFF)
+        parts << QStringLiteral("MMe 0x%1")
+                     .arg(f.mme_type, 4, 16, QLatin1Char('0'));
+    if (f.business_id != 0xFF)
+        parts << QStringLiteral("BID 0x%1")
+                     .arg(f.business_id, 3, 16, QLatin1Char('0'));
+    if (f.app_packet_type != 0xFF)
+        parts << QStringLiteral("APP %1").arg(f.app_packet_type);
+    if (f.seq_valid)
+        parts << QStringLiteral("seq %1").arg(f.msdu_seq);
+    if (f.total_len >= 0)
+        parts << QStringLiteral("%1B").arg(f.total_len);
+    if (f.route_hops_left != 0xFF)
+        parts << QStringLiteral("hops %1").arg(f.route_hops_left);
+    if (f.cascade)
+        parts << QStringLiteral("cascade");
+    return parts.join(QStringLiteral(" \u00b7 "));
+}
 
 }  // namespace topo_anim
 

@@ -15,6 +15,7 @@
 #include "framedispatcher.h"
 #include "entrybuilder.h"
 #include "plugin_manager.h"  // PluginLoadedInfo(面板创建信息)
+#include "historyedit.h"
 
 class QDockWidget;
 class QTabWidget;
@@ -30,7 +31,6 @@ class QComboBox;
 class UpdateMirrorResolver;
 class QToolBar;
 class QToolButton;
-class QLineEdit;
 class QLabel;
 class QTableView;
 class QTreeWidget;
@@ -166,9 +166,9 @@ private:
     UpdateMirrorResolver* m_mirror_resolver = nullptr; ///< 更新下载加速解析器(每次检查重建,防并发链重叠)
     QString        m_last_check_url;   ///< 本次检查实际使用的清单地址(可能带代理前缀)
     bool           m_check_silent = true; ///< 本次检查是否静默(启动自动检查)
-    QLineEdit*     m_edt_filter;
+    HistoryLineEdit* m_edt_filter;  ///< 显示过滤器输入框(上下键历史回显)
     QToolButton*   m_btn_apply_filter;
-    QLineEdit*     m_edt_goto;   ///< 跳转帧序号输入框(应用按钮右侧)
+    HistoryLineEdit* m_edt_goto;   ///< 跳转帧序号输入框(应用按钮右侧)
     QToolButton*   m_btn_goto;   ///< 跳转按钮
 
     QSplitter*     m_splitter_main;
@@ -206,6 +206,7 @@ private:
     QTabWidget*   m_plugin_tabs = nullptr;        ///< 每个插件一个 tab
     QMap<QString, QWidget*> m_plugin_panels;      ///< pid → 功能面板
     QStringList   m_plugin_search_dirs;           ///< 插件搜索目录(市场安装目录+命令行目录)
+    QStringList   m_market_search_history;        ///< 市场搜索运行期历史(对话框重建跨打开保留)
     TopoWindow*    m_topo_window = nullptr;       ///< 拓扑独立窗口(懒创建)
     McpLauncher*   m_mcp_launcher = nullptr;      ///< MCP 小工具启动器(MCP 菜单)
     SerialPortWatcher* m_serial_watcher = nullptr;  ///< 串口拔插轮询监视

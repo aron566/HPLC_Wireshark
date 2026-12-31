@@ -9,6 +9,7 @@
 
 HEADERS += \
     $$PWD/topo_anim.h \
+    $$PWD/topo_hud_palette.h \
     $$PWD/topo_state.h \
     $$PWD/topo_input.h \
     $$PWD/topo_window.h \

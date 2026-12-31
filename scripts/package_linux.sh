@@ -178,6 +178,9 @@ for lib in ld-linux.so.2 ld-linux-x86-64.so.2 libanl.so.1 libBrokenLocale.so.1 \
 done
 # 自检:Qt 主库必须还在,系统库必须已剔除
 [ -f AppDir/usr/lib/libQt6Core.so.6 ] || { echo "错误: 剔除系统库后 Qt 主库丢失" >&2; exit 1; }
+# Qlementine 主题经 QSvgRenderer 渲染图标,主程序链接 libQt6Svg.so.6(ldd 收集);
+# 缺了在目标机上起不来,硬查不让坏包流出去。
+[ -f AppDir/usr/lib/libQt6Svg.so.6 ] || { echo "错误: libQt6Svg.so.6 未收进 usr/lib(Qlementine 依赖)" >&2; exit 1; }
 for lib in libc.so.6 libstdc++.so.6 libGL.so.1 libX11.so.6 libdbus-1.so.3; do
     [ ! -e "AppDir/usr/lib/$lib" ] || { echo "错误: 系统库 $lib 未剔除" >&2; exit 1; }
 done
@@ -197,7 +200,7 @@ chmod +x AppDir/usr/bin/run.sh
 echo "== 3.5/4 包级说明文档与用户手册"
 # 包根 README:用户解压后第一眼看到的使用说明
 cat > AppDir/README.md <<EOF
-# BPLC STA Monitor v${VER} (Linux ${ARCH})
+# HPLC/RF STA Monitor v${VER} (Linux ${ARCH})
 
 BPLC/HPLC 协议 STA 报文监控上位机。
 

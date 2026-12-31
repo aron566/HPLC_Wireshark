@@ -18,6 +18,7 @@
 #include "mcp_launcher.h"
 #include "frame_wrap_launcher.h"
 #include "toolbaricons.h"
+#include "historyedit.h"
 #include "pipelinewidget.h"
 #include "stattiles.h"
 #include "phy_timing.h"
@@ -33,7 +34,7 @@
 #include "plugin_status_action.h"  // 非 ready 时停采集判定
 #include "market_dialog.h"
 #include "plugin_market.h"
-#include "theme.h"  // 插件 UiEnvironment 初始深色判定
+#include "app_theme.h"  // 插件 UiEnvironment 初始深色判定
 #include "QsLog.h"
 
 #include <QCoreApplication>
@@ -90,7 +91,7 @@ namespace {
 // 当前版本与仓库信息(介绍页见 kIntroPageUrl;更新检查地址见 config.ini [general] update_url)
 // 版本号取自工程文件 VERSION(编译宏 APP_VERSION_STRING),勿硬编码。
 const QString kAppVersion = QStringLiteral(APP_VERSION_STRING);
-const QString kModuleName = QStringLiteral("BPLC STA Monitor");
+const QString kModuleName = QStringLiteral("HPLC/RF STA Monitor");
 const QString kAuthorName = QStringLiteral("aron566");
 const QString kAuthorEmail = QStringLiteral("aron566@163.com");
 const QString kIntroPageUrl = QStringLiteral("https://aron566.github.io/HPLC_Wireshark/");
@@ -204,7 +205,7 @@ MainWindow::MainWindow(QWidget* parent)
     // 注意:浅色/深色主题由 src/app/theme.cpp 全局应用(设置→外观 即时切换);
     // 不再在此设实例样式表,避免实例级 QSS 覆盖全局主题。
 
-    setWindowTitle(QStringLiteral("BPLC STA Monitor v%1 — Wireshark style").arg(kAppVersion));
+    setWindowTitle(QStringLiteral("HPLC/RF STA Monitor v%1").arg(kAppVersion));
     setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
     resize(1280, 800);
     m_status_left->setText(trl::L("Ready — Ctrl+E 开始捕获,Ctrl+L 清空"));
@@ -214,6 +215,14 @@ MainWindow::MainWindow(QWidget* parent)
     if (!saved_filter.isEmpty() && m_edt_filter && m_model) {
         m_edt_filter->setText(saved_filter);
         m_model->set_display_filter(saved_filter);
+    }
+    // 历史种子:持久化只存最后一条,更早的运行期历史重启后失效
+    if (m_edt_filter) m_edt_filter->seed_history(saved_filter);
+    if (m_edt_goto) {
+        m_edt_goto->seed_history(appcfg::history_last(QStringLiteral("app/goto_last")));
+        m_edt_goto->set_on_commit([](const QString& v) {
+            appcfg::set_history_last(QStringLiteral("app/goto_last"), v);
+        });
     }
 
     // 启动时按配置自动检查更新(静默:无新版本不弹窗,有新版本显示"立即更新"按钮)
@@ -242,7 +251,7 @@ MainWindow::~MainWindow() = default;
 void MainWindow::build_ui() {
     m_toolbar = addToolBar(QStringLiteral("Main"));
     m_toolbar->setMovable(false);
-    m_toolbar->setIconSize(QSize(16, 16));
+    m_toolbar->setIconSize(QSize(18, 18));
     // 彩色多色字体图标 + 文字并排(固定配色,主题切换不重刷;禁用转灰)
     m_toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     auto set_btn_icon = [](QToolButton* btn, ToolbarIcon which) {
@@ -251,7 +260,20 @@ void MainWindow::build_ui() {
     };
 
     m_btn_start = new QToolButton(m_toolbar); m_btn_start->setText(trl::L("开始"));       set_btn_icon(m_btn_start, ToolbarIcon::Start);    m_toolbar->addWidget(m_btn_start);
+    // 捕获主操作:开始绿描边淡底、停止红描边淡底,深浅通用,圆角同心 8px 不裁图标文字
+    m_btn_start->setStyleSheet(QStringLiteral(
+        "QToolButton { border: 1px solid #22c55e; border-radius: 8px;"
+        " background-color: rgba(34, 197, 94, 0.16); padding: 4px 10px; }"
+        "QToolButton:hover { background-color: rgba(34, 197, 94, 0.28); }"
+        "QToolButton:disabled { border-color: palette(mid);"
+        " background-color: transparent; }"));
     m_btn_stop  = new QToolButton(m_toolbar); m_btn_stop->setText(trl::L("停止"));        set_btn_icon(m_btn_stop, ToolbarIcon::Stop);      m_toolbar->addWidget(m_btn_stop);
+    m_btn_stop->setStyleSheet(QStringLiteral(
+        "QToolButton { border: 1px solid #ef4444; border-radius: 8px;"
+        " background-color: rgba(239, 68, 68, 0.14); padding: 4px 10px; }"
+        "QToolButton:hover { background-color: rgba(239, 68, 68, 0.26); }"
+        "QToolButton:disabled { border-color: palette(mid);"
+        " background-color: transparent; }"));
     m_btn_pause = new QToolButton(m_toolbar); m_btn_pause->setText(trl::L("暂停"));
     m_btn_pause->setCheckable(true);
     set_btn_icon(m_btn_pause, ToolbarIcon::Pause);
@@ -291,10 +313,15 @@ void MainWindow::build_ui() {
     });
     m_toolbar->addWidget(btn_autofit);
     m_toolbar->addSeparator();
-    m_toolbar->addWidget(new QLabel(trl::L("  显示过滤器:"), m_toolbar));
-    m_edt_filter = new QLineEdit(m_toolbar);
+    // 工具栏内 QLabel 前景角色默认为 ButtonText,Qlementine 下该色
+    // 与工具栏底色同色(深色同为 #282b33、浅色白底白字)标签不可见,
+    // 显式改 WindowText;跳转帧标签同
+    auto* lab_filter = new QLabel(trl::L("  显示过滤器:"), m_toolbar);
+    lab_filter->setForegroundRole(QPalette::WindowText);
+    m_toolbar->addWidget(lab_filter);
+    m_edt_filter = new HistoryLineEdit(m_toolbar);
     m_edt_filter->setPlaceholderText(trl::L("Beacon | sta-3 | f:万年历 | msg:Assoc | f+:calendar ..."));
-    m_edt_filter->setToolTip(trl::L("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。"));
+    m_edt_filter->setToolTip(trl::L("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。上下键回显应用历史(运行期最多 10 条,重启只保留最后一条)。"));
     m_edt_filter->setMinimumWidth(180);
     m_toolbar->addWidget(m_edt_filter);
     m_btn_apply_filter = new QToolButton(m_toolbar);
@@ -302,9 +329,12 @@ void MainWindow::build_ui() {
     set_btn_icon(m_btn_apply_filter, ToolbarIcon::Apply);
     m_toolbar->addWidget(m_btn_apply_filter);
     // 跳转帧序号:输入序号回车/点击跳转,直接定位到该帧(应用按钮右侧)
-    m_toolbar->addWidget(new QLabel(trl::L("  跳转帧:"), m_toolbar));
-    m_edt_goto = new QLineEdit(m_toolbar);
+    auto* lab_goto = new QLabel(trl::L("  跳转帧:"), m_toolbar);
+    lab_goto->setForegroundRole(QPalette::WindowText);
+    m_toolbar->addWidget(lab_goto);
+    m_edt_goto = new HistoryLineEdit(m_toolbar);
     m_edt_goto->setPlaceholderText(trl::L("帧序号"));
+    m_edt_goto->setToolTip(trl::L("输入帧序号回车跳转;上下键回显跳转历史(运行期最多 10 条,重启只保留最后一条)。"));
     m_edt_goto->setMinimumWidth(70);
     m_toolbar->addWidget(m_edt_goto);
     m_btn_goto = new QToolButton(m_toolbar);
@@ -480,10 +510,19 @@ void MainWindow::build_ui() {
     // 三段文字统一垂直居中:只写水平对齐时垂直默认靠顶,
     // 右侧计数会比左侧状态与中间流水线文字高出一截
     m_status_left->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    // 左段可被压缩省略(全文在 tooltip),不反过来挤右侧计数
+    m_status_left->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_status_left->setMinimumWidth(0);
     m_status_mid = new QLabel(this);   // 状态栏中间:选中两行时间差(不干涉左侧串口状态)
     m_status_mid->setAlignment(Qt::AlignCenter);
     m_status_right = new QLabel(this);
     m_status_right->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    // 右侧计数不被裁:按模板文本(数字留 6 位)设最小宽,窄窗口先压左段;
+    // 右对齐的 QLabel 被压到 sizeHint 以下会从左侧裁掉 "Total:" 开头
+    m_status_right->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
+    m_status_right->setMinimumWidth(m_status_right->fontMetrics().horizontalAdvance(
+        QStringLiteral("Total: 000000  |  BEACON: 000000  SOF: 000000  ACK: 000000  "
+                       "COORD: 000000  |  Drop: 000000  |  MSDU: 000000")));
     m_pipeline = new PipelineWidget(this);
     statusBar()->setMinimumHeight(38);  // 容纳流水线图标加标签两行,不裁底
     m_status_mid->setVisible(false);  // 平时流水线占中间,选中两行时时间差让位显示
@@ -492,30 +531,43 @@ void MainWindow::build_ui() {
     statusBar()->addWidget(m_status_mid, 1);
     statusBar()->addPermanentWidget(m_status_right, 2);
 
+    // 菜单栏各菜单与子菜单动作同挂彩色多色字体图标(与工具栏同枚举)
+    auto set_act_icon = [](QAction* act, ToolbarIcon which) {
+        act->setIcon(toolbar_icons::icon(which));
+    };
     auto* menu_capture = menuBar()->addMenu(trl::L("捕获(&C)"));
+    menu_capture->setIcon(toolbar_icons::icon(ToolbarIcon::CaptureMenu));
     auto* act_start = menu_capture->addAction(trl::L("开始"));
+    set_act_icon(act_start, ToolbarIcon::Start);
     act_start->setShortcut(QKeySequence("Ctrl+E"));
     connect(act_start, &QAction::triggered, this, &MainWindow::on_start);
     auto* act_stop = menu_capture->addAction(trl::L("停止"));
+    set_act_icon(act_stop, ToolbarIcon::Stop);
     act_stop->setShortcut(QKeySequence("Ctrl+."));
     connect(act_stop, &QAction::triggered, this, &MainWindow::on_stop);
     auto* act_pause = menu_capture->addAction(trl::L("暂停"));
+    set_act_icon(act_pause, ToolbarIcon::Pause);
     act_pause->setShortcut(QKeySequence("Ctrl+P"));
     act_pause->setCheckable(true);
     connect(act_pause, &QAction::toggled, this, &MainWindow::on_pause);
     menu_capture->addSeparator();
     auto* act_clear = menu_capture->addAction(trl::L("清空"));
+    set_act_icon(act_clear, ToolbarIcon::Clear);
     act_clear->setShortcut(QKeySequence("Ctrl+L"));
     connect(act_clear, &QAction::triggered, this, &MainWindow::on_clear);
     menu_capture->addSeparator();
     auto* act_export = menu_capture->addAction(trl::L("导出..."));
+    set_act_icon(act_export, ToolbarIcon::Export);
     connect(act_export, &QAction::triggered, this, &MainWindow::on_export);
 
     auto* menu_analyze = menuBar()->addMenu(trl::L("分析(&A)"));
+    menu_analyze->setIcon(toolbar_icons::icon(ToolbarIcon::AnalyzeMenu));
     auto* act_filt = menu_analyze->addAction(trl::L("应用显示过滤器"));
+    set_act_icon(act_filt, ToolbarIcon::Apply);
     act_filt->setShortcut(QKeySequence("Ctrl+F"));
     connect(act_filt, &QAction::triggered, this, &MainWindow::on_apply_filter);
     m_act_timeline = menu_analyze->addAction(trl::L("信道时间轴"));
+    set_act_icon(m_act_timeline, ToolbarIcon::Timeline);
     m_act_timeline->setCheckable(true);
     m_act_timeline->setChecked(m_timeline_dock && m_timeline_dock->isVisible());
     connect(m_act_timeline, &QAction::toggled, this, [this](bool on) {
@@ -523,6 +575,7 @@ void MainWindow::build_ui() {
         appcfg::set_channel_timeline(on);
     });
     m_act_timeline_float = menu_analyze->addAction(trl::L("信道示波器独立展开"));
+    set_act_icon(m_act_timeline_float, ToolbarIcon::ScopeDetached);
     m_act_timeline_float->setCheckable(true);
     m_act_timeline_float->setChecked(m_timeline_dock && m_timeline_dock->isFloating());
     connect(m_act_timeline_float, &QAction::toggled, this, [this](bool on) {
@@ -537,13 +590,16 @@ void MainWindow::build_ui() {
 
     // ---- 工具菜单:报文封装;MCP 相关项单独一个 MCP 菜单 ----
     auto* menu_tools = menuBar()->addMenu(trl::L("工具(&T)"));
+    menu_tools->setIcon(toolbar_icons::icon(ToolbarIcon::ToolsMenu));
     frame_wrap::add_to_menu(menu_tools, this);
     m_mcp_launcher = new McpLauncher(this);
     m_mcp_launcher->setup_menu(menuBar(), this);
 
     // ---- 帮助菜单:检查更新 / 关于 ----
     auto* menu_help = menuBar()->addMenu(trl::L("帮助(&H)"));
+    menu_help->setIcon(toolbar_icons::icon(ToolbarIcon::HelpMenu));
     auto* act_check = menu_help->addAction(trl::L("检查更新(&U)..."));
+    set_act_icon(act_check, ToolbarIcon::Update);
     connect(act_check, &QAction::triggered, this, [this]() {
         check_for_updates(false);   // 手动检查:无新版本也弹窗告知
     });
@@ -555,6 +611,7 @@ void MainWindow::build_ui() {
     connect(QSimpleUpdater::getInstance(), &QSimpleUpdater::downloadFailed,
             this, &MainWindow::on_download_failed);
     auto* act_about = menu_help->addAction(trl::L("关于(&A)"));
+    set_act_icon(act_about, ToolbarIcon::About);
     connect(act_about, &QAction::triggered, this, [this]() {
         // 关于:作者/作者邮箱/版本;版本号是超链接,点击后在系统默认浏览器打开介绍页。
         // QMessageBox 的文本标签默认 openExternalLinks(true),RichText 里的 <a href>
@@ -563,7 +620,7 @@ void MainWindow::build_ui() {
             QStringLiteral("<a href=\"%1\">%2</a>").arg(kIntroPageUrl, kAppVersion);
         QMessageBox box(this);
         box.setIcon(QMessageBox::Information);
-        box.setWindowTitle(trl::L("关于 BPLC STA Monitor"));
+        box.setWindowTitle(trl::L("关于 HPLC/RF STA Monitor"));
         box.setTextFormat(Qt::RichText);
         box.setText(
             QStringLiteral("<h3>%1 %2</h3>"
@@ -980,6 +1037,7 @@ void MainWindow::start_file_import(const QString& path) {
 }
 
 void MainWindow::on_apply_filter() {
+    m_edt_filter->record_current();  // 历史入栈(运行期上限 10 条,持久化只存最后一条)
     const QString expr = m_edt_filter->text().trimmed();
     m_model->set_display_filter(expr);
     appcfg::set_filter(expr);              // 记忆到 config.ini,下次启动恢复
@@ -993,6 +1051,7 @@ void MainWindow::on_goto() {
         m_status_left->setText(trl::L("跳转帧序号无效"));
         return;
     }
+    m_edt_goto->record_current();  // 历史入栈(运行期上限 10 条)
     jump_packet_to_frame(idx);
 }
 
@@ -1267,7 +1326,7 @@ void MainWindow::on_error(const QString& e) {
 ///          恢复原标题与托盘名。
 void MainWindow::update_stat_title() {
     const QString base =
-        QStringLiteral("BPLC STA Monitor v%1 — Wireshark style").arg(kAppVersion);
+        QStringLiteral("HPLC/RF STA Monitor v%1").arg(kAppVersion);
     const stat_tiles::Sample& sample = m_stat_sample;
     // 停止采集后不把零帧率停在标题上:恢复原标题
     const bool running = m_capture && m_capture->is_running();
@@ -1279,7 +1338,7 @@ void MainWindow::update_stat_title() {
     if (windowTitle() != title) setWindowTitle(title);
     if (m_tray) {
         const QString tip = stat_tiles::format_tray_tooltip(
-            QStringLiteral("BPLC STA Monitor"), sample);
+            QStringLiteral("HPLC/RF STA Monitor"), sample);
         if (m_tray->toolTip() != tip) m_tray->setToolTip(tip);
     }
 }
@@ -1289,7 +1348,7 @@ void MainWindow::update_stat_title() {
 ///          notify_user 回退状态栏;关闭主窗口行为不变(不最小化到托盘)。
 void MainWindow::setup_tray() {
     m_tray = new QSystemTrayIcon(QIcon(QStringLiteral(":/icons/app.png")), this);
-    m_tray->setToolTip(QStringLiteral("BPLC STA Monitor"));
+    m_tray->setToolTip(QStringLiteral("HPLC/RF STA Monitor"));
     auto* menu = new QMenu(this);
     auto* act_show = menu->addAction(trl::L("显示主窗口"));
     connect(act_show, &QAction::triggered, this, [this]() {
@@ -1397,8 +1456,8 @@ void MainWindow::refresh_status_bar() {
     auto snap = stats->snapshot();
     using Key = FrameStatistics::Key;
     auto v = [&](Key k) { return snap.value(int(k), 0); };
-    int total = 0;
-    for (auto it = snap.begin(); it != snap.end(); ++it) total += it.value();
+    // 总数与分项同源同刻:MSDU 是已计帧子集,不进总数(见 statistics.h)
+    const qint64 total = FrameStatistics::total_of(snap);
     m_status_right->setText(QString(
         "Total: %1  |  BEACON: %2  SOF: %3  ACK: %4  COORD: %5  |  Drop: %6  |  MSDU: %7")
         .arg(total)
@@ -1736,14 +1795,16 @@ struct I18nRegMainWindow {
         trl::register_en("导出...", "Export...");
         trl::register_en("分析(&A)", "Analyze(&A)");
         trl::register_en("应用显示过滤器", "Apply Display Filter");
-        trl::register_en("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。",
-                         "Plain terms search summary columns; f:/msg: search field/message names (zh or en), f+: substring or name. Names are normalized; [0] or bit widths do not match names.");
+        trl::register_en("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。上下键回显应用历史(运行期最多 10 条,重启只保留最后一条)。",
+                         "Plain terms search summary columns; f:/msg: search field/message names (zh or en), f+: substring or name. Names are normalized; [0] or bit widths do not match names. Up/Down recalls applied filters (up to 10 per session, only the last survives restart).");
+        trl::register_en("输入帧序号回车跳转;上下键回显跳转历史(运行期最多 10 条,重启只保留最后一条)。",
+                         "Type a frame index and press Enter to jump; Up/Down recalls jump history (up to 10 per session, only the last survives restart).");
         trl::register_en("Beacon | sta-3 | f:万年历 | msg:Assoc | f+:calendar ...",
                          "Beacon | sta-3 | f:calendar | msg:Assoc | f+:calendar ...");
         trl::register_en("帮助(&H)", "Help(&H)");
         trl::register_en("检查更新(&U)...", "Check for Updates(&U)...");
         trl::register_en("关于(&A)", "About(&A)");
-        trl::register_en("关于 BPLC STA Monitor", "About BPLC STA Monitor");
+        trl::register_en("关于 HPLC/RF STA Monitor", "About HPLC/RF STA Monitor");
         trl::register_en("BPLC/HRF 协议 STA 报文监控上位机(串口捕获 + 离线回放)。", "BPLC/HRF Protocol STA Packet Monitor (Serial Capture + Offline Replay).");
         trl::register_en("配置已保存(Ctrl+E 开始捕获)", "Settings saved (Ctrl+E to start capture)");
         trl::register_en("导入", "Import");
@@ -1806,9 +1867,7 @@ void MainWindow::setup_plugin_ui() {
     // 当前主题/语言先存入 manager:插件 ready 时 HelloAck 后自动下发
     {
         const QString t = appcfg::theme();
-        const bool dark = (t == QLatin1String("dark")) ||
-                          (t != QLatin1String("light") &&
-                           theme::resolve_auto() == QLatin1String("dark"));
+        const bool dark = theme::is_dark(t);
         PluginManager::instance().set_ui_environment(dark, trl::enabled());
     }
     connect(&PluginManager::instance(), &PluginManager::plugin_loaded,
@@ -1832,6 +1891,11 @@ void MainWindow::setup_plugin_ui() {
     m_plugin_dock = new QDockWidget(trl::L("插件"), this);
     m_plugin_dock->setObjectName(QStringLiteral("PluginDock"));
     m_plugin_tabs = new QTabWidget(m_plugin_dock);
+    m_plugin_tabs->setIconSize(QSize(18, 18));  // 页签彩色图标同工具栏档
+    m_plugin_tabs->setMovable(true);
+    m_plugin_tabs->setElideMode(Qt::ElideNone);
+    // 标签变多放不下:不挤压截断,页签栏左右滚动按钮滚动查看
+    m_plugin_tabs->setUsesScrollButtons(true);
     // 插件面板同口径装进圆角方块,四周留间隙
     auto* plugin_wrap = new QWidget(m_plugin_dock);
     auto* plugin_wrap_lay = new QVBoxLayout(plugin_wrap);
@@ -1852,14 +1916,18 @@ void MainWindow::setup_plugin_ui() {
     m_plugin_dock->setFeatures(QDockWidget::DockWidgetMovable |
                                QDockWidget::DockWidgetFloatable);
 
-    // 插件菜单
+    // 插件菜单(菜单与动作同挂彩色多色字体图标,与工具栏同枚举)
     auto* menu_plugin = menuBar()->addMenu(trl::L("插件(&G)"));
+    menu_plugin->setIcon(toolbar_icons::icon(ToolbarIcon::PluginMenu));
     auto* act_dir = menu_plugin->addAction(trl::L("插件目录(&D)..."));
+    act_dir->setIcon(toolbar_icons::icon(ToolbarIcon::PluginDir));
     connect(act_dir, &QAction::triggered, this, &MainWindow::on_choose_plugin_dir);
     auto* act_market = menu_plugin->addAction(trl::L("插件市场(&M)..."));
+    act_market->setIcon(toolbar_icons::icon(ToolbarIcon::PluginMarket));
     connect(act_market, &QAction::triggered, this,
             &MainWindow::on_open_plugin_market);
     m_act_show_plugin = menu_plugin->addAction(trl::L("显示插件面板"));
+    m_act_show_plugin->setIcon(toolbar_icons::icon(ToolbarIcon::PluginPanel));
     m_act_show_plugin->setCheckable(true);
     m_act_show_plugin->setChecked(false);
     // 单向绑定:菜单勾选 → dock 显隐。不反向连 visibilityChanged——主窗口
@@ -1920,6 +1988,7 @@ void MainWindow::load_plugin_dirs(const QStringList& dirs) {
 
 void MainWindow::on_open_plugin_market() {
     PluginMarketDialog dlg(this);
+    dlg.set_search_history(m_market_search_history);
     // 更新/卸载删除旧目录前停掉全部 host 子进程释放 DLL 文件锁
     // (单实例:native 只载入 host,主进程无第二份占用)
     dlg.set_unload_cb([]() { PluginManager::instance().stop_all(); });
@@ -1932,6 +2001,8 @@ void MainWindow::on_open_plugin_market() {
     };
     dlg.set_reload_cb(reload_all);
     dlg.exec();
+    // 历史在对话框关闭后才回写;对话框开着时主窗口被关闭则本次搜索历史不落盘(影响可忽略)
+    m_market_search_history = dlg.search_history();
     // 市场内安装/卸载后重新加载全部插件,使变更即时生效
     reload_all();
 }
@@ -1945,7 +2016,16 @@ void MainWindow::on_plugin_loaded(const PluginLoadedInfo& info) {
     }
     if (m_plugin_panels.contains(info.plugin_id)) return;
     PluginPanel* panel = create_plugin_panel(&PluginManager::instance(), info, m_plugin_tabs);
-    m_plugin_tabs->addTab(panel, info.display_name);
+    // 页签图标按面板类型:拓扑/回放/诊断/报表/统计各一彩色字体图标
+    const QString ptype = info.panel.toLower();
+    const ToolbarIcon tab_icon =
+        ptype == QLatin1String("topo")   ? ToolbarIcon::Topology
+        : ptype == QLatin1String("replay") ? ToolbarIcon::Refresh
+        : ptype == QLatin1String("diag")   ? ToolbarIcon::AnalyzeMenu
+        : ptype == QLatin1String("report") ? ToolbarIcon::Export
+                                           : ToolbarIcon::PluginMenu;
+    m_plugin_tabs->addTab(panel, toolbar_icons::icon(tab_icon),
+                          info.display_name);
     m_plugin_panels.insert(info.plugin_id, panel);
     if (!m_plugin_dock->isVisible()) {
         m_plugin_dock->setVisible(true);

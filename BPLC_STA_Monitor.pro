@@ -23,8 +23,10 @@ VERSION = 2.6.0
 # 与 applicationVersion)与 mainwindow.cpp(窗口标题/关于/更新检查)共用,
 # 勿再各处硬编码版本号。
 DEFINES += APP_VERSION_STRING=\\\"$$VERSION\\\"
-QMAKE_TARGET_PRODUCT = "BPLC STA Monitor"
-QMAKE_TARGET_DESCRIPTION = "BPLC/HRF protocol STA frame monitor"
+QMAKE_TARGET_PRODUCT = "HPLC/RF STA Monitor"
+# DESCRIPTION 进 exe FileDescription,Windows 任务通知横幅以此作应用名显示,
+# 必须与软件标题一致,勿写协议全称描述
+QMAKE_TARGET_DESCRIPTION = "HPLC/RF STA Monitor"
 QMAKE_TARGET_COPYRIGHT = "Copyright (c) 2026 aron566"
 RESOURCES += BPLC_STA_Monitor.qrc
 
@@ -66,8 +68,14 @@ CONFIG(crash_crashpad)|CONFIG(crash_sentry) {
         QMAKE_CFLAGS_RELEASE += -g
     }
 }
-# QsLog 轻量日志库(3rdparty,文件轮转 + 调试输出)
+# ---- 第三方库(3rdparty/,各自独立 .pri 集成,源文件清单不散列进主 .pro)----
+# QsLog 轻量日志库(文件轮转 + 调试输出)
 include(3rdparty/qslog/QsLog.pri)
+# Qlementine 现代风格库(MIT):qlementine-dark/light 主题
+# (src/app/app_theme.cpp),静态编入,带 Inter/Roboto Mono 字体资源
+include(3rdparty/qlementine/qlementine.pri)
+
+# ---- 自有模块(src/,按底层到顶层顺序)----
 include(src/updater/updater.pri)
 include(src/common/common.pri)
 include(src/protocol/protocol.pri)

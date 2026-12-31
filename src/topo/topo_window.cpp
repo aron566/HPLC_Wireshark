@@ -1,10 +1,12 @@
 /// @file topo_window.cpp
 /// @brief 拓扑独立窗口实现(层次拓扑图 + 路由变更表 + TEI→MAC 表)
 #include "topo_window.h"
+#include "topo_hud_palette.h"
 #include <climits>
 #include "appconfig.h"
 #include "i18n.h"
 #include "toolbaricons.h"
+#include "historyedit.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -24,6 +26,9 @@
 #include <QPainterPath>
 #include <QPixmap>
 #include <QPushButton>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QScrollBar>
 #include <QSet>
@@ -31,8 +36,12 @@
 #include <QTableView>
 #include <QTabWidget>
 #include <QTimer>
+#include <QToolButton>
 #include <QToolTip>
 #include <QPointer>
+#include <QRegion>
+#include <QResizeEvent>
+#include <QPaintEvent>
 #include <QThreadPool>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -42,11 +51,23 @@
 #include <QShowEvent>
 #include <QStyledItemDelegate>
 #include <QTextDocument>
+#include <QVector>
 
 #include <algorithm>
 #include <cmath>
 
 namespace {
+
+/// @brief 两站点是否为当前拓扑树父子边(父子载波光点,非父子蜜蜂)
+inline bool anim_on_tree_edge(const TopoState* state, quint16 a, quint16 b) {
+    if (!state) return false;
+    // 迭代器引用取 parent,不用 value() 每次拷贝整个节点
+    const auto ia = state->nodes.constFind(a);
+    const auto ib = state->nodes.constFind(b);
+    if (ia == state->nodes.constEnd() || ib == state->nodes.constEnd())
+        return false;
+    return topo_anim::is_tree_edge(a, b, ia->parent_tei, ib->parent_tei);
+}
 
 /// @brief QTableView Ctrl+C 复制选中单元格为 TSV(制表符分隔,可粘贴到 Excel)
 class TableCopyFilter : public QObject {
@@ -99,13 +120,89 @@ private:
     }
 };
 
+/// @brief HUD 设置弹出卡片:顶层弹出窗默认方形不透明,QSS 圆角外
+///        四角仍露方角底。设透明底加圆角遮罩裁四角,底色边框仍由
+///        主题注入的卡片色自绘跟随主题,内容内边距大于
+///        半径不被裁切。半径 12 与圆角方块容器一致。
+class HudControlCard : public QFrame {
+public:
+    explicit HudControlCard(QWidget* parent = nullptr)
+        : QFrame(parent, Qt::Popup) {
+        setAttribute(Qt::WA_TranslucentBackground);
+        setFrameShape(QFrame::StyledPanel);
+    }
+protected:
+    // 透明底下样式不再填卡面(实测抓图卡面全透只剩文字),自绘
+    // 圆角面:直接取主题卡片色,不能用 Base (暗色 Base 是窗口底色)。
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QColor border = topo_anim::hud_card_border_color();
+        const QColor background = topo_anim::hud_card_background_color();
+        painter.setPen(QPen(
+            border.isValid() ? border : palette().color(QPalette::Mid), 1));
+        painter.setBrush(background.isValid()
+                             ? background
+                             : palette().color(QPalette::Base));
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5),
+                                12, 12);
+    }
+    void resizeEvent(QResizeEvent* event) override {
+        QFrame::resizeEvent(event);
+        QPainterPath path;
+        path.addRoundedRect(QRectF(rect()), 12, 12);
+        setMask(QRegion(path.toFillPolygon().toPolygon()));
+    }
+};
+
 /// @brief 为 QTableView 启用 Ctrl+C 复制
 inline void enable_table_copy(QTableView* view) {
     view->installEventFilter(new TableCopyFilter(view));
 }
 
+/// @brief 邻居 HTML → 纯文本(剥标签;格内只有 <span> 包 "TEIx" 与逗号)
+inline QString neighbor_plain_text(const QString& html) {
+    QString plain;
+    plain.reserve(html.size());
+    bool in_tag = false;
+    for (QChar ch : html) {
+        if (ch == QLatin1Char('<')) in_tag = true;
+        else if (ch == QLatin1Char('>')) in_tag = false;
+        else if (!in_tag) plain += ch;
+    }
+    return plain;
+}
+
+/// @brief 邻居纯文本宽(不含列内边距):逐 "TEIx" 分词度量求和
+/// @details 富文本里每个 <span> 是独立排版片段,片段宽之和比整串纯文本
+///          度量宽(千邻居时差约 2%,量短了绘制会换行);逐词
+///          QFontMetricsF 度量求和与 QTextDocument 理想宽实测一致
+///          (差恒为文档左右边距 8px),故量宽不用建富文本文档。
+///          返回值已含文档边距与 1px 余量,与旧 idealWidth 口径一致。
+inline int neighbor_text_width(const QString& plain, const QFont& font) {
+    const QFontMetricsF fm(font);
+    qreal sum = 0;
+    const QStringList tokens = plain.split(QLatin1Char(','));
+    for (const QString& tok : tokens) sum += fm.horizontalAdvance(tok);
+    if (tokens.size() > 1)
+        sum += fm.horizontalAdvance(QStringLiteral(",")) * (tokens.size() - 1);
+    return static_cast<int>(sum) + 9;  // +文档边距 8 +余量 1
+}
+
+/// @brief 邻居列文本区内边距:列宽与风格文本子矩形宽之差(随风格而变)
+inline int neighbor_cell_inset(QStyle* style, const QWidget* widget,
+                               const QFont& font) {
+    QStyleOptionViewItem opt;
+    opt.font = font;
+    opt.rect = QRect(0, 0, 1000, qMax(1, QFontMetrics(font).height()));
+    const QRect text_rect = style->subElementRect(
+        QStyle::SE_ItemViewItemText, &opt, widget);
+    return qMax(opt.rect.width() - text_rect.width(), 0);
+}
+
 /// @brief 邻居表单元格 HTML 代理:同一格内各 "TEIx" 按信号强度显示不同绿色
-/// (DisplayRole 存 HTML,含 <span> 时用 QTextDocument 渲染)
+/// (DisplayRole 存 HTML,含 <span> 时用 QTextDocument 渲染;量宽走纯文本
+/// 分词度量,不建富文本文档——每 200ms 全行富文本量宽是千节点卡顿源)
 class NeighborHtmlDelegate : public QStyledItemDelegate {
 public:
     explicit NeighborHtmlDelegate(QObject* parent = nullptr)
@@ -139,26 +236,17 @@ public:
         if (!html.contains(QLatin1String("<span"))) {
             return QStyledItemDelegate::sizeHint(option, index);
         }
-        // 按内容量宽:格子存的是 HTML,须按渲染后的宽度量,不要用字体度量
-        // 直接量纯文本——富文本文档排版出的宽度比字体度量宽约 9px,
-        // 量短了会在绘制时换行(诊断实测:纯文本字体度量 78,文档理想宽 87.2)。
-        // 绘制时文档宽度 = 文本区宽 - 8(左右各留 4px),文本区又比列宽窄
-        // 一个视图内边距;该内边距随风格而变,用风格自身的子元素矩形量出。
+        // 按内容量宽:纯文本逐词度量(见 neighbor_text_width),不建
+        // 富文本文档。绘制时文档宽度 = 文本区宽 - 8(左右各留 4px),
+        // 文本区又比列宽窄一个视图内边距;内边距随风格而变,用风格
+        // 自身的子元素矩形量出。此 sizeHint 只剩手动适配时被调用;
+        // 平时列宽由重建时增量量宽定宽,不再逐行回调此处。
         QStyleOptionViewItem opt = option;
         initStyleOption(&opt, index);
-        QTextDocument doc;
-        doc.setHtml(html);
-        doc.setDefaultFont(opt.font);
-        const int text_w = static_cast<int>(doc.idealWidth()) + 1;
-        int inset = 0;
-        {
-            opt.rect = QRect(0, 0, 1000, qMax(1, option.fontMetrics.height()));
-            const QWidget* w = opt.widget;
-            QStyle* st = w ? w->style() : QApplication::style();
-            const QRect text_rect = st->subElementRect(QStyle::SE_ItemViewItemText, &opt, w);
-            inset = opt.rect.width() - text_rect.width();
-        }
-        const int w = text_w + qMax(inset, 0) + 8;
+        const int text_w = neighbor_text_width(neighbor_plain_text(html), opt.font);
+        const QWidget* wgt = opt.widget;
+        QStyle* st = wgt ? wgt->style() : QApplication::style();
+        const int w = text_w + neighbor_cell_inset(st, wgt, opt.font) + 8;
         const int h = QStyledItemDelegate::sizeHint(option, index).height();
         return QSize(w, h);
     }
@@ -293,6 +381,222 @@ void draw_merged_badge(QPainter& p, const QPointF& c, int merged_count,
     p.restore();
 }
 
+/// @brief 到达光环:蜜蜂飞抵目的节点时,目的节点外圈扩散一圈并淡出
+/// @param t 去程/回程进度 0..1;仅最后 18% 绘制(到达前收束)
+/// @param color 环色(数据帧黄、ACK 绿/红,与蜜蜂同色)
+/// @param node_w/node_h 节点框尺寸(世界坐标,环随视图缩放)
+void draw_arrival_ring(QPainter& p, const QPointF& center, qreal t,
+                       const QColor& color, qreal node_w, qreal node_h) {
+    constexpr qreal kStart = 0.82;  // 到达前 18% 起环
+    if (t < kStart) return;
+    const qreal rt = qBound(0.0, (t - kStart) / (1.0 - kStart), 1.0);
+    QColor ring = color;
+    ring.setAlpha(int(210 * (1.0 - rt)));
+    p.save();
+    p.setPen(QPen(ring, 3.5));
+    p.setBrush(Qt::NoBrush);
+    const qreal rr = node_w * (0.30 + 0.42 * rt);
+    p.drawEllipse(center, rr, rr * node_h / node_w);
+    p.restore();
+}
+
+/// @brief HUD 堆叠中的一条在途动画
+struct HudEntry {
+    const TopoFrameAnimEvent* ev;
+    qreal t;            ///< 进度 0..1
+    int merged_count;   ///< 合并帧数(>1 时带 ×N)
+    QString src_mac;    ///< 源 MAC(显示开关开且节点有 MAC 时填,空=不显示)
+    QString dst_mac;    ///< 目的 MAC(同上)
+};
+
+/// @brief 帧动画进度 HUD:画布左上角圆角面板,在途动画逐条堆叠,
+///        每条源/目的 TEI、媒介/频段/帧长、发的什么帧(MSDU 概要名)
+///        与关键字段、进度条与百分比;
+///        最多显示 5 条,超出以「+N 条」收尾
+/// @details 在屏幕坐标绘制(paint_animations 调用时画笔已做世界变换,
+///          这里 resetTransform 回到控件坐标,不随缩放平移移动)。
+///          面板背景半透明,下层节点透出可见;文字/进度条保持不透明
+///          以保证可读。HUD 只是 paint 绘制、没有子控件,鼠标事件
+///          直接落到 TopoGraphWidget,点击/拖动/悬停/滚轮穿透面板
+///          区域照常作用于下层拓扑。
+/// @param entries 已截取的在途动画(入队顺序,至多 5 条)
+/// @param total 在途动画总数(>entries.size() 时显示 +N 条)
+/// @param opacity_percent 面板不透明度%(30..100,描边/分隔线/轨道随之缩放)
+/// @param light_bg 画布是否浅色(浅色浅灰底深字,深色深底浅字)
+void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
+                       int opacity_percent, bool light_bg) {
+    const topo_anim::HudPalette pal = topo_anim::hud_palette(light_bg);
+    auto with_alpha = [](QColor c, int alpha) { c.setAlpha(alpha); return c; };
+    if (entries.isEmpty()) return;
+    bool any_mac = false;
+    for (const HudEntry& e : entries)
+        any_mac = any_mac || !e.src_mac.isEmpty() || !e.dst_mac.isEmpty();
+    const qreal margin = 14.0;
+    const qreal w = any_mac ? 384.0 : 364.0;
+    const qreal title_h = 22.0, row_h = any_mac ? 70.0 : 54.0;
+    const int overflow = total - int(entries.size());
+    const qreal footer_h = overflow > 0 ? 18.0 : 6.0;
+    const qreal h = title_h + row_h * entries.size() + footer_h;
+    const QRectF box(margin, margin, w, h);
+    p.save();
+    p.resetTransform();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    // 面板底与描边(随主题深浅,不透明度可调,低时透出下层节点;
+    // 浅色为浅灰低半透明底)
+    p.setPen(QPen(with_alpha(pal.border,
+                             topo_anim::hud_scaled_alpha(160, opacity_percent)), 1.0));
+    p.setBrush(with_alpha(pal.panel, topo_anim::hud_panel_alpha(opacity_percent)));
+    p.drawRoundedRect(box, 6.0, 6.0);
+
+    QFont f = p.font();
+    f.setPixelSize(11);
+    f.setBold(true);
+    p.setFont(f);
+    p.setPen(pal.title);
+    p.drawText(QRectF(box.left() + 12, box.top() + 4, w - 24, 16),
+               Qt::AlignLeft | Qt::AlignVCenter,
+               trl::L("%1 条在途").arg(total));
+
+    for (int i = 0; i < entries.size(); ++i) {
+        const HudEntry& e = entries[i];
+        const TopoFrameAnimEvent& ev = *e.ev;
+        const qreal t = qBound(0.0, e.t, 1.0);
+        const qreal y = box.top() + title_h + row_h * i;
+        if (i > 0) {  // 条间分隔线
+            p.setPen(QPen(with_alpha(pal.separator,
+                                     topo_anim::hud_scaled_alpha(170, opacity_percent)), 1.0));
+            p.drawLine(QPointF(box.left() + 12, y), QPointF(box.right() - 12, y));
+        }
+        // 源 → 目的(×N)
+        f.setPixelSize(12);
+        f.setBold(true);
+        p.setFont(f);
+        auto tei_label = [](quint16 tei) {
+            switch (topo_anim::hud_tei_label(tei)) {
+                case topo_anim::HudTeiLabel::Cco:
+                    return QStringLiteral("TEI 1 (CCO)");
+                case topo_anim::HudTeiLabel::Broadcast:
+                    return trl::L("广播");
+                case topo_anim::HudTeiLabel::Node:
+                    return QStringLiteral("TEI %1").arg(tei);
+            }
+            return QStringLiteral("TEI %1").arg(tei);
+        };
+        const QString src = tei_label(ev.src_tei);
+        const QString dst = tei_label(ev.dst_tei);
+        const QRectF row(box.left() + 12, y + 3, w - 24, 16);
+        p.setPen(pal.src);
+        p.drawText(row, Qt::AlignLeft | Qt::AlignVCenter, src);
+        qreal x = row.left() + p.fontMetrics().horizontalAdvance(src);
+        p.setPen(pal.meta);
+        p.drawText(QRectF(x + 5, row.top(), 18, 16),
+                   Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("\u2192"));
+        x += 23;
+        p.setPen(pal.dst);
+        p.drawText(QRectF(x, row.top(), row.right() - x, 16),
+                   Qt::AlignLeft | Qt::AlignVCenter, dst);
+        x += p.fontMetrics().horizontalAdvance(dst);
+        if (e.merged_count > 1) {
+            f.setPixelSize(11);
+            p.setFont(f);
+            p.setPen(pal.title);
+            p.drawText(QRectF(x + 5, row.top(), 36, 16),
+                       Qt::AlignLeft | Qt::AlignVCenter,
+                       QStringLiteral("\u00d7%1").arg(e.merged_count));
+        }
+        // 媒介 · 频段 · 帧长(右对齐)
+        f.setPixelSize(10);
+        f.setBold(false);
+        p.setFont(f);
+        QStringList meta;
+        meta << (ev.is_rf ? trl::L("无线") : trl::L("载波"));
+        meta << QStringLiteral("%1 %2").arg(trl::L("频段"),
+                    topo_anim::hud_band_text(ev.channel, ev.channel_valid));
+        if (ev.frame_time_valid && ev.frame_duration_us > 0)
+            meta << QStringLiteral("%1 ms").arg(ev.frame_duration_us / 1000.0, 0, 'f', 1);
+        p.setPen(pal.meta);
+        p.drawText(row, Qt::AlignRight | Qt::AlignVCenter,
+                   meta.join(QStringLiteral(" \u00b7 ")));
+
+        // 发的什么帧:MSDU 概要名(左,过长省略)+ 关键字段(右);
+        // ACK 无 MSDU 时关键字段位显确认结果
+        {
+            f.setPixelSize(11);
+            f.setBold(true);
+            p.setFont(f);
+            QString detail = ev.msdu_detail;
+            if (ev.kind == TopoFrameAnimKind::Ack && detail.isEmpty())
+                detail = (ev.ack_outcome == TopoAckOutcome::PbFailed)
+                    ? trl::L("有 PB 没收对")
+                    : (ev.ack_outcome == TopoAckOutcome::AllOk)
+                        ? trl::L("全部收对") : QString();
+            const qreal detail_w = detail.isEmpty() ? 0.0
+                : p.fontMetrics().horizontalAdvance(detail) + 8.0;
+            p.setPen(pal.label);
+            const QString label = p.fontMetrics().elidedText(
+                ev.frame_label, Qt::ElideRight, int(w - 24 - detail_w));
+            p.drawText(QRectF(box.left() + 12, y + 19, w - 24 - detail_w, 14),
+                       Qt::AlignLeft | Qt::AlignVCenter, label);
+            if (!detail.isEmpty()) {
+                f.setPixelSize(10);
+                f.setBold(false);
+                p.setFont(f);
+                p.setPen(pal.meta);
+                p.drawText(QRectF(box.left() + 12, y + 19, w - 24, 14),
+                           Qt::AlignRight | Qt::AlignVCenter, detail);
+            }
+        }
+
+        // 源/目的 MAC(开关开且取得到时一行小字,取不到的一侧留空)
+        if (any_mac) {
+            f.setPixelSize(10);
+            f.setBold(false);
+            p.setFont(f);
+            p.setPen(pal.meta);
+            // 广播无目的 MAC、节点未学到 MAC 时只显有的一侧,不留空箭头
+            QStringList macs;
+            if (!e.src_mac.isEmpty()) macs << e.src_mac;
+            if (!e.dst_mac.isEmpty()) macs << e.dst_mac;
+            const QString mac_line = macs.join(QStringLiteral(" \u2192 "));
+            p.drawText(QRectF(box.left() + 12, y + 35, w - 24, 14),
+                       Qt::AlignLeft | Qt::AlignVCenter, mac_line);
+        }
+
+        // 进度条 + 百分比
+        const qreal bar_y = y + (any_mac ? 57 : 41);
+        const QRectF bar(box.left() + 12, bar_y, w - 24 - 42, 4);
+        p.setPen(Qt::NoPen);
+        p.setBrush(with_alpha(pal.track,
+                              topo_anim::hud_scaled_alpha(170, opacity_percent)));
+        p.drawRoundedRect(bar, 2.0, 2.0);
+        const QColor bar_color = (ev.kind == TopoFrameAnimKind::Ack)
+            ? (ev.ack_outcome == TopoAckOutcome::PbFailed
+                   ? QColor(239, 68, 68) : QColor(34, 197, 94))
+            : QColor(250, 197, 46);
+        p.setBrush(bar_color);
+        if (t > 0.0)
+            p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * t,
+                                     bar.height()),
+                              2.0, 2.0);
+        f.setPixelSize(11);
+        p.setFont(f);
+        p.setPen(pal.meta);
+        p.drawText(QRectF(bar.right() + 4, bar_y - 6, 38, 16),
+                   Qt::AlignRight | Qt::AlignVCenter,
+                   QStringLiteral("%1%").arg(int(t * 100.0)));
+    }
+    if (overflow > 0) {
+        f.setPixelSize(11);
+        f.setBold(false);
+        p.setFont(f);
+        p.setPen(pal.title);
+        p.drawText(QRectF(box.left() + 12, box.bottom() - footer_h, w - 24, 16),
+                   Qt::AlignLeft | Qt::AlignVCenter,
+                   trl::L("+%1 条").arg(overflow));
+    }
+    p.restore();
+}
+
 QString event_kind_name(TopoEventKind k) {
     switch (k) {
         // 可读英文标签,不走共用词典键(parser 侧同键英文为 MMe 标识符)
@@ -348,9 +652,12 @@ enum class HistoryRole {
 struct I18nRegTopoWindow {
     I18nRegTopoWindow() {
         trl::register_en("拓扑图 TOPO", "Topology TOPO");
-        trl::register_en("网络:", "Network:");
         trl::register_en("搜索 TEI / MAC…", "Search TEI / MAC…");
         trl::register_en("筛选(时间/类型/说明)…", "Filter (time/type/description)…");
+        trl::register_en("上下键回显搜索历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。",
+                         "Up/Down recalls search history (up to 10 per session, only the last survives restart); Enter records it.");
+        trl::register_en("上下键回显筛选历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。",
+                         "Up/Down recalls filter history (up to 10 per session, only the last survives restart); Enter records it.");
         trl::register_en("TEI → MAC 映射", "TEI → MAC mapping");
         trl::register_en("路由变更记录(关联确认/关联指示/关联汇总指示/代理变更请求/代理变更/发现列表/离线指示/CCO重启/STA重启/断电事件/上电事件)",
                          "Route change log (assoc conf / assoc ind / gather ind / proxy change req / proxy change / discover list / leave ind / CCO reboot / STA reboot / power off event / power on event)");
@@ -430,11 +737,30 @@ struct I18nRegTopoWindow {
         trl::register_en("回到实时", "Back to Live");
         trl::register_en("已暂停", "Paused");
         trl::register_en("适应视图", "Fit view");
-        trl::register_en("布局:", "Layout:");
         trl::register_en("层次布局", "Hierarchy");
         trl::register_en("星形布局", "Star");
-        trl::register_en("帧动画", "Frame animation");
-        trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭(信标与网间协调算广播)/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回;播放中缩放平移动画随节点跟随", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning as a green or red bee; animation follows zoom and pan with the nodes");
+        trl::register_en("关", "Off");
+        trl::register_en("光子(载波)", "Photon (carrier)");
+        trl::register_en("蜜蜂(无线)", "Bee (wireless)");
+        trl::register_en("蜜蜂+光子", "Bee + photon");
+        trl::register_en("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、父子载波帧光点沿网络连线快速移动,非父子载波帧蜜蜂飞向目的(站点间可向邻居发),中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随", "Animation effect selectable off/bee (wireless)/photon (carrier)/bee+photon: dispatched by medium, wireless frames fly as a bee along the arc (speed unchanged), parent-child carrier frames move as photon dots fast along the network link line, non-parent-child carrier frames fly as a bee to the destination (stations can send to neighbours), R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning; animation follows zoom and pan with the nodes");
+        trl::register_en("%1 条在途", "%1 in flight");
+        trl::register_en("+%1 条", "+%1 more");
+        trl::register_en("广播", "Broadcast");
+        trl::register_en("频段", "Band");
+        trl::register_en("帧动画进度 HUD:画布左上角堆叠显示在途帧源/目的与进度",
+                         "Frame animation progress HUD: stacked in-flight frame source/destination and progress at the top-left of the canvas");
+        trl::register_en("HUD 中显示源/目的 MAC 地址",
+                         "Show source/destination MAC addresses in the HUD");
+        trl::register_en("HUD", "HUD");
+        trl::register_en("HUD MAC", "HUD MAC");
+        trl::register_en("HUD 设置", "HUD settings");
+        trl::register_en("网络:选择要显示的网络(NID/CCO/首次识别)",
+                         "Network: choose the network to show (NID/CCO/first seen)");
+        trl::register_en("有 PB 没收对", "Some PBs failed");
+        trl::register_en("全部收对", "All PBs OK");
+        trl::register_en("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)",
+                         "HUD panel opacity (30%-100%; text and progress bars stay opaque)");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
         trl::register_en("信号强度 (dBm)", "Signal Strength (dBm)");
@@ -497,9 +823,11 @@ void TopoGraphWidget::set_layout_style(TopoLayoutStyle style) {
     update();
 }
 
-void TopoGraphWidget::set_anim_enabled(bool enabled) {
-    m_anim_enabled = enabled;
-    if (!enabled) clear_animations();
+void TopoGraphWidget::set_anim_effect(topo_anim::TopoAnimEffect effect) {
+    m_anim_effect = effect;
+    m_anim_enabled = effect != topo_anim::TopoAnimEffect::Off;
+    if (!m_anim_enabled) clear_animations();
+    else update();  // 在播动画按新效果即时切换画法,不清场
 }
 
 void TopoGraphWidget::clear_animations() {
@@ -550,6 +878,34 @@ void TopoGraphWidget::notify_frame_event(const TopoFrameAnimEvent& in_event) {
         && (event.kind == TopoFrameAnimKind::Broadcast
             || m_pos.contains(event.dst_tei));
     if (!on_graph) return;
+    // 入队前按效果开关过滤:画法未被效果档启用的帧画出来也是
+    // 空的,入队只占同屏上限饿死可见帧。失败证据红叉不随动画过滤
+    // 丢弃(单独走徽标队列,不占采样名额);南网数据仍登记配对器,
+    // 使发送方未知的失败确认能推断出接收节点打叉(配对器自有上限)。
+    // 被过滤的确认一并消费已播放去程登记(效果/树关系中途变化时
+    // 去程可能已播),免得旧登记被下一帧确认误取。
+    const bool on_tree_edge = event.kind == TopoFrameAnimKind::Broadcast
+        || anim_on_tree_edge(m_state, event.src_tei, event.dst_tei);
+    if (!topo_anim::effect_shows_event(m_anim_effect, event.kind,
+                                       event.is_rf, on_tree_edge)) {
+        if (event.kind == TopoFrameAnimKind::Ack) {
+            qint64 arrival_ms = 0;
+            quint64 waits_for = 0;
+            m_played_bees.take_return(event, now, arrival_ms, waits_for);
+            if (topo_anim::AnimSampler::is_failure(event)) {
+                add_fail_badge(event, now, 0, now);
+                sync_anim_timer();
+                update();
+            }
+        } else if (event.kind == TopoFrameAnimKind::Data && event.is_nw) {
+            TopoFrameAnimEvent pair_ev = event;
+            pair_ev.playback_played = true;  // 仅供失败确认推断发送方
+            pair_ev.playback_arrival_ms = now;
+            pair_ev.playback_id = 0;
+            m_nw_ack_pairer.observe_data(pair_ev);
+        }
+        return;
+    }
     qint64 duration = 900;  // 广播喇叭
     if (event.kind != TopoFrameAnimKind::Broadcast) {
         const qreal dist = QLineF(m_pos.value(event.src_tei),
@@ -1016,12 +1372,10 @@ void TopoGraphWidget::paint_static(QPainter& p) {
         }
         const QPointF child_center(np.pos.x() + node_w / 2,
                                    np.pos.y() + node_h / 2);
-        const QPointF seg_a = (m_layout_style == TopoLayoutStyle::Star)
-            ? parent_center
-            : QPointF(parent_center.x(), parent_center.y() + node_h / 2);
-        const QPointF seg_b = (m_layout_style == TopoLayoutStyle::Star)
-            ? child_center
-            : QPointF(np.pos.x() + node_w / 2, np.pos.y());
+        // 连线线段与光点共用同一端点口径,保证光点落在连线上
+        const auto seg = topo_anim::link_segment_endpoints(
+            parent_center, child_center, m_layout_style, node_h);
+        const QPointF seg_a = seg.first, seg_b = seg.second;
         // 线段包围盒剔除:两端视口外但横穿屏幕的长连线保留
         if (!topo_anim::segment_visible(seg_a, seg_b, visible_world))
             continue;
@@ -1114,6 +1468,8 @@ void TopoGraphWidget::paint_static(QPainter& p) {
 void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
     using Geom = topo_anim::AnimGeom;
     const qreal node_w = Geom::kNodeW, node_h = Geom::kNodeH;
+    QVector<HudEntry> hud_entries;  // 进度 HUD 堆叠:在途动画至多 5 条
+    int hud_total = 0;
     for (const topo_anim::AnimSampler::Active& a : m_sampler.active()) {
         if (!a.visible_at(now_ms)) continue;  // 排队等去程到达,未起飞不画
         const TopoFrameAnimEvent& ev = a.event;
@@ -1121,7 +1477,54 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                                          / qreal(qMax<qint64>(1, a.duration_ms)),
                                1.0);
         auto sit = m_pos.constFind(ev.src_tei);
+        // 面板只计画得出的动画(源/目的不在图上的不占名额、不进总数;
+        // 效果档未启用该画法的存量条目同样不计,关档/光子档不报蜜蜂条目)
+        if (m_hud_enabled
+            && topo_anim::effect_shows_event(
+                   m_anim_effect, ev.kind, ev.is_rf,
+                   ev.kind == TopoFrameAnimKind::Broadcast
+                       || anim_on_tree_edge(m_state, ev.src_tei, ev.dst_tei))
+            && topo_anim::hud_counts_in_panel(
+                   ev.kind, sit != m_pos.constEnd(),
+                   m_pos.contains(ev.dst_tei))) {
+            ++hud_total;
+            if (hud_entries.size() < 5) {
+                HudEntry he{&ev, t, a.merged_count, QString(), QString()};
+                if (m_hud_show_mac && m_state) {
+                    auto mac_of = [this](quint16 tei) -> QString {
+                        auto it = m_state->nodes.constFind(tei);
+                        quint64 mac = (it != m_state->nodes.constEnd()) ? it->mac : 0;
+                        if (!mac && tei == kTeiCco) mac = m_state->cco_mac;
+                        return mac ? format_mac(mac) : QString();
+                    };
+                    he.src_mac = mac_of(ev.src_tei);
+                    he.dst_mac = mac_of(ev.dst_tei);
+                }
+                hud_entries.push_back(he);
+            }
+        }
         if (sit == m_pos.constEnd()) continue;
+        const bool is_broadcast = ev.kind == TopoFrameAnimKind::Broadcast;
+        const QPointF from = sit.value();
+        QPointF to = from;
+        bool show_bee = false, show_photon = false;
+        if (!is_broadcast) {
+            auto dit = m_pos.constFind(ev.dst_tei);
+            if (dit == m_pos.constEnd()) continue;
+            to = dit.value();
+            // 按媒介与树关系分派:无线帧蜜蜂飞(速度不变);载波帧
+            // 父子之间光点沿实际绘制连线移动,非父子之间无连线,
+            // 改蜜蜂飞向目的(站点间可向邻居发)。效果档按画法
+            // 启用。入队时已过滤,这里按当前效果/树关系再分派
+            // 存量条目,画法未启用时连中继光环一并不画。
+            const topo_anim::TopoAnimRender render =
+                topo_anim::effect_render(
+                    m_anim_effect, ev.kind, ev.is_rf,
+                    anim_on_tree_edge(m_state, ev.src_tei, ev.dst_tei));
+            show_bee = render == topo_anim::TopoAnimRender::Bee;
+            show_photon = render == topo_anim::TopoAnimRender::Photon;
+            if (!show_bee && !show_photon) continue;
+        }
         // 中继出发光环:中继节点先亮一圈紫环再出发,表明本跳由它转发
         if (ev.is_relay && t < 0.45) {
             const qreal rt = t / 0.45;
@@ -1131,7 +1534,7 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
             const qreal rr = node_w * (0.30 + 0.42 * rt);
             p.drawEllipse(sit.value(), rr, rr * node_h / node_w);
         }
-        if (ev.kind == TopoFrameAnimKind::Broadcast) {
+        if (is_broadcast) {
             draw_megaphone(p, sit.value() + Geom::horn_offset(),
                            t, Geom::kHornSize);
             if (ev.is_relay)
@@ -1141,11 +1544,44 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                               a.merged_count, Geom::kBadgeR);
             continue;
         }
-        auto dit = m_pos.constFind(ev.dst_tei);
-        if (dit == m_pos.constEnd()) continue;
-        const QPointF from = sit.value(), to = dit.value();
-        // 拖尾:沿弧线回溯采样,越旧越淡越小
-        for (int k = 6; k >= 1; --k) {
+        // 光子:一帧一个光点沿父子连线移动,画在蜜蜂之下不遮挡。
+        // 世界坐标绘制随视图缩放;两端淡入淡出,带光尾与亮芯。
+        if (show_photon) {
+            const QColor pc = (ev.kind == TopoFrameAnimKind::Ack)
+                ? (ev.ack_outcome == TopoAckOutcome::PbFailed
+                       ? QColor(248, 113, 113)
+                       : QColor(74, 222, 128))
+                : ev.is_relay ? QColor(216, 180, 254)
+                              : QColor(56, 189, 248);
+            const qreal pr = topo_anim::photon_progress(t);
+            const qreal fade = topo_anim::photon_alpha(pr);
+            if (fade > 0.02) {
+                // 行程收拢到连线可见段,光点不压节点与标签
+                const qreal seg_pr = 0.14 + 0.72 * pr;
+                const QPointF pt = topo_anim::photon_dot_point(
+                    from, to, seg_pr, m_layout_style, node_h);
+                // 光尾:沿连线向源端回溯一小段,越远越淡
+                const qreal tail_pr = qMax(0.14, seg_pr - 0.07);
+                QColor tc = pc;
+                tc.setAlpha(int(120 * fade));
+                p.setPen(QPen(tc, 3.0, Qt::SolidLine, Qt::RoundCap));
+                p.setBrush(Qt::NoBrush);
+                p.drawLine(topo_anim::photon_dot_point(from, to, tail_pr,
+                                                       m_layout_style, node_h), pt);
+                // 光晕加亮芯
+                QColor hc = pc;
+                hc.setAlpha(int(90 * fade));
+                p.setPen(Qt::NoPen);
+                p.setBrush(hc);
+                p.drawEllipse(pt, 8.0, 8.0);
+                QColor cc = pc.lighter(160);
+                cc.setAlpha(int(255 * fade));
+                p.setBrush(cc);
+                p.drawEllipse(pt, 3.6, 3.6);
+            }
+        }
+        // 拖尾:沿弧线回溯采样,越旧越淡越小(仅蜜蜂效果)
+        for (int k = show_bee ? 6 : 0; k >= 1; --k) {
             const qreal tt = t - k * 0.035;
             if (tt < 0.0) continue;
             QColor c = (ev.kind == TopoFrameAnimKind::Ack)
@@ -1173,13 +1609,27 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                && ev.ack_outcome == TopoAckOutcome::PbFailed)
                 ? QColor(239, 68, 68)
                 : QColor(250, 197, 46);
-        draw_bee(p, pos, angle, Geom::kBeeSize, now_ms, bee_color);
-        if (ev.is_relay)
-            draw_relay_badge(p, pos + Geom::bee_relay_offset(),
-                             Geom::kBadgeR);
-        draw_merged_badge(p, pos + Geom::bee_merged_offset(),
-                          a.merged_count, Geom::kBadgeR);
+        if (show_bee) {
+            draw_bee(p, pos, angle, Geom::kBeeSize, now_ms, bee_color);
+            if (ev.is_relay)
+                draw_relay_badge(p, pos + Geom::bee_relay_offset(),
+                                 Geom::kBadgeR);
+            draw_merged_badge(p, pos + Geom::bee_merged_offset(),
+                              a.merged_count, Geom::kBadgeR);
+        } else if (show_photon) {
+            // 载波光子:合并计数徽标挂连线中点上方,不随光点乱跑
+            draw_merged_badge(p, topo_anim::photon_dot_point(
+                                     from, to, 0.5, m_layout_style, node_h)
+                                     + Geom::bee_merged_offset(),
+                              a.merged_count, Geom::kBadgeR);
+        }
+        if (show_bee)
+            // 到达光环:飞抵目的节点前 18% 起,目的节点外圈扩散淡出
+            draw_arrival_ring(p, to, t, bee_color, node_w, node_h);
     }
+    // 进度 HUD:画布左上角堆叠,屏幕坐标绘制(不随缩放平移)
+    draw_progress_hud(p, hud_entries, hud_total, m_hud_opacity_percent,
+                      palette().base().color().lightness() > 128);
     // ACK 没收对红叉徽标:接收节点右上角,停留约 1.5s 后段淡出
     for (const auto& b : m_badges.visible(now_ms)) {
         auto it = m_pos.constFind(b.tei);
@@ -1388,20 +1838,28 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_graph = new TopoGraphWidget(this);
 
     // 右:TEI→MAC 表(搜索)
-    m_teimac_search = new QLineEdit(this);
+    m_teimac_search = new HistoryLineEdit(this);
     m_teimac_search->setPlaceholderText(trl::L("搜索 TEI / MAC…"));
+    m_teimac_search->setToolTip(trl::L("上下键回显搜索历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。"));
+    m_teimac_search->seed_history(appcfg::history_last(QStringLiteral("topo/teimac_search_last")));
+    m_teimac_search->set_on_commit([](const QString& v) {
+        appcfg::set_history_last(QStringLiteral("topo/teimac_search_last"), v);
+    });
+    m_teimac_search->commit_on_enter();
     connect(m_teimac_search, &QLineEdit::textChanged, this, &TopoWindow::on_teimac_search);
     m_teimac_model = new QStandardItemModel(this);
     m_teimac_table = new QTableView(this);
     m_teimac_table->setModel(m_teimac_model);
     m_teimac_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_teimac_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    // 列宽适配:其余列按内容自适应;邻居表列(索引 7)平时占满剩余宽度,
-    // 手动适配(适应视图)后改定宽并记住,重建时保持(见 rebuild_teimac_table)。
-    // 但不能在这里对第 7 列调 setSectionResizeMode:此时模型还是空的
-    // (表头在 rebuild_teimac_table() 里才建),Qt 6.4.2 下对不存在的
-    // 列调该接口会段错误(见 unit_test/topo/topo-pco-probe),第 7 列
-    // 的 Stretch 改在 rebuild_teimac_table() 里表头建好后设置。
+    // 列宽适配:各列按内容自适应,邻居表列(索引 7)随全部邻居内容
+    // 自动扩展不封顶(重建时增量量宽定宽,见 rebuild_teimac_table),
+    // 不拉伸占满剩余宽度
+    // ——内容只有 "-" 时拉满会空出一大片。手动适配(适应视图)后改定宽
+    // 并记住,重建时保持。不能在这里对第 7 列调 setSectionResizeMode:
+    // 此时模型还是空的(表头在 rebuild_teimac_table() 里才建),Qt 6.4.2
+    // 下对不存在的列调该接口会段错误(见 unit_test/topo/topo-pco-probe),
+    // 第 7 列的策略改在 rebuild_teimac_table() 里表头建好后设置。
     m_teimac_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_teimac_table->verticalHeader()->setVisible(false);
     // 邻居表列(索引 7)用 HTML 代理渲染多色 TEI
@@ -1419,8 +1877,14 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_teimac_table->viewport()->installEventFilter(this);  // 滚轮翻看
 
     // 底部:路由变更表(筛选)
-    m_routes_filter = new QLineEdit(this);
+    m_routes_filter = new HistoryLineEdit(this);
     m_routes_filter->setPlaceholderText(trl::L("筛选(时间/类型/说明)…"));
+    m_routes_filter->setToolTip(trl::L("上下键回显筛选历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。"));
+    m_routes_filter->seed_history(appcfg::history_last(QStringLiteral("topo/routes_filter_last")));
+    m_routes_filter->set_on_commit([](const QString& v) {
+        appcfg::set_history_last(QStringLiteral("topo/routes_filter_last"), v);
+    });
+    m_routes_filter->commit_on_enter();
     connect(m_routes_filter, &QLineEdit::textChanged, this, &TopoWindow::on_routes_filter);
     m_routes_model = new QStandardItemModel(this);
     m_routes_table = new QTableView(this);
@@ -1520,8 +1984,13 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
 
     // 总布局:顶部下拉 + 中央分割 + 底部表
     auto* top_lay = new QHBoxLayout();
-    top_lay->addWidget(new QLabel(trl::L("网络:"), this));
-    top_lay->addWidget(m_nid_combo, 1);
+    top_lay->setSpacing(4);
+    // 网络下拉:条目带拓扑字体图标,宽度按最长标签定(refresh_nids
+    // 同步 minimumWidth),网络号完整显示不被右侧控件挤截断;
+    // 不再占一格「网络:」文字标签,提示走 tooltip
+    m_nid_combo->setToolTip(trl::L("网络:选择要显示的网络(NID/CCO/首次识别)"));
+    m_nid_combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    top_lay->addWidget(m_nid_combo);
     // 历史回放调试:模式标签 + 回到实时按钮
     m_mode_label = new QLabel(trl::L("实时"), this);
     m_mode_label->setStyleSheet(QStringLiteral("QLabel { color: palette(highlight); font-weight: bold; }"));
@@ -1544,7 +2013,8 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     top_lay->addWidget(m_btn_live);
     // 一键适应视图:缩小/拖拽后找回整张拓扑图;同时让本窗口各表列宽按内容重排一次
     auto* btn_fit = new QPushButton(toolbar_icons::icon(ToolbarIcon::AutoFit),
-                                    trl::L("适应视图"), this);
+                                    QString(), this);
+    btn_fit->setAccessibleName(trl::L("适应视图"));
     btn_fit->setToolTip(trl::L("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配"));
     connect(btn_fit, &QPushButton::clicked, this, [this] {
         m_graph->fit_view();
@@ -1552,7 +2022,6 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     top_lay->addWidget(btn_fit);
     // 布局风格选择(层次/星形)与帧动画开关,写入 config.ini [topo] 段
-    top_lay->addWidget(new QLabel(trl::L("布局:"), this));
     m_layout_combo = new QComboBox(this);
     m_layout_combo->addItem(toolbar_icons::icon(ToolbarIcon::Topology),
                             trl::L("层次布局"),
@@ -1582,16 +2051,169 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
         m_graph->fit_view();
     });
     top_lay->addWidget(m_layout_combo);
-    m_anim_check = new QCheckBox(trl::L("帧动画"), this);
-    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭(信标与网间协调算广播)/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回;播放中缩放平移动画随节点跟随"));
-    m_anim_check->setChecked(appcfg::settings()
-        .value(QStringLiteral("topo/frame_anim"), true).toBool());
-    m_graph->set_anim_enabled(m_anim_check->isChecked());
-    connect(m_anim_check, &QCheckBox::toggled, this, [this](bool on) {
-        m_graph->set_anim_enabled(on);
-        appcfg::settings().setValue(QStringLiteral("topo/frame_anim"), on);
+    m_anim_combo = new QComboBox(this);
+    m_anim_combo->setToolTip(trl::L("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、父子载波帧光点沿网络连线快速移动,非父子载波帧蜜蜂飞向目的(站点间可向邻居发),中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随"));
+    m_anim_combo->addItem(trl::L("关"),
+                          int(topo_anim::TopoAnimEffect::Off));
+    m_anim_combo->addItem(trl::L("蜜蜂(无线)"),
+                          int(topo_anim::TopoAnimEffect::Bee));
+    m_anim_combo->addItem(trl::L("光子(载波)"),
+                          int(topo_anim::TopoAnimEffect::Photon));
+    m_anim_combo->addItem(trl::L("蜜蜂+光子"),
+                          int(topo_anim::TopoAnimEffect::Both));
+    {
+        // 持久化 topo/anim_effect;旧开关 topo/frame_anim=false 迁移为关
+        auto cfg = appcfg::settings();
+        topo_anim::TopoAnimEffect effect;
+        if (cfg.contains(QStringLiteral("topo/anim_effect")))
+            effect = topo_anim::anim_effect_from_string(
+                cfg.value(QStringLiteral("topo/anim_effect")).toString());
+        else if (cfg.contains(QStringLiteral("topo/frame_anim"))
+                 && !cfg.value(QStringLiteral("topo/frame_anim")).toBool())
+            effect = topo_anim::TopoAnimEffect::Off;
+        else
+            effect = topo_anim::TopoAnimEffect::Both;
+        m_graph->set_anim_effect(effect);
+        m_anim_combo->setCurrentIndex(m_anim_combo->findData(int(effect)));
+    }
+    connect(m_anim_combo, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, [this](int idx) {
+        const auto effect = topo_anim::TopoAnimEffect(
+            m_anim_combo->itemData(idx).toInt());
+        m_graph->set_anim_effect(effect);
+        appcfg::settings().setValue(
+            QStringLiteral("topo/anim_effect"),
+            topo_anim::anim_effect_to_string(effect));
     });
-    top_lay->addWidget(m_anim_check);
+    top_lay->addWidget(m_anim_combo);
+    // 进度 HUD 开关与 MAC 显示开关,写入 config.ini [topo] 段
+    m_hud_check = new QCheckBox(trl::L("HUD"), this);
+    m_hud_check->setToolTip(trl::L("帧动画进度 HUD:画布左上角堆叠显示在途帧源/目的与进度"));
+    m_hud_check->setChecked(appcfg::settings()
+        .value(QStringLiteral("topo/frame_hud"), true).toBool());
+    m_graph->set_hud_enabled(m_hud_check->isChecked());
+    m_hud_mac_check = new QCheckBox(trl::L("HUD MAC"), this);
+    m_hud_mac_check->setToolTip(trl::L("HUD 中显示源/目的 MAC 地址"));
+    m_hud_mac_check->setChecked(appcfg::settings()
+        .value(QStringLiteral("topo/frame_hud_mac"), false).toBool());
+    m_graph->set_hud_show_mac(m_hud_mac_check->isChecked());
+    m_hud_mac_check->setEnabled(m_hud_check->isChecked());
+    // HUD 面板不透明度滑杆+数值框(30%–100%,默认 67%),持久化同段;
+    // 滑杆拖动中 valueChanged 逐值触发,面板立即跟随重绘,不等松开
+    m_hud_opacity_label = new QLabel(this);
+    m_hud_opacity_label->setPixmap(
+        toolbar_icons::render(ToolbarIcon::Settings, 16));
+    m_hud_opacity_label->setToolTip(
+        trl::L("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)"));
+    m_hud_opacity_slider = new QSlider(Qt::Horizontal, this);
+    m_hud_opacity_slider->setRange(topo_anim::kHudOpacityMinPercent,
+                                   topo_anim::kHudOpacityMaxPercent);
+    m_hud_opacity_slider->setFixedWidth(120);
+    m_hud_opacity_slider->setToolTip(
+        trl::L("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)"));
+    m_hud_opacity_spin = new QSpinBox(this);
+    m_hud_opacity_spin->setRange(topo_anim::kHudOpacityMinPercent,
+                                 topo_anim::kHudOpacityMaxPercent);
+    m_hud_opacity_spin->setSuffix(QStringLiteral("%"));
+    m_hud_opacity_spin->setFixedWidth(58);
+    m_hud_opacity_spin->setToolTip(
+        trl::L("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)"));
+    m_hud_opacity_spin->setValue(topo_anim::clamp_hud_opacity_percent(
+        appcfg::settings()
+            .value(QStringLiteral("topo/frame_hud_opacity"),
+                   topo_anim::kHudOpacityDefaultPercent).toInt()));
+    m_hud_opacity_slider->setValue(m_hud_opacity_spin->value());
+    m_graph->set_hud_opacity_percent(m_hud_opacity_spin->value());
+    m_hud_opacity_label->setEnabled(m_hud_check->isChecked());
+    m_hud_opacity_slider->setEnabled(m_hud_check->isChecked());
+    m_hud_opacity_spin->setEnabled(m_hud_check->isChecked());
+    connect(m_hud_check, &QCheckBox::toggled, this, [this](bool on) {
+        m_graph->set_hud_enabled(on);
+        m_hud_mac_check->setEnabled(on);
+        m_hud_opacity_label->setEnabled(on);
+        m_hud_opacity_slider->setEnabled(on);
+        m_hud_opacity_spin->setEnabled(on);
+        appcfg::settings().setValue(QStringLiteral("topo/frame_hud"), on);
+    });
+    // 滑杆与数值框双向同步;任一变化都立即重绘面板(拖动实时跟随)。
+    // 写盘节流:滑杆拖动中逐值只应用不写配置,松开才写最终值;
+    // 键盘/滚轮步进无拖动状态,直接写;数值框离散步进直接写
+    auto apply_hud_opacity = [this](int percent) {
+        m_graph->set_hud_opacity_percent(percent);
+    };
+    auto persist_hud_opacity = [](int percent) {
+        appcfg::settings().setValue(
+            QStringLiteral("topo/frame_hud_opacity"), percent);
+    };
+    connect(m_hud_opacity_slider, &QSlider::valueChanged,
+            this, [this, apply_hud_opacity, persist_hud_opacity](int percent) {
+        if (m_hud_opacity_spin->value() != percent) {
+            const QSignalBlocker block(m_hud_opacity_spin);
+            m_hud_opacity_spin->setValue(percent);
+        }
+        apply_hud_opacity(percent);
+        if (!m_hud_opacity_slider->isSliderDown())
+            persist_hud_opacity(percent);
+    });
+    connect(m_hud_opacity_slider, &QSlider::sliderReleased,
+            this, [this, persist_hud_opacity] {
+        persist_hud_opacity(m_hud_opacity_slider->value());
+    });
+    connect(m_hud_opacity_spin, qOverload<int>(&QSpinBox::valueChanged),
+            this, [this, apply_hud_opacity, persist_hud_opacity](int percent) {
+        if (m_hud_opacity_slider->value() != percent) {
+            const QSignalBlocker block(m_hud_opacity_slider);
+            m_hud_opacity_slider->setValue(percent);
+        }
+        apply_hud_opacity(percent);
+        persist_hud_opacity(percent);
+    });
+    connect(m_hud_mac_check, &QCheckBox::toggled, this, [this](bool on) {
+        m_graph->set_hud_show_mac(on);
+        appcfg::settings().setValue(QStringLiteral("topo/frame_hud_mac"), on);
+    });
+    // HUD 控制收进弹出卡片:工具栏只留一个图标按钮,点开卡片含
+    // 面板开关/MAC 开关/透明度滑杆,不常占工具栏宽度
+    // 卡片不设自带样式表:自带 QSS 会让调色板在切到 Qlementine
+    // 主题后冻结在旧主题(实测深色下卡片仍白底、文字近乎不可见)。
+    // 深/浅主题底色边框圆角由全局 QSS 的 #hudControlCard 规则给,
+    // Qlementine 全局 QSS 清空时由其样式按 StyledPanel 自绘跟随。
+    auto* hud_card = new HudControlCard(this);
+    hud_card->setObjectName(QStringLiteral("hudControlCard"));
+    auto* card_lay = new QVBoxLayout(hud_card);
+    card_lay->setContentsMargins(12, 10, 12, 10);
+    card_lay->setSpacing(8);
+    auto* card_title = new QLabel(trl::L("HUD 设置"), hud_card);
+    card_title->setProperty("cardTitle", true);
+    card_lay->addWidget(card_title);
+    card_lay->addWidget(m_hud_check);
+    card_lay->addWidget(m_hud_mac_check);
+    auto* opacity_row = new QHBoxLayout();
+    opacity_row->setSpacing(6);
+    opacity_row->addWidget(m_hud_opacity_label);
+    opacity_row->addWidget(m_hud_opacity_slider);
+    opacity_row->addWidget(m_hud_opacity_spin);
+    card_lay->addLayout(opacity_row);
+    auto* hud_btn = new QToolButton(this);
+    hud_btn->setIcon(toolbar_icons::icon(ToolbarIcon::Timeline));
+    hud_btn->setToolTip(trl::L("HUD 设置"));
+    hud_btn->setAccessibleName(trl::L("HUD 设置"));
+    connect(hud_btn, &QToolButton::clicked, this, [hud_card, hud_btn] {
+        if (hud_card->isVisible()) {
+            hud_card->hide();
+            return;
+        }
+        hud_card->adjustSize();
+        const QPoint below = hud_btn->mapToGlobal(
+            QPoint(0, hud_btn->height() + 4));
+        hud_card->move(qMax(0, below.x() + hud_btn->width()
+                                   - hud_card->width()),
+                       below.y());
+        hud_card->show();
+        hud_card->raise();
+    });
+    top_lay->addStretch(1);
+    top_lay->addWidget(hud_btn);
 
     // 底部状态栏:各层级节点数(与在网汇总同源刷新,见 update_count_label)
     m_level_label = new QLabel(trl::L("层级节点数：—"), this);
@@ -1693,8 +2315,23 @@ void TopoWindow::refresh_nids() {
         m_nid_combo->blockSignals(true);
         m_nid_combo->clear();
         for (const auto& it : want)
-            m_nid_combo->addItem(it.label, it.nid);
+            m_nid_combo->addItem(toolbar_icons::icon(ToolbarIcon::Topology),
+                                 it.label, it.nid);
         m_nid_combo->blockSignals(false);
+    }
+
+    // 下拉宽度按最长标签定:图标 18 + 文字 + 箭头/内边距,网络号
+    // 完整显示;弹层同宽。无条目时回落默认宽。
+    {
+        int text_w = 0;
+        const QFontMetrics fm(m_nid_combo->font());
+        for (const auto& it : want)
+            text_w = qMax(text_w, fm.horizontalAdvance(it.label));
+        const int need = text_w > 0 ? text_w + 18 + 36 : 160;
+        if (m_nid_combo->minimumWidth() != need)
+            m_nid_combo->setMinimumWidth(need);
+        if (m_nid_combo->view())
+            m_nid_combo->view()->setMinimumWidth(need);
     }
 
     // 3) 无条件强制显示当前 NID（唯一真相 = m_current_nid）
@@ -1783,10 +2420,11 @@ void TopoWindow::fit_tables_once() {
         QHeaderView* hh = view->horizontalHeader();
         const int cols = hh->count();
         if (cols <= 0) continue;
-        // TEI-MAC 表第 7 列(邻居表):平时 Stretch 占满剩余宽度;
-        // 手动适配时改 Interactive 量一次内容宽并记住宽度,
-        // 后续重建保持定宽,下次手动适配再重测(只随手动点击调整一次,
-        // 不跟随刷新自适应;不还原回 Stretch,否则量出的宽度当场作废)。
+        // TEI-MAC 表第 7 列(邻居表):平时随全部邻居内容自动扩展不封顶
+        // (重建时增量量宽,Interactive 定宽);手动适配时量一次内容宽
+        // 并记住宽度(代理纯文本度量,不建富文本文档),后续重建保持
+        // 定宽,下次手动适配再重测(只随手动点击调整一次,
+        // 不跟随刷新自适应)。
         const bool is_teimac_col7 = (view == m_teimac_table && cols > int(TeiMacColumn::Neighbors));
         if (is_teimac_col7)
             hh->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Interactive);
@@ -1800,7 +2438,10 @@ void TopoWindow::fit_tables_once() {
         view->resizeColumnsToContents();
         for (int c : fixed_cols) {
             if (hh->sectionSize(c) < kMinColWidth) hh->resizeSection(c, kMinColWidth);
-            else if (hh->sectionSize(c) > kMaxColWidth) hh->resizeSection(c, kMaxColWidth);
+            // 邻居表列自动扩展不封顶:手动适配同样量全部邻居内容宽,
+            // 不钳到 kMaxColWidth,否则适配一次就把扩展宽截回上限。
+            else if (!(is_teimac_col7 && c == int(TeiMacColumn::Neighbors)) &&
+                     hh->sectionSize(c) > kMaxColWidth) hh->resizeSection(c, kMaxColWidth);
         }
         if (is_teimac_col7)
             m_teimac_col7_fit_width = hh->sectionSize(int(TeiMacColumn::Neighbors));
@@ -2260,7 +2901,8 @@ void TopoWindow::on_teimac_double_clicked(const QModelIndex& idx) {
     std::sort(rows.begin(), rows.end(), [](const NeighborRow& a, const NeighborRow& b) {
         if (a.r != b.r) return a.r > b.r;
         if (a.cnt_sum != b.cnt_sum) return a.cnt_sum > b.cnt_sum;
-        return a.rssi > b.rssi;
+        if (a.rssi != b.rssi) return a.rssi > b.rssi;
+        return a.tei < b.tei;  // 全同按 TEI 决胜,顺序不跳
     });
 
     auto* dlg = new QDialog(this);
@@ -2416,20 +3058,47 @@ void TopoWindow::rebuild_teimac_table() {
     m_teimac_model->setHorizontalHeaderLabels(
         {QStringLiteral("TEI"), QStringLiteral("MAC"), trl::L("入网链路"), trl::L("双模"),
          trl::L("状态"), trl::L("层级"), trl::L("代理 TEI"), trl::L("邻居表")});
-    // 邻居表列(索引 7)占满剩余宽度:只能在表头建好后设置,构造函数里
-    // 模型还是空的,此时调 setSectionResizeMode(7, ...) 在 Qt 6.4.2 下
-    // 会段错误(见 unit_test/topo/topo-pco-probe);每次重建表头后都
-    // 重新设置一次,保证列宽策略始终生效。
-    // 例外:手动适配过(m_teimac_col7_fit_width >= 0)时保持 Interactive
-    // 定宽,不回 Stretch,宽度只随下次手动适配重测。
-    if (m_teimac_table->horizontalHeader()->count() > int(TeiMacColumn::Neighbors)) {
-        if (m_teimac_col7_fit_width >= 0) {
-            m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Interactive);
-            m_teimac_table->horizontalHeader()->resizeSection(int(TeiMacColumn::Neighbors), m_teimac_col7_fit_width);
-        } else {
-            m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Stretch);
-        }
+    // 邻居表列(索引 7)随全部邻居内容自动扩展不封顶:只能在表头
+    // 建好后设置,构造函数里模型还是空的,此时调 setSectionResizeMode
+    // (7, ...) 在 Qt 6.4.2 下会段错误(见 unit_test/topo/topo-pco-probe);
+    // 每次重建表头后都重新设置一次,保证列宽策略始终生效。不用 Stretch
+    // 占满剩余宽度:内容只有 "-" 时会空出一大片,窗口变宽只多出表右侧
+    // 的空白区,表头条在末列收尾(空区不填面色,见 theme 表头样式)。
+    // 列宽不用 ResizeToContents:那会让表头每 200ms 对全行逐格回调
+    // 代理量宽,千节点时是卡顿源。改 Interactive,由本函数增量量宽
+    // 定宽:只量邻居序列变化的行(纯文本分词度量,不建富文本文档),
+    // 未变行复用缓存宽,列宽取可见行最大值(见 m_neighbor_width_cache),
+    // 全部邻居显示、随内容扩展不封顶不变,超出视口横向滚动。
+    // 例外:手动适配过(m_teimac_col7_fit_width >= 0)时保持定宽,
+    // 宽度只随下次手动适配重测,此时不做增量量宽。
+    QHeaderView* hh = m_teimac_table->horizontalHeader();
+    const bool has_col7 = hh->count() > int(TeiMacColumn::Neighbors);
+    const bool col7_auto = m_teimac_col7_fit_width < 0;
+    if (has_col7) {
+        hh->setSectionResizeMode(int(TeiMacColumn::Neighbors),
+                                 QHeaderView::Interactive);
+        if (!col7_auto)
+            hh->resizeSection(int(TeiMacColumn::Neighbors),
+                              m_teimac_col7_fit_width);
     }
+    // 增量量宽状态:字体变了缓存全失效;内边距随风格每轮重算一次
+    const QFont cell_font = m_teimac_table->font();
+    if (col7_auto && m_neighbor_width_font != cell_font.toString()) {
+        m_neighbor_width_font = cell_font.toString();
+        m_neighbor_width_cache.clear();
+        m_neighbor_token_widths.clear();
+    }
+    const int col7_inset = neighbor_cell_inset(
+        m_teimac_table->style(), m_teimac_table, cell_font);
+    const int dash_text_w = neighbor_text_width(QStringLiteral("-"), cell_font);
+    int neighbor_max_text_w = dash_text_w;
+    QSet<quint16> neighbor_seen;
+    auto apply_col7_auto_width = [&] {
+        if (!has_col7 || !col7_auto) return;
+        const int header_w = hh->sectionSizeHint(int(TeiMacColumn::Neighbors));
+        hh->resizeSection(int(TeiMacColumn::Neighbors),
+                          qMax(header_w, neighbor_max_text_w + col7_inset + 8));
+    };
 
     const TopoState* st = nullptr;
     // 历史回放模式读冻结快照,否则读窗口持有的实时展示副本
@@ -2437,7 +3106,10 @@ void TopoWindow::rebuild_teimac_table() {
         auto it = states->constFind(m_current_nid);
         if (it != states->constEnd()) st = &it.value();
     }
-    if (!st) return;
+    if (!st) {
+        apply_col7_auto_width();
+        return;
+    }
 
     const QString search = m_teimac_search->text().trimmed();
     const QHash<quint16, int> levels = st->compute_levels();
@@ -2448,6 +3120,10 @@ void TopoWindow::rebuild_teimac_table() {
         const TopoNode& node = st->nodes.value(tei);
         const QString s_tei = tei == kTeiCco ? QStringLiteral("CCO(1)") : QString::number(tei);
         const QString s_mac = node.mac ? format_mac(node.mac) : QStringLiteral("-");
+        if (!search.isEmpty() &&
+            !s_tei.contains(search, Qt::CaseInsensitive) &&
+            !s_mac.contains(search, Qt::CaseInsensitive))
+            continue;  // 搜索过滤在建邻居 HTML/量宽之前,过滤行不花这份钱
         const QString s_online =
             node.status == NodeStatus::Offline     ? trl::L("离线") :
             node.status == NodeStatus::OnlineGoing ? trl::L("入网中") :
@@ -2462,38 +3138,91 @@ void TopoWindow::rebuild_teimac_table() {
             QVector<quint16> nbs = st->neighbors.value(tei);
             const QHash<quint16, int> counts = st->neighbor_counts.value(tei);
             if (!nbs.isEmpty()) {
-                std::sort(nbs.begin(), nbs.end(), [&](quint16 a, quint16 b) {
-                    return counts.value(a, 0) > counts.value(b, 0);
-                });
-                int max_c = 0;
-                for (quint16 nb : nbs) max_c = qMax(max_c, counts.value(nb, 0));
-                // 按表格背景明暗选择绿色区间
                 const bool light_bg = m_teimac_table->palette()
                     .color(QPalette::Base).lightness() > 128;
-                // 亮端/暗端的 G 分量:白底用 (144→64),黑底用 (224→160)
+                // 先建(计数,TEI)数对排序,比较器不做哈希查找;
+                // 最大计数即排序后首个。
+                QVector<QPair<int, quint16>> scored;
+                scored.reserve(nbs.size());
+                for (quint16 nb : nbs)
+                    scored.append({counts.value(nb, 0), nb});
+                std::sort(scored.begin(), scored.end(),
+                          [](const QPair<int, quint16>& a,
+                             const QPair<int, quint16>& b) {
+                              return topo_anim::neighbor_order_less(
+                                  a.first, a.second, b.first, b.second);
+                          });
+                const int max_c = scored.first().first;
                 const int g_bright = light_bg ? 144 : 224;
                 const int g_dark   = light_bg ? 64  : 160;
-                QStringList parts;
-                // 邻居过多时只显示前 3 个(已按出现次数降序),其余用 (+N) 折叠:
-                // 全量 HTML 会换行,而行高固定只露出首行,导致"只显示部分"。
-                // 双击该单元格弹窗仍可看全量邻居(见 on_teimac_double_clicked)。
-                const int kMaxNeighborDisplay = 3;
-                const int show_n = qMin(nbs.size(), kMaxNeighborDisplay);
-                parts.reserve(show_n);
-                for (int i = 0; i < show_n; ++i) {
-                    const quint16 nb = nbs[i];
+                QVector<int> greens;
+                greens.reserve(scored.size());
+                for (int i = 0; i < scored.size(); ++i) {
+                    nbs[i] = scored[i].second;
                     const double ratio = max_c > 0
-                        ? (double)counts.value(nb, 0) / (double)max_c : 0.0;
-                    const int g = g_dark + (int)((g_bright - g_dark) * ratio);
-                    const QString color = QColor(0, g, 0).name();
-                    parts << QStringLiteral("<span style=\"color:%1;\">TEI%2</span>")
-                                 .arg(color).arg(nb);
+                        ? (double)scored[i].first / (double)max_c : 0.0;
+                    greens.append(g_dark
+                                  + (int)((g_bright - g_dark) * ratio));
                 }
-                s_neighbors = parts.join(QStringLiteral(","));
-                if (nbs.size() > kMaxNeighborDisplay)
-                    s_neighbors += QStringLiteral(
-                        "<span style=\"color:#888;\">(+%1)</span>")
-                                       .arg(nbs.size() - kMaxNeighborDisplay);
+                neighbor_seen.insert(tei);
+                auto cit = m_neighbor_width_cache.constFind(tei);
+                const bool cache_hit =
+                    cit != m_neighbor_width_cache.constEnd()
+                    && cit->neighbors == nbs
+                    && cit->greens == greens
+                    && cit->light_bg == light_bg
+                    && !cit->html.isEmpty();
+                if (cache_hit) {
+                    // 未变行复用已拼 HTML 与缓存宽:每 200ms 刷新不再
+                    // 全量拼富文本。键用排序序列加量化绿色分量,计数
+                    // 每帧漂移而绿色不变时 HTML 逐字相同,命中正确。
+                    s_neighbors = cit->html;
+                    if (col7_auto)
+                        neighbor_max_text_w =
+                            qMax(neighbor_max_text_w, cit->text_width);
+                } else {
+                    QStringList parts;
+                    parts.reserve(nbs.size());
+                    for (int i = 0; i < nbs.size(); ++i)
+                        parts << QStringLiteral(
+                                     "<span style=\"color:%1;\">TEI%2</span>")
+                                     .arg(QColor(0, greens[i], 0).name())
+                                     .arg(nbs[i]);
+                    s_neighbors = parts.join(QStringLiteral(","));
+                    int text_w = 0;
+                    if (col7_auto) {
+                        if (cit != m_neighbor_width_cache.constEnd()
+                            && cit->neighbors == nbs
+                            && cit->text_width > 0) {
+                            text_w = cit->text_width;
+                        } else {
+                            const QFontMetricsF fm(cell_font);
+                            qreal sum = fm.horizontalAdvance(
+                                            QStringLiteral(","))
+                                        * (nbs.size() - 1);
+                            for (quint16 nb : nbs) {
+                                auto tit =
+                                    m_neighbor_token_widths.constFind(nb);
+                                if (tit == m_neighbor_token_widths.constEnd())
+                                    tit = m_neighbor_token_widths.insert(
+                                        nb, fm.horizontalAdvance(
+                                                QStringLiteral("TEI%1")
+                                                    .arg(nb)));
+                                sum += tit.value();
+                            }
+                            text_w = static_cast<int>(sum) + 9;
+                        }
+                        neighbor_max_text_w =
+                            qMax(neighbor_max_text_w, text_w);
+                    }
+                    NeighborWidthEntry entry;
+                    entry.neighbors = nbs;
+                    entry.greens = greens;
+                    entry.light_bg = light_bg;
+                    entry.html = s_neighbors;
+                    entry.text_width = text_w;
+                    m_neighbor_width_cache.insert(tei, entry);
+                }
             } else {
                 s_neighbors = QStringLiteral("-");
             }
@@ -2506,11 +3235,6 @@ void TopoWindow::rebuild_teimac_table() {
             : (node.link_type == LinkTypeRf ? trl::L("无线") : trl::L("载波"));
         const QString s_dual = node.rf_capable ? trl::L("是") : trl::L("未见RF");
 
-        if (!search.isEmpty()) {
-            if (!s_tei.contains(search, Qt::CaseInsensitive) &&
-                !s_mac.contains(search, Qt::CaseInsensitive))
-                continue;
-        }
         QList<QStandardItem*> row;
         auto* tei_item = new QStandardItem(s_tei);
         tei_item->setData(tei, Qt::UserRole);  // 双击邻居表时取 STA TEI
@@ -2552,6 +3276,19 @@ void TopoWindow::rebuild_teimac_table() {
             << new QStandardItem(s_neighbors);
         m_teimac_model->appendRow(row);
     }
+
+    // 缓存修剪:条目远多于本轮可见行时丢弃不在场的(切 NID/搜索收窄
+    // 后旧条目不无限累积;被丢行下次出现重新量一次)
+    if (m_neighbor_width_cache.size() > neighbor_seen.size() * 2 + 128) {
+        for (auto it = m_neighbor_width_cache.begin();
+             it != m_neighbor_width_cache.end();) {
+            if (!neighbor_seen.contains(it.key()))
+                it = m_neighbor_width_cache.erase(it);
+            else
+                ++it;
+        }
+    }
+    apply_col7_auto_width();
 
     // 恢复水平滚动位置(见函数开头注释)
     m_teimac_table->horizontalScrollBar()->setValue(saved_hscroll);
