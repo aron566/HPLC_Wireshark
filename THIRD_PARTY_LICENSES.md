@@ -56,6 +56,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Font Awesome Free 6.5.2 (`3rdparty/fontawesome/`, OFL 1.1 + CC BY 4.0)
+
+Icon font subset (Font Awesome 6 Free Solid), vendored dormant: not
+included by any `.pro`/`.pri`, not embedded in or shipped with the
+product. See `3rdparty/fontawesome/README.md` for the enable steps and
+`3rdparty/fontawesome/LICENSE-FontAwesome.txt` for the license summary
+(font files SIL Open Font License 1.1, icon designs CC BY 4.0;
+attribution: "Font Awesome Free 6.5.2 by @fontawesome -
+https://fontawesome.com").
+
 ## Material Icons Regular 1.017 (`src/app/iconfont/`, Apache-2.0)
 
 Toolbar icon font subset (Google material-design-icons), subsetted and
