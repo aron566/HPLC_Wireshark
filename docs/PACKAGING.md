@@ -28,14 +28,14 @@
 ### 打包步骤
 
 ```bash
- 1.(可选)重新生成图标:icons/app.ico 与 icons/app.png
+# 1.(可选)重新生成图标:icons/app.ico 与 icons/app.png
 python scripts/make_icon.py
 
- 2.一键打包:全量构建 → windeployqt → NSIS 生成安装包
+# 2.一键打包:全量构建 → windeployqt → NSIS 生成安装包
 bash scripts/package.sh 1.3.0
-   产物:dist/BPLC_STA_Monitor_Setup_v1.3.0.exe
+#   产物:dist/BPLC_STA_Monitor_Setup_v1.3.0.exe
 
- 3.安装包验证(静默安装/升级,免 UAC)
+# 3.安装包验证(静默安装/升级,免 UAC)
 dist/BPLC_STA_Monitor_Setup_v1.3.0.exe /S                 # 静默安装到默认目录
 dist/BPLC_STA_Monitor_Setup_v1.3.0.exe /S /D=C:\my\dir    # 静默装到指定目录
 "%LOCALAPPDATA%\Programs\BPLC_STA_Monitor\uninstall.exe" /S  # 静默卸载
