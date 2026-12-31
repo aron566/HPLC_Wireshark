@@ -2,7 +2,6 @@
 /// @brief 拓扑独立窗口实现(层次拓扑图 + 路由变更表 + TEI→MAC 表)
 #include "topo_window.h"
 #include "topo_hud_palette.h"
-#include "app_theme.h"
 #include <climits>
 #include "appconfig.h"
 #include "i18n.h"
@@ -122,7 +121,7 @@ private:
 
 /// @brief HUD 设置弹出卡片:顶层弹出窗默认方形不透明,QSS 圆角外
 ///        四角仍露方角底。设透明底加圆角遮罩裁四角,底色边框仍由
-///        全局 QSS / Qlementine 样式绘制跟随主题,内容内边距大于
+///        主题注入的卡片色自绘跟随主题,内容内边距大于
 ///        半径不被裁切。半径 12 与圆角方块容器一致。
 class HudControlCard : public QFrame {
 public:
@@ -137,8 +136,8 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        const QColor border = theme::hud_card_border_color();
-        const QColor background = theme::hud_card_background_color();
+        const QColor border = topo_anim::hud_card_border_color();
+        const QColor background = topo_anim::hud_card_background_color();
         painter.setPen(QPen(
             border.isValid() ? border : palette().color(QPalette::Mid), 1));
         painter.setBrush(background.isValid()

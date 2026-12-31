@@ -53,6 +53,7 @@
 #include "statistics.h"
 #include "app_theme.h"
 #include "toolbaricons.h"
+#include "topo_hud_palette.h"
 
 namespace {
 int g_checks = 0;
@@ -1243,8 +1244,11 @@ int main(int argc, char* argv[]) {
         auto* title = new QLabel(QString::fromUtf8("HUD 设置"), card);
         title->setProperty("cardTitle", true);
         lay->addWidget(title);
-        lay->addWidget(new QCheckBox(QStringLiteral("HUD"), card));
-        lay->addWidget(new QCheckBox(QStringLiteral("HUD MAC"), card));
+        auto* hud_cb = new QCheckBox(QStringLiteral("HUD"), card);
+        hud_cb->setChecked(true);
+        lay->addWidget(hud_cb);
+        auto* hud_mac_cb = new QCheckBox(QStringLiteral("HUD MAC"), card);
+        lay->addWidget(hud_mac_cb);
         const struct { const char* name; bool dark; } card_themes[] = {
             {"dark", true}, {"light", false},
             {"qlementine-dark", true}, {"qlementine-light", false},
@@ -1257,7 +1261,7 @@ int main(int argc, char* argv[]) {
             const QImage img = card->grab().toImage();
             const QColor bg = img.pixelColor(card->width() - 6,
                                              card->height() - 6);
-            const QColor card_bg = theme::hud_card_background_color();
+            const QColor card_bg = topo_anim::hud_card_background_color();
             std::printf("hud card %s bg=%s\n", ct.name,
                         qPrintable(bg.name()));
             check((bg.lightness() < 128) == ct.dark,
@@ -1276,6 +1280,21 @@ int main(int argc, char* argv[]) {
                                  - bg.lightness()) > 60)
                         ++strong;
             check(strong > 20, "hud settings card title contrasts with bg");
+            if (QString::fromLatin1(ct.name) == QLatin1String("light")) {
+                // 浅色白卡上复选指示器须有框:勾选/未勾选左端
+                // 指示器区均须有非白像素(此前 Fusion 白底白框)
+                for (QCheckBox* cb : {hud_cb, hud_mac_cb}) {
+                    const QRect cr(cb->mapTo(card, QPoint(0, 0)),
+                                   cb->size());
+                    int ink = 0;
+                    for (int y = cr.top(); y < cr.bottom(); ++y)
+                        for (int x = cr.left(); x < cr.left() + 18; ++x)
+                            if (img.pixelColor(x, y).lightness() < 200)
+                                ++ink;
+                    check(ink > 10,
+                          "light hud card checkbox indicator visible");
+                }
+            }
             // 圆角:遮罩四角外、中心与边中点内(grab 不受遮罩影响,
             // 故量遮罩几何;真实屏幕四角透出下层)
             const QRegion mask = card->mask();
@@ -1308,10 +1327,21 @@ int main(int argc, char* argv[]) {
                   && topo_src.contains(QStringLiteral("addRoundedRect")),
               "hud card rounded mask wiring present");
         check(topo_src.contains(QStringLiteral(
-                  "theme::hud_card_background_color()"))
+                  "topo_anim::hud_card_background_color()"))
                   && topo_src.contains(QStringLiteral(
-                      "theme::hud_card_border_color()")),
-              "hud card painter uses theme-specific card colors");
+                      "topo_anim::hud_card_border_color()"))
+                  && !topo_src.contains(QStringLiteral(
+                      "#include \"app_theme.h\"")),
+              "hud card painter uses injected card colors, no app dep");
+        const QString theme_src = read_src("src/app/app_theme.cpp");
+        check(theme_src.contains(QStringLiteral("card_bg(true).name()"))
+                  && theme_src.contains(QStringLiteral(
+                      "card_border(false).name()"))
+                  && theme_src.contains(QStringLiteral(
+                      "topo_anim::set_hud_card_colors(card_bg(true)"))
+                  && !theme_src.contains(QStringLiteral("sub(\"@CARD@\""))
+                  && !theme_src.contains(QStringLiteral("sub(\"@BORDER@\"")),
+              "card colors single source for qss and hud painter");
         check(!topo_src.contains(QStringLiteral("hud_card->setStyleSheet")),
               "hud card has no own stylesheet freezing palette");
         check(read_src("src/app/app_theme.cpp").contains(

@@ -12,6 +12,7 @@
 ///          QDarkStyleSheet 上游文件保持原样(MIT,LICENSE.rst),修正以追加覆盖段实现。
 #include "app_theme.h"
 #include "appconfig.h"
+#include "topo_hud_palette.h"
 
 #include <oclero/qlementine/style/QlementineStyle.hpp>
 #include <oclero/qlementine/style/Theme.hpp>
@@ -32,8 +33,16 @@
 
 namespace {
 
-QColor g_hud_card_background;
-QColor g_hud_card_border;
+/// @brief 卡片面色单源:QSS @CARD@ 与 HUD 设置卡片自绘共用,
+///        不再两处各写一份十六进制(改色只改这里)
+QColor card_bg(bool dark) {
+    return dark ? QColor(0x21, 0x2E, 0x3B) : QColor(Qt::white);
+}
+
+/// @brief 卡片边框色单源:QSS @BORDER@ 与 HUD 设置卡片自绘共用
+QColor card_border(bool dark) {
+    return dark ? QColor(0x45, 0x53, 0x64) : QColor(0xD6, 0xDA, 0xE0);
+}
 
 /// @brief 选中/勾选底色单源:QSS @CHECKED@ 与菜单栏代理样式共用,
 ///        不再两处各写一份十六进制(改色只改这里)
@@ -646,9 +655,41 @@ QHeaderView::up-arrow {
   image: url(:/qss_icons/dark/rc/arrow_up@IND@.png);
   width: 10px; height: 10px;
 }
-/* 复选/单选指示器小圆角(深色指示器图由 QDarkStyleSheet 提供,只抬半径) */
-QCheckBox::indicator { border-radius: 4px; }
-QRadioButton::indicator { border-radius: 7px; }
+/* 复选/单选指示器:浅色 Fusion 未勾选白底白框不可见(白卡上只剩
+   文字),与菜单指示器同口径借深色指示器图,@IND@ 浅色取 _pressed
+   深一档保对比;深色与上游同图,只抬半径 */
+QCheckBox::indicator { border-radius: 4px; width: 14px; height: 14px; }
+QCheckBox::indicator:unchecked {
+  image: url(:/qss_icons/dark/rc/checkbox_unchecked@IND@.png);
+}
+QCheckBox::indicator:checked {
+  image: url(:/qss_icons/dark/rc/checkbox_checked@IND@.png);
+}
+QCheckBox::indicator:indeterminate {
+  image: url(:/qss_icons/dark/rc/checkbox_indeterminate@IND@.png);
+}
+QCheckBox::indicator:unchecked:disabled {
+  image: url(:/qss_icons/dark/rc/checkbox_unchecked_disabled.png);
+}
+QCheckBox::indicator:checked:disabled {
+  image: url(:/qss_icons/dark/rc/checkbox_checked_disabled.png);
+}
+QCheckBox::indicator:indeterminate:disabled {
+  image: url(:/qss_icons/dark/rc/checkbox_indeterminate_disabled.png);
+}
+QRadioButton::indicator { border-radius: 7px; width: 14px; height: 14px; }
+QRadioButton::indicator:unchecked {
+  image: url(:/qss_icons/dark/rc/radio_unchecked@IND@.png);
+}
+QRadioButton::indicator:checked {
+  image: url(:/qss_icons/dark/rc/radio_checked@IND@.png);
+}
+QRadioButton::indicator:unchecked:disabled {
+  image: url(:/qss_icons/dark/rc/radio_unchecked_disabled.png);
+}
+QRadioButton::indicator:checked:disabled {
+  image: url(:/qss_icons/dark/rc/radio_checked_disabled.png);
+}
 /* 分割条把手圆角细条:把手区即块间间隙。实测坑:样式 margin 沿分割
    轴分量叠加进把手分配尺寸,且 :horizontal/:vertical 伪状态与分割
    方向对应关系不可靠(左右分割匹配 :vertical,上下分割也只认
@@ -689,26 +730,30 @@ QToolBar { border: none; spacing: 4px; padding: 2px 4px; }
         qss.replace(QLatin1String(token), QLatin1String(value));
     };
     if (dark) {
-        sub("@BORDER@", "#455364");    sub("@BTN@", "#37414F");
+        qss.replace(QLatin1String("@BORDER@"), card_border(true).name());
+        sub("@BTN@", "#37414F");
         sub("@BTN_HOVER@", "#424F61"); sub("@BTN_PRESS@", "#2E3844");
         qss.replace(QLatin1String("@CHECKED@"), checked_bg(true).name());
         sub("@INPUT@", "#1E2A36");
         sub("@MENU@", "#26313F");      sub("@ACCENT@", "#1A72BB");
         sub("@PRIMARY_HOVER@", "#1E78BC"); sub("@PRIMARY_PRESS@", "#12527F");
         sub("@HANDLE@", "#455364");   sub("@ALT@", "#1E2A36");
-        sub("@WINDOW@", "#19232D");   sub("@CARD@", "#212E3B");
+        sub("@WINDOW@", "#19232D");
+        qss.replace(QLatin1String("@CARD@"), card_bg(true).name());
         sub("@HEADER@", "#455364");   sub("@HEADER_SEP@", "#19232D");
         sub("@DISABLED@", "#788D9C"); sub("@IND@", ""); sub("@ARROW@", "dark");
         sub("@TEXT@", "#DFE1E2");
     } else {
-        sub("@BORDER@", "#D6DAE0");    sub("@BTN@", "#FFFFFF");
+        qss.replace(QLatin1String("@BORDER@"), card_border(false).name());
+        sub("@BTN@", "#FFFFFF");
         sub("@BTN_HOVER@", "#EEF3F9"); sub("@BTN_PRESS@", "#E1EBF5");
         qss.replace(QLatin1String("@CHECKED@"), checked_bg(false).name());
         sub("@INPUT@", "#FFFFFF");
         sub("@MENU@", "#FFFFFF");      sub("@ACCENT@", "#3D6F9F");
         sub("@PRIMARY_HOVER@", "#35648F"); sub("@PRIMARY_PRESS@", "#2A5073");
         sub("@HANDLE@", "#C3CAD3");   sub("@ALT@", "#F7F8FA");
-        sub("@WINDOW@", "#ECEEF1");   sub("@CARD@", "#FFFFFF");
+        sub("@WINDOW@", "#ECEEF1");
+        qss.replace(QLatin1String("@CARD@"), card_bg(false).name());
         sub("@HEADER@", "#F0F0F0");   sub("@HEADER_SEP@", "#D6DAE0");
         sub("@DISABLED@", "#9AA3AD"); sub("@IND@", "_pressed"); sub("@ARROW@", "light");
         sub("@TEXT@", "#202020");
@@ -745,7 +790,7 @@ QPalette light_palette() {
 QPalette dark_palette() {
     const QColor window(0x19, 0x23, 0x2D);   // #19232D 同 qss QWidget 背景
     const QColor button(0x37, 0x41, 0x4F);   // #37414F 同 qss 按钮面
-    const QColor borderish(0x45, 0x53, 0x64); // #455364
+    const QColor borderish = card_border(true);
     const QColor text(0xDF, 0xE1, 0xE2);     // #DFE1E2 同 qss 前景
     const QColor disabled(0x78, 0x8D, 0x9C); // #788D9C
     const QColor highlight = checked_bg(true);
@@ -796,14 +841,6 @@ QString dark_qss() {
 
 namespace theme {
 
-QColor hud_card_background_color() {
-    return g_hud_card_background;
-}
-
-QColor hud_card_border_color() {
-    return g_hud_card_border;
-}
-
 /// @brief 当前系统深浅色(dark/light);QStyleHints 不可用时回落 light
 QString resolve_auto() {
     if (QGuiApplication::styleHints() &&
@@ -851,8 +888,8 @@ void apply(const QString& name) {
         style->setTheme(qtheme);
         const QPalette palette = style->standardPalette();
         app->setPalette(palette);
-        g_hud_card_background = palette.color(QPalette::Base);
-        g_hud_card_border = palette.color(QPalette::Mid);
+        topo_anim::set_hud_card_colors(palette.color(QPalette::Base),
+                                       palette.color(QPalette::Mid));
         return;
     }
 
@@ -870,15 +907,13 @@ void apply(const QString& name) {
 
     if (light) {
         // 浅色:调色板统一底色 + 现代圆角覆盖层(不写死控件底色)
-        g_hud_card_background = QColor(Qt::white);
-        g_hud_card_border = QColor(0xD6, 0xDA, 0xE0);
+        topo_anim::set_hud_card_colors(card_bg(false), card_border(false));
         app->setPalette(light_palette());
         app->setStyleSheet(modern_rounded_qss(false));
         return;
     }
     // 深色:QDarkStyleSheet + 暗色调色板(兜底 qss 未覆盖的控件底色)
-    g_hud_card_background = QColor(0x21, 0x2E, 0x3B);
-    g_hud_card_border = QColor(0x45, 0x53, 0x64);
+    topo_anim::set_hud_card_colors(card_bg(true), card_border(true));
     app->setPalette(dark_palette());
     const QString qss = dark_qss();
     if (qss.isEmpty()) {

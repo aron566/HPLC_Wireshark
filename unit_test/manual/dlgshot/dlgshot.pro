@@ -9,7 +9,8 @@ INCLUDEPATH += ../../../src \
                ../../../src/common \
                ../../../src/io \
                ../../../src/protocol \
-               ../../../src/protocol/common
+               ../../../src/protocol/common \
+               ../../../src/topo
 
 # commconfigdialog 依赖:ReaderConfig(bplcframe.h)/i18n/appconfig/theme;
 # 协议注册表只取声明,空注册表桩在 dlgshot.cpp(截图工具不链协议实现)

@@ -43,6 +43,31 @@ inline HudPalette hud_palette(bool light) {
             QColor(140, 220, 170)};
 }
 
+/// @brief HUD 设置弹出卡片自绘色(应用层主题注入,拓扑侧只读)
+/// @details 卡片色存拓扑侧轻量头而非应用层主题模块:拓扑窗口
+///          不反向依赖应用层,直接编译拓扑窗口源文件的探针
+///          (asof/pco)无需链接主题源文件及其第三方主题整包。
+///          未注入(无效色)时绘制处回落调色板。
+inline QColor& hud_card_background_ref() {
+    static QColor color;
+    return color;
+}
+inline QColor& hud_card_border_ref() {
+    static QColor color;
+    return color;
+}
+inline void set_hud_card_colors(const QColor& background,
+                                const QColor& border) {
+    hud_card_background_ref() = background;
+    hud_card_border_ref() = border;
+}
+inline QColor hud_card_background_color() {
+    return hud_card_background_ref();
+}
+inline QColor hud_card_border_color() {
+    return hud_card_border_ref();
+}
+
 }  // namespace topo_anim
 
 #endif  // BPLC_TOPO_HUD_PALETTE_H
