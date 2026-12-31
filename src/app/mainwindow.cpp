@@ -1776,6 +1776,7 @@ void MainWindow::load_plugin_dirs(const QStringList& dirs) {
 
 void MainWindow::on_open_plugin_market() {
     PluginMarketDialog dlg(this);
+    dlg.set_search_history(m_market_search_history);
     // 更新/卸载删除旧目录前,先释放两套加载路径的文件占用:
     // 进程内引擎同步卸载 + PluginManager 停掉全部 host 子进程
     // (旧版只卸进程内那份,host 仍映射 DLL → Windows 删不掉旧版目录)
@@ -1792,6 +1793,7 @@ void MainWindow::on_open_plugin_market() {
     };
     dlg.set_reload_cb(reload_all);
     dlg.exec();
+    m_market_search_history = dlg.search_history();
     // 市场内安装/卸载后重新加载全部插件(两套路径),使变更即时生效
     reload_all();
 }

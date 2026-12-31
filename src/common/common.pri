@@ -12,7 +12,8 @@
 #   - inputhistory.h  输入框历史纯逻辑模板(终端式上下键,运行期上限10条,可探针)
 #   - historyedit.h   带历史记录的输入框模板(过滤/跳转/TOPO搜索/插件搜索复用;需 QtWidgets)
 #
-# 依赖:QtCore(QByteArray/QString/QDateTime)
+# 依赖:QtCore(QByteArray/QString/QDateTime);frame_palette.h 需 QtGui,
+#       historyedit.h 需 QtWidgets(QLineEdit/QKeyEvent)
 
 HEADERS += \
     $$PWD/bplcframe.h \

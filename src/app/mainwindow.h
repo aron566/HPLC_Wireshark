@@ -15,6 +15,7 @@
 #include "framedispatcher.h"
 #include "entrybuilder.h"
 #include "local_plugin_engine.h"
+#include "historyedit.h"
 
 class QDockWidget;
 class QTabWidget;
@@ -30,7 +31,6 @@ class QComboBox;
 class UpdateMirrorResolver;
 class QToolBar;
 class QToolButton;
-#include "historyedit.h"
 class QLabel;
 class QTableView;
 class QTreeWidget;
@@ -201,6 +201,7 @@ private:
     QTabWidget*   m_plugin_tabs = nullptr;        ///< 每个插件一个 tab
     QMap<QString, QWidget*> m_plugin_panels;      ///< pid → 功能面板
     QStringList   m_plugin_search_dirs;           ///< 插件搜索目录(市场安装目录+命令行目录)
+    QStringList   m_market_search_history;        ///< 市场搜索运行期历史(对话框重建跨打开保留)
     TopoWindow*    m_topo_window = nullptr;       ///< 拓扑独立窗口(懒创建)
     McpLauncher*   m_mcp_launcher = nullptr;      ///< MCP 小工具启动器(MCP 菜单)
     SerialPortWatcher* m_serial_watcher = nullptr;  ///< 串口拔插轮询监视

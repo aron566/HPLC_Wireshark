@@ -245,6 +245,14 @@ void PluginMarketDialog::set_reload_cb(std::function<void()> cb) {
     if (m_market) m_market->reload_cb = std::move(cb);
 }
 
+void PluginMarketDialog::set_search_history(const QStringList& entries) {
+    if (m_search && !entries.isEmpty()) m_search->seed_history_entries(entries);
+}
+
+QStringList PluginMarketDialog::search_history() const {
+    return m_search ? m_search->history().entries() : QStringList();
+}
+
 void PluginMarketDialog::set_versions_text(const QString& t) {
     m_d_versions->setText(t);
     m_d_versions->setVisible(!t.isEmpty());
@@ -409,6 +417,11 @@ void PluginMarketDialog::setup_ui() {
     bottom->addStretch(1);
     bottom->addWidget(btn_close);
     root->addLayout(bottom);
+
+    // 回车只记搜索历史,不得触发默认按钮(首个 autoDefault 按钮是重加载,
+    // 装了插件变可用后回车即重载全部插件)。全部关 autoDefault 且不设
+    // 默认按钮;动态创建的更新/保存按钮在创建处同样关闭。
+    for (auto* b : findChildren<QPushButton*>()) b->setAutoDefault(false);
 }
 
 void PluginMarketDialog::refresh_installed() {
@@ -500,6 +513,7 @@ QWidget* make_card(const QString& icon_key, const QString& title,
     // 状态/更新:固定在卡片最右侧,不被长文本挤出
     if (badge_update && update_btn_out) {
         auto* btn = new QPushButton(trl::L("更新"), w);
+        btn->setAutoDefault(false);  // 回车不触发(见 setup_ui 末尾说明)
         btn->setStyleSheet(QStringLiteral(
             "QPushButton { background-color: #1a72bb; color: #ffffff; "
             "border: none; border-radius: 8px; padding: 3px 14px; "
@@ -830,6 +844,7 @@ void PluginMarketDialog::rebuild_settings_tab(const InstalledPlugin* ip) {
         vl->addLayout(form);
         auto* btn_row = new QHBoxLayout();
         auto* save = new QPushButton(trl::L("保存"), page);
+        save->setAutoDefault(false);  // 回车不触发(见 setup_ui 末尾说明)
         connect(save, &QPushButton::clicked, this,
                 &PluginMarketDialog::on_settings_save);
         btn_row->addStretch(1);

@@ -83,6 +83,25 @@ int main(int argc, char* argv[]) {
     CHECK(go.text() == QStringLiteral("42"));
     CHECK(filter.history().entries().size() == 2);  // 两框互不串
 
+    // 手工编辑复位:真实按键打字触发 textEdited(setText 不触发,测不到)
+    key(&filter, Qt::Key_Up);   // sta-3
+    key(&filter, Qt::Key_Up);   // Beacon(浏览到最旧)
+    CHECK(filter.text() == QStringLiteral("Beacon"));
+    QKeyEvent typed(QEvent::KeyPress, Qt::Key_X, Qt::NoModifier,
+                    QStringLiteral("x"));
+    QApplication::sendEvent(&filter, &typed);
+    CHECK(filter.text() == QStringLiteral("Beaconx"));
+    key(&filter, Qt::Key_Up);   // 复位后从最新开始,而非停在最旧
+    CHECK(filter.text() == QStringLiteral("sta-3"));
+
+    // 跨实例恢复运行期历史:回注全部条目,去重/上限口径同 record
+    HistoryLineEdit reopened;
+    reopened.seed_history(QStringLiteral("only-last"));
+    reopened.seed_history_entries(filter.history().entries());
+    CHECK(reopened.history().entries() == filter.history().entries());
+    key(&reopened, Qt::Key_Up);
+    CHECK(reopened.text() == QStringLiteral("sta-3"));
+
     // 启动种子:持久化最后一条可回显,空种子忽略
     HistoryLineEdit seeded;
     seeded.seed_history(QString());

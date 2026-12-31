@@ -29,6 +29,11 @@ public:
     }
     /// @brief 启动注入持久化的最后一条作历史种子(空忽略,不触发回调)
     void seed_history(const QString& last) { m_history.record(last); }
+    /// @brief 恢复运行期全部历史(旧到新;对话框每次重建时由持有方回注,保住上限 10 条)
+    void seed_history_entries(const QStringList& entries) {
+        m_history.clear();
+        for (const QString& e : entries) m_history.record(e);
+    }
     /// @brief 应用落盘回调:参数为去空白后的最后一条
     void set_on_commit(std::function<void(const QString&)> cb) {
         m_on_commit = std::move(cb);

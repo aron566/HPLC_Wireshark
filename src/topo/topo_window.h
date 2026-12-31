@@ -6,13 +6,13 @@
 
 #include "topo_anim.h"
 #include "topo_state.h"
+#include "historyedit.h"
 #include <QComboBox>
 #include <QHash>
 #include <QList>
 #include <QWidget>
 
 class QLabel;
-#include "historyedit.h"
 class QPushButton;
 class QTableView;
 class QStandardItemModel;

@@ -51,6 +51,8 @@ public:
         m_draft.clear();
     }
 
+    /// @brief 清空全部条目(跨对话框实例恢复运行期历史前用)
+    void clear() { m_entries.clear(); reset_browse(); }
     const QStringList& entries() const { return m_entries; }
     bool browsing() const { return m_index < m_entries.size(); }
 
