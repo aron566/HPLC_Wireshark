@@ -1026,6 +1026,13 @@ int main(int argc, char* argv[]) {
                 "ptype == QLatin1String(\"report\") ? ToolbarIcon::Export",
                 "lab_filter->setForegroundRole(QPalette::WindowText)",
                 "lab_goto->setForegroundRole(QPalette::WindowText)"});
+        // 系统通知应用名与软件标题一致:exe FileDescription(Windows
+        // 通知横幅取此)与 applicationDisplayName 均须为标题名
+        wiring(read_source("BPLC_STA_Monitor.pro"),
+               "BPLC_STA_Monitor.pro",
+               {"QMAKE_TARGET_DESCRIPTION = \"BPLC STA Monitor\""});
+        wiring(read_source("main.cpp"), "main.cpp",
+               {"setApplicationDisplayName("});
         wiring(read_source("src/plugin/market/market_dialog.cpp"),
                "src/plugin/market/market_dialog.cpp",
                {"btn_icon(m_btn_restart, ToolbarIcon::Reload)",

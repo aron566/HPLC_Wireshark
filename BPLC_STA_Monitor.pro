@@ -24,7 +24,9 @@ VERSION = 2.6.0
 # 勿再各处硬编码版本号。
 DEFINES += APP_VERSION_STRING=\\\"$$VERSION\\\"
 QMAKE_TARGET_PRODUCT = "BPLC STA Monitor"
-QMAKE_TARGET_DESCRIPTION = "BPLC/HRF protocol STA frame monitor"
+# DESCRIPTION 进 exe FileDescription,Windows 任务通知横幅以此作应用名显示,
+# 必须与软件标题一致,勿写协议全称描述
+QMAKE_TARGET_DESCRIPTION = "BPLC STA Monitor"
 QMAKE_TARGET_COPYRIGHT = "Copyright (c) 2026 aron566"
 RESOURCES += BPLC_STA_Monitor.qrc
 

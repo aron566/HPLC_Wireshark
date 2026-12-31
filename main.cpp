@@ -139,6 +139,9 @@ static void init_qslog() {
 int main(int argc, char* argv[]) {
     QCoreApplication::setOrganizationName("ZbMonitor");
     QCoreApplication::setApplicationName("BPLC_STA_Monitor");
+    // 系统通知/任务栏应用名与软件标题一致(勿用协议全称描述)
+    QGuiApplication::setApplicationDisplayName(
+        QStringLiteral("BPLC STA Monitor"));
     QCoreApplication::setApplicationVersion(QStringLiteral(APP_VERSION_STRING));
 
     QApplication app(argc, argv);
