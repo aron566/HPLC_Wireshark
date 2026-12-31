@@ -1,4 +1,4 @@
-# BPLC STA Monitor
+# HPLC/RF STA Monitor
 
 BPLC/HRF(HPLC) 协议 STA 报文监控上位机(Windows,Qt 6 / C++17)。
 

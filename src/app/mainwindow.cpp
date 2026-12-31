@@ -85,7 +85,7 @@ namespace {
 // 当前版本与仓库信息(介绍页见 kIntroPageUrl;更新检查地址见 config.ini [general] update_url)
 // 版本号取自工程文件 VERSION(编译宏 APP_VERSION_STRING),勿硬编码。
 const QString kAppVersion = QStringLiteral(APP_VERSION_STRING);
-const QString kModuleName = QStringLiteral("BPLC STA Monitor");
+const QString kModuleName = QStringLiteral("HPLC/RF STA Monitor");
 const QString kAuthorName = QStringLiteral("aron566");
 const QString kAuthorEmail = QStringLiteral("aron566@163.com");
 const QString kIntroPageUrl = QStringLiteral("https://aron566.github.io/HPLC_Wireshark/");
@@ -197,7 +197,7 @@ MainWindow::MainWindow(QWidget* parent)
     // 注意:浅色/深色主题由 src/app/theme.cpp 全局应用(设置→外观 即时切换);
     // 不再在此设实例样式表,避免实例级 QSS 覆盖全局主题。
 
-    setWindowTitle(QStringLiteral("BPLC STA Monitor v%1").arg(kAppVersion));
+    setWindowTitle(QStringLiteral("HPLC/RF STA Monitor v%1").arg(kAppVersion));
     setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
     resize(1280, 800);
     m_status_left->setText(trl::L("Ready — Ctrl+E 开始捕获,Ctrl+L 清空"));
@@ -594,7 +594,7 @@ void MainWindow::build_ui() {
             QStringLiteral("<a href=\"%1\">%2</a>").arg(kIntroPageUrl, kAppVersion);
         QMessageBox box(this);
         box.setIcon(QMessageBox::Information);
-        box.setWindowTitle(trl::L("关于 BPLC STA Monitor"));
+        box.setWindowTitle(trl::L("关于 HPLC/RF STA Monitor"));
         box.setTextFormat(Qt::RichText);
         box.setText(
             QStringLiteral("<h3>%1 %2</h3>"
@@ -1164,7 +1164,7 @@ void MainWindow::on_error(const QString& e) {
 ///          恢复原标题与托盘名。
 void MainWindow::update_stat_title() {
     const QString base =
-        QStringLiteral("BPLC STA Monitor v%1").arg(kAppVersion);
+        QStringLiteral("HPLC/RF STA Monitor v%1").arg(kAppVersion);
     const stat_tiles::Sample& sample = m_stat_sample;
     // 停止采集后不把零帧率停在标题上:恢复原标题
     const bool running = m_capture && m_capture->is_running();
@@ -1176,7 +1176,7 @@ void MainWindow::update_stat_title() {
     if (windowTitle() != title) setWindowTitle(title);
     if (m_tray) {
         const QString tip = stat_tiles::format_tray_tooltip(
-            QStringLiteral("BPLC STA Monitor"), sample);
+            QStringLiteral("HPLC/RF STA Monitor"), sample);
         if (m_tray->toolTip() != tip) m_tray->setToolTip(tip);
     }
 }
@@ -1186,7 +1186,7 @@ void MainWindow::update_stat_title() {
 ///          notify_user 回退状态栏;关闭主窗口行为不变(不最小化到托盘)。
 void MainWindow::setup_tray() {
     m_tray = new QSystemTrayIcon(QIcon(QStringLiteral(":/icons/app.png")), this);
-    m_tray->setToolTip(QStringLiteral("BPLC STA Monitor"));
+    m_tray->setToolTip(QStringLiteral("HPLC/RF STA Monitor"));
     auto* menu = new QMenu(this);
     auto* act_show = menu->addAction(trl::L("显示主窗口"));
     connect(act_show, &QAction::triggered, this, [this]() {
@@ -1640,7 +1640,7 @@ struct I18nRegMainWindow {
         trl::register_en("帮助(&H)", "Help(&H)");
         trl::register_en("检查更新(&U)...", "Check for Updates(&U)...");
         trl::register_en("关于(&A)", "About(&A)");
-        trl::register_en("关于 BPLC STA Monitor", "About BPLC STA Monitor");
+        trl::register_en("关于 HPLC/RF STA Monitor", "About HPLC/RF STA Monitor");
         trl::register_en("BPLC/HRF 协议 STA 报文监控上位机(串口捕获 + 离线回放)。", "BPLC/HRF Protocol STA Packet Monitor (Serial Capture + Offline Replay).");
         trl::register_en("配置已保存(Ctrl+E 开始捕获)", "Settings saved (Ctrl+E to start capture)");
         trl::register_en("导入", "Import");

@@ -9,7 +9,7 @@ HTML="${IN%.md}.html"
 # md → html(优先 pandoc,回退 python-markdown)
 if command -v pandoc >/dev/null 2>&1; then
     pandoc "$IN" -f gfm -t html5 -s \
-        --metadata title="BPLC STA Monitor - Wireshark Plugin" -o "$HTML"
+        --metadata title="HPLC/RF STA Monitor - Wireshark Plugin" -o "$HTML"
 else
     python - "$IN" "$HTML" <<'PY'
 import sys, html

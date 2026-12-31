@@ -1,11 +1,11 @@
-# BPLC STA Monitor User Manual
+# HPLC/RF STA Monitor User Manual
 
 Applies to: `v2.6.0`  
 Platform: Windows
 
 ## 1. Overview
 
-BPLC STA Monitor is a Windows desktop application for monitoring BPLC/HRF (HPLC) STA frames. It can:
+HPLC/RF STA Monitor is a Windows desktop application for monitoring BPLC/HRF (HPLC) STA frames. It can:
 
 - Capture `0x3C ... 0x3E` frames from a live debug serial port.
 - Replay raw `.bin` files or raw hex text files.

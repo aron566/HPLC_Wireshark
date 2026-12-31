@@ -211,8 +211,8 @@ inline void ensure_default_file() {
     QDir().mkpath(QFileInfo(path).absolutePath());
     if (QFile::exists(path)) { migrate_ini_groups(path); return; }
     const QByteArray tmpl =
-        "; BPLC STA Monitor 配置文件(首次启动自动生成,删除后下次启动重建)\n"
-        "; BPLC STA Monitor configuration (auto-generated)\n"
+        "; HPLC/RF STA Monitor 配置文件(首次启动自动生成,删除后下次启动重建)\n"
+        "; HPLC/RF STA Monitor configuration (auto-generated)\n"
         "\n"
         "[app]\n"
         "; 语言:auto=跟随系统 / zh=中文 / en=English\n"

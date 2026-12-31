@@ -1,4 +1,4 @@
-﻿; BPLC STA Monitor 安装器(NSIS 3.x)
+﻿; HPLC/RF STA Monitor 安装器(NSIS 3.x)
 ; 特性:关闭运行中的程序 → 覆盖安装 → 开始菜单/桌面快捷方式 → 卸载器 → 界面语言跟随系统(中/英文)
 ; 用法:makensis /DVERSION=1.0.1 /DSRC=..\release installer.nsi
 ;       (SRC 相对路径以本 .nsi 所在目录为基;产物 BPLC_STA_Monitor_Setup_v<VERSION>.exe)
@@ -20,7 +20,7 @@ ${StrStr}
   !define SRC "..\release"
 !endif
 
-Name "BPLC STA Monitor v${VERSION}"
+Name "HPLC/RF STA Monitor v${VERSION}"
 OutFile "..\dist\BPLC_STA_Monitor_Setup_v${VERSION}.exe"
 ; per-user 安装:无需管理员,UAC 不打扰,静默升级(/S)可全自动
 InstallDir "$LOCALAPPDATA\Programs\BPLC_STA_Monitor"
@@ -31,7 +31,7 @@ SetCompressor /SOLID lzma
 CRCCheck on
 XPStyle on
 ; 安装向导左下角显示产品名,不用默认的安装器品牌字样
-BrandingText "BPLC STA Monitor"
+BrandingText "HPLC/RF STA Monitor"
 
 !define MUI_ICON "..\icons\app.ico"
 !define MUI_UNICON "..\icons\app.ico"
@@ -140,7 +140,7 @@ Section "$(SEC_MAIN_NAME)" SEC_MAIN
   File /oname=wireshark_support_plugins\Wireshark_Plugin_Manual_EN.pdf "${SRC}\wireshark_support_plugins\Wireshark_Plugin_Manual_EN.pdf"
   WriteRegStr HKCU "Software\BPLC_STA_Monitor" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor" \
-    "DisplayName" "BPLC STA Monitor"
+    "DisplayName" "HPLC/RF STA Monitor"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor" \
     "DisplayIcon" "$INSTDIR\BPLC_STA_Monitor.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor" \
@@ -151,15 +151,18 @@ Section "$(SEC_MAIN_NAME)" SEC_MAIN
     "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
-  CreateDirectory "$SMPROGRAMS\BPLC STA Monitor"
-  CreateShortcut "$SMPROGRAMS\BPLC STA Monitor\BPLC STA Monitor.lnk" \
+  ; 软件改名 HPLC/RF STA Monitor:清旧名快捷方式,避免升级后桌面/开始菜单双份
+  Delete "$DESKTOP\BPLC STA Monitor.lnk"
+  RMDir /r "$SMPROGRAMS\BPLC STA Monitor"
+  CreateDirectory "$SMPROGRAMS\HPLC/RF STA Monitor"
+  CreateShortcut "$SMPROGRAMS\HPLC/RF STA Monitor\HPLC/RF STA Monitor.lnk" \
     "$INSTDIR\BPLC_STA_Monitor.exe" "" "$INSTDIR\BPLC_STA_Monitor.exe" 0
   ; 卸载快捷方式固定英文名 Uninstall.lnk:不随安装语言变化,避免中英两机升级后残留两个;
   ; 兼容旧版:先删历史中文"卸载.lnk"(本分支早期版本创建过)
-  Delete "$SMPROGRAMS\BPLC STA Monitor\卸载.lnk"
-  CreateShortcut "$SMPROGRAMS\BPLC STA Monitor\Uninstall.lnk" \
+  Delete "$SMPROGRAMS\HPLC/RF STA Monitor\卸载.lnk"
+  CreateShortcut "$SMPROGRAMS\HPLC/RF STA Monitor\Uninstall.lnk" \
     "$INSTDIR\uninstall.exe"
-  CreateShortcut "$DESKTOP\BPLC STA Monitor.lnk" \
+  CreateShortcut "$DESKTOP\HPLC/RF STA Monitor.lnk" \
     "$INSTDIR\BPLC_STA_Monitor.exe" "" "$INSTDIR\BPLC_STA_Monitor.exe" 0
 SectionEnd
 
@@ -170,7 +173,9 @@ FunctionEnd
 
 Section "un.Uninstall"
   !insertmacro KILL_PRODUCT_PROCESSES
+  Delete "$DESKTOP\HPLC/RF STA Monitor.lnk"
   Delete "$DESKTOP\BPLC STA Monitor.lnk"
+  RMDir /r "$SMPROGRAMS\HPLC/RF STA Monitor"
   RMDir /r "$SMPROGRAMS\BPLC STA Monitor"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR"

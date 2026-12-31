@@ -1030,9 +1030,19 @@ int main(int argc, char* argv[]) {
         // 通知横幅取此)与 applicationDisplayName 均须为标题名
         wiring(read_source("BPLC_STA_Monitor.pro"),
                "BPLC_STA_Monitor.pro",
-               {"QMAKE_TARGET_DESCRIPTION = \"BPLC STA Monitor\""});
+               {"QMAKE_TARGET_PRODUCT = \"HPLC/RF STA Monitor\"",
+                "QMAKE_TARGET_DESCRIPTION = \"HPLC/RF STA Monitor\""});
         wiring(read_source("main.cpp"), "main.cpp",
-               {"setApplicationDisplayName("});
+               {"QStringLiteral(\"HPLC/RF STA Monitor\")"});
+        wiring(read_source("src/app/mainwindow.cpp"),
+               "src/app/mainwindow.cpp",
+               {"setWindowTitle(QStringLiteral(\"HPLC/RF STA Monitor v%1\")"});
+        wiring(read_source("docs/USER_MANUAL_zh-CN.md"),
+               "docs/USER_MANUAL_zh-CN.md",
+               {"# HPLC/RF STA Monitor"});
+        wiring(read_source("docs/USER_MANUAL_en.md"),
+               "docs/USER_MANUAL_en.md",
+               {"# HPLC/RF STA Monitor"});
         wiring(read_source("src/plugin/market/market_dialog.cpp"),
                "src/plugin/market/market_dialog.cpp",
                {"btn_icon(m_btn_restart, ToolbarIcon::Reload)",
