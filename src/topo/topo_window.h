@@ -12,7 +12,7 @@
 #include <QWidget>
 
 class QLabel;
-class QLineEdit;
+#include "historyedit.h"
 class QPushButton;
 class QTableView;
 class QStandardItemModel;
@@ -264,10 +264,10 @@ private:
     TopoGraphWidget*    m_graph;
     QTableView*         m_routes_table;
     QStandardItemModel* m_routes_model;
-    QLineEdit*          m_routes_filter;
+    HistoryLineEdit*    m_routes_filter;
     QTableView*         m_teimac_table;
     QStandardItemModel* m_teimac_model;
-    QLineEdit*          m_teimac_search;
+    HistoryLineEdit*    m_teimac_search;
     int m_teimac_col7_fit_width = -1; ///< TEI-MAC 表第 7 列手动适配宽度(>=0 时重建保持 Interactive 定宽;-1=未适配过,保持 Stretch)
     // 异常/冲突表(独立页签;与路由变更事件表分离)
     QTableView*         m_anom_table = nullptr;

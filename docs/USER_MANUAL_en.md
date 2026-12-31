@@ -141,7 +141,7 @@ Requirements and notes:
 | Export | Exports all frames as `.bin` or raw hex text |
 | Settings | Opens the communication, language, and theme settings dialog |
 | Topology | Opens the TOPO topology window (per-NID topology, route-change log) |
-| Display filter | Applies a filter expression to the frame list |
+| Display filter | Applies a filter expression to the frame list; Up/Down recalls applied filters (up to 10 per session, only the last survives restart), same for the goto-frame, TOPO search and plugin marketplace search boxes |
 
 Toolbar buttons show colorful multi-color font icons beside their labels (Start/Stop/Pause/Clear/Export/Settings/Topology/Auto fit/Apply/Goto, and the Update Now button when a new version is available); Pause shows an amber border and tint while active, disabled icons turn gray, and icon colors stay the same in dark and light themes.
 

@@ -5,6 +5,7 @@
 #include "appconfig.h"
 #include "i18n.h"
 #include "toolbaricons.h"
+#include "historyedit.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -351,6 +352,10 @@ struct I18nRegTopoWindow {
         trl::register_en("网络:", "Network:");
         trl::register_en("搜索 TEI / MAC…", "Search TEI / MAC…");
         trl::register_en("筛选(时间/类型/说明)…", "Filter (time/type/description)…");
+        trl::register_en("上下键回显搜索历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。",
+                         "Up/Down recalls search history (up to 10 per session, only the last survives restart); Enter records it.");
+        trl::register_en("上下键回显筛选历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。",
+                         "Up/Down recalls filter history (up to 10 per session, only the last survives restart); Enter records it.");
         trl::register_en("TEI → MAC 映射", "TEI → MAC mapping");
         trl::register_en("路由变更记录(关联确认/关联指示/关联汇总指示/代理变更请求/代理变更/发现列表/离线指示/CCO重启/STA重启/断电事件/上电事件)",
                          "Route change log (assoc conf / assoc ind / gather ind / proxy change req / proxy change / discover list / leave ind / CCO reboot / STA reboot / power off event / power on event)");
@@ -1388,8 +1393,14 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_graph = new TopoGraphWidget(this);
 
     // 右:TEI→MAC 表(搜索)
-    m_teimac_search = new QLineEdit(this);
+    m_teimac_search = new HistoryLineEdit(this);
     m_teimac_search->setPlaceholderText(trl::L("搜索 TEI / MAC…"));
+    m_teimac_search->setToolTip(trl::L("上下键回显搜索历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。"));
+    m_teimac_search->seed_history(appcfg::history_last(QStringLiteral("topo/teimac_search_last")));
+    m_teimac_search->set_on_commit([](const QString& v) {
+        appcfg::set_history_last(QStringLiteral("topo/teimac_search_last"), v);
+    });
+    m_teimac_search->commit_on_enter();
     connect(m_teimac_search, &QLineEdit::textChanged, this, &TopoWindow::on_teimac_search);
     m_teimac_model = new QStandardItemModel(this);
     m_teimac_table = new QTableView(this);
@@ -1419,8 +1430,14 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_teimac_table->viewport()->installEventFilter(this);  // 滚轮翻看
 
     // 底部:路由变更表(筛选)
-    m_routes_filter = new QLineEdit(this);
+    m_routes_filter = new HistoryLineEdit(this);
     m_routes_filter->setPlaceholderText(trl::L("筛选(时间/类型/说明)…"));
+    m_routes_filter->setToolTip(trl::L("上下键回显筛选历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。"));
+    m_routes_filter->seed_history(appcfg::history_last(QStringLiteral("topo/routes_filter_last")));
+    m_routes_filter->set_on_commit([](const QString& v) {
+        appcfg::set_history_last(QStringLiteral("topo/routes_filter_last"), v);
+    });
+    m_routes_filter->commit_on_enter();
     connect(m_routes_filter, &QLineEdit::textChanged, this, &TopoWindow::on_routes_filter);
     m_routes_model = new QStandardItemModel(this);
     m_routes_table = new QTableView(this);

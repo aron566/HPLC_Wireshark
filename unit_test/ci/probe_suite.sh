@@ -413,6 +413,13 @@ p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 +
     (cd "$d" && run toolbar-serial 120 ./toolbar_serial_probe) && OUT="$LOGD/toolbar-serial.out" \
         && has "toolbar_serial_probe: OK (62 checks, 0 failures)" && lacks "FAIL "
 }
+p_app_input_history_probe() {   # 过滤/跳转输入框历史:上限10/去重/草稿/上下键回显
+    build app/input-history-probe || return 1
+    local d; d=$(rundir input-history)
+    cp "$UT/app/input-history-probe/build/input_history_probe/input_history_probe" "$d/" || return 1
+    (cd "$d" && run input-history 60 ./input_history_probe) && OUT="$LOGD/input-history.out" \
+        && has "input_history_probe: OK (27 checks, 0 failures)" && lacks "FAIL "
+}
 p_app_pipeline_timeline_probe() {   # 流水线状态机 + 信道时间轴数据层/控件 + 百万帧聚合耗时
     build app/pipeline-timeline-probe || return 1
     local d; d=$(rundir pipeline-timeline)

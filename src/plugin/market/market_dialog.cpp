@@ -35,6 +35,8 @@
 #include <climits>
 
 #include "../../common/i18n.h"
+#include "../../common/historyedit.h"
+#include "../../app/appconfig.h"
 #include "../manager/plugin_manager.h"
 #include "../plugin_api/plugin_env.h"
 
@@ -46,6 +48,8 @@ struct I18nRegMarket {
     I18nRegMarket() {
         trl::register_en("插件市场", "Plugin Marketplace");
         trl::register_en("搜索插件", "Search plugins");
+        trl::register_en("上下键回显搜索历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。",
+                         "Up/Down recalls search history (up to 10 per session, only the last survives restart); Enter records it.");
         trl::register_en("%1 个插件", "%1 plugins");
         trl::register_en("全部", "All");
         trl::register_en("已安装", "Installed");
@@ -256,8 +260,14 @@ void PluginMarketDialog::setup_ui() {
 
     // 顶栏:搜索 + 过滤
     auto* top = new QHBoxLayout();
-    m_search = new QLineEdit(this);
+    m_search = new HistoryLineEdit(this);
     m_search->setPlaceholderText(trl::L("搜索插件"));
+    m_search->setToolTip(trl::L("上下键回显搜索历史(运行期最多 10 条,重启只保留最后一条),回车记入历史。"));
+    m_search->seed_history(appcfg::history_last(QStringLiteral("plugin/search_last")));
+    m_search->set_on_commit([](const QString& v) {
+        appcfg::set_history_last(QStringLiteral("plugin/search_last"), v);
+    });
+    m_search->commit_on_enter();
     m_search->setClearButtonEnabled(true);
     connect(m_search, &QLineEdit::textChanged, this,
             &PluginMarketDialog::on_search_changed);

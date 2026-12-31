@@ -16,7 +16,7 @@
 class QCheckBox;
 class QComboBox;
 class QLabel;
-class QLineEdit;
+#include "../../common/historyedit.h"
 class QListWidget;
 class QListWidgetItem;
 class QPushButton;
@@ -91,7 +91,7 @@ private:
     QMap<QString, QLabel*> m_badge_labels;
     QString                m_current_name;
 
-    QLineEdit*   m_search = nullptr;
+    HistoryLineEdit* m_search = nullptr;
     QComboBox*   m_filter = nullptr;
     QListWidget* m_list = nullptr;
     QLabel*      m_status = nullptr;

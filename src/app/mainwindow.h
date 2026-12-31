@@ -30,7 +30,7 @@ class QComboBox;
 class UpdateMirrorResolver;
 class QToolBar;
 class QToolButton;
-class QLineEdit;
+#include "historyedit.h"
 class QLabel;
 class QTableView;
 class QTreeWidget;
@@ -163,9 +163,9 @@ private:
     UpdateMirrorResolver* m_mirror_resolver = nullptr; ///< 更新下载加速解析器(每次检查重建,防并发链重叠)
     QString        m_last_check_url;   ///< 本次检查实际使用的清单地址(可能带代理前缀)
     bool           m_check_silent = true; ///< 本次检查是否静默(启动自动检查)
-    QLineEdit*     m_edt_filter;
+    HistoryLineEdit* m_edt_filter;  ///< 显示过滤器输入框(上下键历史回显)
     QToolButton*   m_btn_apply_filter;
-    QLineEdit*     m_edt_goto;   ///< 跳转帧序号输入框(应用按钮右侧)
+    HistoryLineEdit* m_edt_goto;   ///< 跳转帧序号输入框(应用按钮右侧)
     QToolButton*   m_btn_goto;   ///< 跳转按钮
 
     QSplitter*     m_splitter_main;
