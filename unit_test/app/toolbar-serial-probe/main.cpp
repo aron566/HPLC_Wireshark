@@ -50,6 +50,7 @@
 #include "frame_wrap_launcher.h"
 #include "mcp_launcher.h"
 #include "serialwatch.h"
+#include "statistics.h"
 #include "theme.h"
 #include "toolbaricons.h"
 
@@ -1284,6 +1285,34 @@ int main(int argc, char* argv[]) {
         check(read_src("src/app/app_theme.cpp").contains(
                   QStringLiteral("QFrame#hudControlCard")),
               "global qss has hud card theme rule");
+    }
+
+    // ---- 状态栏总数口径:MSDU 完整数是已计帧子集,不进总数。
+    //      复刻实测数:分项合计 2457、MSDU 347,旧口径 Total 2804 ----
+    {
+        FrameStatistics stats;
+        using Key = FrameStatistics::Key;
+        stats.increment(Key::KEY_BEACON_HPLC, 1000);
+        stats.increment(Key::KEY_SOF_HPLC, 1000);
+        stats.increment(Key::KEY_ACK_HPLC, 300);
+        stats.increment(Key::KEY_COORD_HPLC, 100);
+        stats.increment(Key::KEY_DROPPED, 57);
+        stats.increment(Key::KEY_MSDU_COMPLETE, 347);
+        check(stats.total() == 2457,
+              "status total excludes msdu-complete subset");
+        check(FrameStatistics::total_of(stats.snapshot()) == 2457,
+              "status total_of snapshot excludes msdu-complete subset");
+        stats.increment(Key::KEY_OTHER, 3);
+        check(stats.total() == 2460,
+              "status total still counts other frames");
+        QFile f(QStringLiteral(BPLC_REPO_DIR "/src/app/mainwindow.cpp"));
+        const QString mw = f.open(QIODevice::ReadOnly | QIODevice::Text)
+            ? QString::fromUtf8(f.readAll()) : QString();
+        check(mw.contains(QStringLiteral(
+                  "FrameStatistics::total_of(snap)")),
+              "status bar total uses shared total_of wiring");
+        check(!mw.contains(QStringLiteral("total += it.value()")),
+              "status bar no raw snapshot sum double counting msdu");
     }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",

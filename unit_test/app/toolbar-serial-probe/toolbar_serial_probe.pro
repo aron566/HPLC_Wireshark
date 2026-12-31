@@ -10,18 +10,20 @@ TEMPLATE = app
 
 REPO = $$PWD/../../..
 DEFINES += BPLC_REPO_DIR=\\\"$$REPO\\\"
-INCLUDEPATH += $$REPO/src/app $$REPO/src/common
+INCLUDEPATH += $$REPO/src/app $$REPO/src/common $$REPO/src/protocol
 HEADERS += $$REPO/src/app/theme.h \
            $$REPO/src/app/toolbaricons.h \
            $$REPO/src/app/serialwatch.h \
            $$REPO/src/app/mcp_launcher.h \
-           $$REPO/src/app/frame_wrap_launcher.h
+           $$REPO/src/app/frame_wrap_launcher.h \
+           $$REPO/src/protocol/statistics.h
 SOURCES += main.cpp \
            $$REPO/src/app/app_theme.cpp \
            $$REPO/src/app/toolbaricons.cpp \
            $$REPO/src/app/mcp_launcher.cpp \
            $$REPO/src/app/frame_wrap_launcher.cpp \
-           $$REPO/src/common/i18n.cpp
+           $$REPO/src/common/i18n.cpp \
+           $$REPO/src/protocol/statistics.cpp
 RESOURCES += $$REPO/src/app/toolbaricons.qrc \
              $$REPO/src/app/qdarkstyle/darkstyle.qrc
 # Qlementine 主题(qlementine-dark/light)与主程序同走 3rdparty pri

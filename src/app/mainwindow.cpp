@@ -1294,8 +1294,8 @@ void MainWindow::refresh_status_bar() {
     auto snap = stats->snapshot();
     using Key = FrameStatistics::Key;
     auto v = [&](Key k) { return snap.value(int(k), 0); };
-    int total = 0;
-    for (auto it = snap.begin(); it != snap.end(); ++it) total += it.value();
+    // 总数与分项同源同刻:MSDU 是已计帧子集,不进总数(见 statistics.h)
+    const qint64 total = FrameStatistics::total_of(snap);
     m_status_right->setText(QString(
         "Total: %1  |  BEACON: %2  SOF: %3  ACK: %4  COORD: %5  |  Drop: %6  |  MSDU: %7")
         .arg(total)
