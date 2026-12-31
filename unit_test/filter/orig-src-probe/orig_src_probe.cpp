@@ -679,11 +679,12 @@ int main(int argc, char** argv) {
             ack(kProtocolGw2026, 1, 5),        // 3: GW2026 same
             ack(kProtocolGw2022, 5, 7),        // 4: STA-STA, no level -> *
             ack(kProtocolGw2022, 0, 1),        // 5: src invalid -> *
-            ack(kProtocolGw2022, 5, 0xFFF),    // 6: dst broadcast -> *
-            ack(kProtocolGw2022, 5, 5),        // 7: src == dst -> *
+            ack(kProtocolGw2022, 1, 0xFFF),    // 6: dst broadcast (src=CCO)-> *
+            ack(kProtocolGw2022, 1, 1),        // 7: src == dst (both CCO) -> *
             ack(kProtocolGw2022, 5, 1, 1),     // 8: ext type != 0 -> *
-            ack(kProtocolNw2021, 0, 1),        // 9: NW ack unchanged -> *
+            ack(kProtocolNw2021, 5, 1),        // 9: NW ack unchanged -> *
             dropped,                           // 10: dropped -> *
+            ack(kProtocolGw2022, 0xFFFF, 1),   // 11: src invalid sentinel -> *
         });
         modelH.set_display_filter(QString());
         const auto dirH = [&](int row) {
@@ -700,6 +701,7 @@ int main(int argc, char** argv) {
         check(dirH(8) == QStringLiteral("*"), "dir GW ack ext type unknown");
         check(dirH(9) == QStringLiteral("*"), "dir NW ack unchanged");
         check(dirH(10) == QStringLiteral("*"), "dir GW ack dropped unknown");
+        check(dirH(11) == QStringLiteral("*"), "dir GW ack src invalid sentinel unknown");
     }
 
     std::printf("RESULT: %s (%d failures)\n", g_fails == 0 ? "ALL PASS" : "FAIL", g_fails);

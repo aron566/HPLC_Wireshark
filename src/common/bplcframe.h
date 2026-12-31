@@ -680,6 +680,13 @@ inline bool is_relay_frame(const PacketEntry& e) {
             && !cco_initiated);
 }
 
+/// @brief TEI 是否为可用的站点标识(非 0、非广播、非无效哨兵)
+/// @details 与拓扑帧动画同一口径(src/topo/topo_input.cpp 原 valid_tei),
+///          供 Dir 判定与动画共用,避免两处各写一份条件而口径漂移。
+inline bool is_valid_tei(quint16 tei) {
+    return tei != 0 && tei != kTeiInvalid && tei != kTeiBroadcast;
+}
+
 /// @brief Dir 列显示(界面列表 COL_DIR 与 CSV 导出共用):
 ///        广播报文(目的 TEI=0xFFF 且发送类型非单播)按 广播方向+剩余跳数 指示
 ///        ↓[R]N→ / ↑[R]N→ / [R]N→,方向未知/保留→*(中继→*R;广播中继且剩余跳数已知>1→RN→)
@@ -729,11 +736,12 @@ inline QString dir_display(const PacketEntry& e) {
             || (e.protocol & ~kProtocolPluginBit) == kProtocolGw2026)) {
         const quint16 src = e.mpdu.src_tei;
         const quint16 dst = e.mpdu.dst_tei;
-        if (src != 0 && dst != 0 && src != kTeiBroadcast
-            && dst != kTeiBroadcast && src != dst) {
+        if (is_valid_tei(src) && is_valid_tei(dst) && src != dst) {
             if (dst == kTeiCco) return QStringLiteral("\u2191");
             if (src == kTeiCco) return QStringLiteral("\u2193");
         }
+        // ACK 是本跳确认(与 topo_input 同口径,那里 is_relay 恒 false),
+        // 不标 R:故此处直接返回 *,不追加下面的 merged_relay 后缀。
         return QStringLiteral("*");
     }
     if (!e.accepted || !e.msdu.present || e.msdu.simple_head)
