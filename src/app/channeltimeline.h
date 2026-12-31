@@ -504,7 +504,7 @@ public:
         std::size_t used = 0;
         {
             const std::size_t back_cap = n > 0 ? cap / 2 : std::max<std::size_t>(1, cap / 2);
-            const SlotPeriod* near[kSlotLookBack];
+            const SlotPeriod* lookback[kSlotLookBack];
             std::size_t nb = 0;
             const auto mp = m_max_slot_period.find(nid);
             const qint64 reach = mp == m_max_slot_period.end() ? 0 : mp->second;
@@ -512,9 +512,9 @@ public:
             for (std::size_t k = 0; it != list.begin() && k < kSlotLookBack && nb < back_cap; ++k) {
                 --it;
                 if (it->global_start < begin - reach) break;
-                if (it->global_end > begin) near[nb++] = &*it;
+                if (it->global_end > begin) lookback[nb++] = &*it;
             }
-            for (std::size_t i = nb; i-- > 0;) { fn(*near[i]); ++used; }
+            for (std::size_t i = nb; i-- > 0;) { fn(*lookback[i]); ++used; }
             r.total += nb;
         }
         r.total += n;
