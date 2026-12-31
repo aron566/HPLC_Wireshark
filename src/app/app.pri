@@ -43,7 +43,7 @@ SOURCES += \
     $$PWD/updatemirror.cpp \
     $$PWD/mcp_launcher.cpp \
     $$PWD/frame_wrap_launcher.cpp \
-    $$PWD/theme.cpp \
+    $$PWD/app_theme.cpp \
     $$PWD/toolbaricons.cpp \
     $$PWD/serialportwatcher.cpp \
     $$PWD/channeltimeline.cpp

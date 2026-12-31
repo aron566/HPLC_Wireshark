@@ -70,7 +70,7 @@ CONFIG(crash_crashpad)|CONFIG(crash_sentry) {
 # QsLog 轻量日志库(文件轮转 + 调试输出)
 include(3rdparty/qslog/QsLog.pri)
 # Qlementine 现代风格库(MIT):qlementine-dark/light 主题
-# (src/app/theme.cpp),静态编入,带 Inter/Roboto Mono 字体资源
+# (src/app/app_theme.cpp),静态编入,带 Inter/Roboto Mono 字体资源
 include(3rdparty/qlementine/qlementine.pri)
 
 # ---- 自有模块(src/,按底层到顶层顺序)----

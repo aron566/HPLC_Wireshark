@@ -17,7 +17,7 @@ HEADERS += $$REPO/src/app/theme.h \
            $$REPO/src/app/mcp_launcher.h \
            $$REPO/src/app/frame_wrap_launcher.h
 SOURCES += main.cpp \
-           $$REPO/src/app/theme.cpp \
+           $$REPO/src/app/app_theme.cpp \
            $$REPO/src/app/toolbaricons.cpp \
            $$REPO/src/app/mcp_launcher.cpp \
            $$REPO/src/app/frame_wrap_launcher.cpp \

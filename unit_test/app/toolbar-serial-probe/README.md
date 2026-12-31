@@ -2,7 +2,7 @@
 
 工具栏/菜单栏彩色多色字体图标(`src/app/toolbaricons.*`,Material Icons 子集字体
 分层叠色)、串口拔插差集/防抖纯逻辑(`src/app/serialwatch.h`)与主题控件面
-(`src/app/theme.cpp` 深浅 QSS 与 Qlementine 深/浅主题)的回归探针。
+(`src/app/app_theme.cpp` 深浅 QSS 与 Qlementine 深/浅主题)的回归探针。
 
 覆盖分三档,勿混读:
 
