@@ -1,0 +1,12 @@
+<RCC>
+    <qresource prefix="/fontawesome">
+        <file alias="fa-solid-subset.ttf">fa-solid-subset.ttf</file>
+        <file alias="icons/chevron-down.png">icons/chevron-down.png</file>
+        <file alias="icons/chevron-down-active.png">icons/chevron-down-active.png</file>
+        <file alias="icons/check.png">icons/check.png</file>
+        <file alias="icons/filter.png">icons/filter.png</file>
+        <file alias="icons/search.png">icons/search.png</file>
+        <file alias="icons/xmark.png">icons/xmark.png</file>
+        <file alias="LICENSE-FontAwesome.txt">LICENSE-FontAwesome.txt</file>
+    </qresource>
+</RCC>
