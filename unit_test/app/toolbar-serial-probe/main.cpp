@@ -37,6 +37,8 @@
 #include <QHBoxLayout>
 #include <QFile>
 #include <QMouseEvent>
+#include <QPainterPath>
+#include <QRegion>
 #include <cmath>
 #include <cstdio>
 
@@ -1209,13 +1211,19 @@ int main(int argc, char* argv[]) {
         auto* card = new QFrame(&parent, Qt::Popup);
         card->setObjectName(QStringLiteral("hudControlCard"));
         card->setFrameShape(QFrame::StyledPanel);
+        // 复刻真实 HudControlCard:透明底加半径 12 圆角遮罩裁四角
+        card->resize(240, 140);
+        {
+            QPainterPath path;
+            path.addRoundedRect(QRectF(card->rect()), 12, 12);
+            card->setMask(QRegion(path.toFillPolygon().toPolygon()));
+        }
         auto* lay = new QVBoxLayout(card);
         auto* title = new QLabel(QString::fromUtf8("HUD 设置"), card);
         title->setProperty("cardTitle", true);
         lay->addWidget(title);
         lay->addWidget(new QCheckBox(QStringLiteral("HUD"), card));
         lay->addWidget(new QCheckBox(QStringLiteral("HUD MAC"), card));
-        card->resize(240, 140);
         const struct { const char* name; bool dark; } card_themes[] = {
             {"dark", true}, {"light", false},
             {"qlementine-dark", true}, {"qlementine-light", false},
@@ -1240,6 +1248,19 @@ int main(int argc, char* argv[]) {
                                  - bg.lightness()) > 60)
                         ++strong;
             check(strong > 20, "hud settings card title contrasts with bg");
+            // 圆角:遮罩四角外、中心与边中点内(grab 不受遮罩影响,
+            // 故量遮罩几何;真实屏幕四角透出下层)
+            const QRegion mask = card->mask();
+            check(!mask.contains(QPoint(0, 0))
+                      && !mask.contains(QPoint(card->width() - 1, 0))
+                      && !mask.contains(QPoint(0, card->height() - 1))
+                      && !mask.contains(QPoint(card->width() - 1,
+                                               card->height() - 1))
+                      && mask.contains(QPoint(card->width() / 2,
+                                              card->height() / 2)),
+                  "hud settings card corners rounded clear");
+            check(img.pixelColor(card->width() / 2, 2).alpha() > 200,
+                  "hud settings card top edge painted");
             card->hide();
             app.processEvents();
         }
@@ -1253,8 +1274,11 @@ int main(int argc, char* argv[]) {
         };
         const QString topo_src = read_src("src/topo/topo_window.cpp");
         check(topo_src.contains(QStringLiteral(
-                  "hud_card->setFrameShape(QFrame::StyledPanel)")),
-              "hud card real wiring is StyledPanel frame");
+                  "auto* hud_card = new HudControlCard(this)")),
+              "hud card real wiring is rounded card class");
+        check(topo_src.contains(QStringLiteral("WA_TranslucentBackground"))
+                  && topo_src.contains(QStringLiteral("addRoundedRect")),
+              "hud card rounded mask wiring present");
         check(!topo_src.contains(QStringLiteral("hud_card->setStyleSheet")),
               "hud card has no own stylesheet freezing palette");
         check(read_src("src/app/app_theme.cpp").contains(

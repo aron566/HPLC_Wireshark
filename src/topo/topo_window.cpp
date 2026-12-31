@@ -37,6 +37,9 @@
 #include <QToolButton>
 #include <QToolTip>
 #include <QPointer>
+#include <QRegion>
+#include <QResizeEvent>
+#include <QPaintEvent>
 #include <QThreadPool>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -112,6 +115,36 @@ private:
         if (!cur_cols.isEmpty()) rows << cur_cols.join(QStringLiteral("\t"));
         QApplication::clipboard()->setText(rows.join(QStringLiteral("\n")));
         return true;
+    }
+};
+
+/// @brief HUD 设置弹出卡片:顶层弹出窗默认方形不透明,QSS 圆角外
+///        四角仍露方角底。设透明底加圆角遮罩裁四角,底色边框仍由
+///        全局 QSS / Qlementine 样式绘制跟随主题,内容内边距大于
+///        半径不被裁切。半径 12 与圆角方块容器一致。
+class HudControlCard : public QFrame {
+public:
+    explicit HudControlCard(QWidget* parent = nullptr)
+        : QFrame(parent, Qt::Popup) {
+        setAttribute(Qt::WA_TranslucentBackground);
+        setFrameShape(QFrame::StyledPanel);
+    }
+protected:
+    // 透明底下样式不再填卡面(实测抓图卡面全透只剩文字),自绘
+    // 圆角面:底色取调色板 Base、边框取 Mid,四主题均跟随。
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(palette().color(QPalette::Mid), 1));
+        painter.setBrush(palette().color(QPalette::Base));
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5),
+                                12, 12);
+    }
+    void resizeEvent(QResizeEvent* event) override {
+        QFrame::resizeEvent(event);
+        QPainterPath path;
+        path.addRoundedRect(QRectF(rect()), 12, 12);
+        setMask(QRegion(path.toFillPolygon().toPolygon()));
     }
 };
 
@@ -2112,9 +2145,8 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     // 主题后冻结在旧主题(实测深色下卡片仍白底、文字近乎不可见)。
     // 深/浅主题底色边框圆角由全局 QSS 的 #hudControlCard 规则给,
     // Qlementine 全局 QSS 清空时由其样式按 StyledPanel 自绘跟随。
-    auto* hud_card = new QFrame(this, Qt::Popup);
+    auto* hud_card = new HudControlCard(this);
     hud_card->setObjectName(QStringLiteral("hudControlCard"));
-    hud_card->setFrameShape(QFrame::StyledPanel);
     auto* card_lay = new QVBoxLayout(hud_card);
     card_lay->setContentsMargins(12, 10, 12, 10);
     card_lay->setSpacing(8);

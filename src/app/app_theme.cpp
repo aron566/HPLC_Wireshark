@@ -676,7 +676,7 @@ QLabel[cardTitle="true"] { background: transparent; font-weight: bold; padding: 
 QFrame#hudControlCard {
   background-color: @CARD@;
   border: 1px solid @BORDER@;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 /* 三条横带本身是原生横带不圆,只去状态栏条目方框边 */
 QStatusBar::item { border: none; }
