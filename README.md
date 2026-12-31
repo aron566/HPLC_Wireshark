@@ -134,7 +134,7 @@ hplc & beacon          HPLC 信标(排除 HRF)
    多 PB 报文每块 Header/Body/CRC24 均逐块可点
 4. **检查更新**:菜单 `帮助 → 检查更新`,更新清单地址见
    `config.ini` 的 `app/update_url`(默认指向 GitHub
-   `aron566/HPLC_Wireshark` 仓库 `main` 分支的 `update.json`,当前版本 2.0.0)。
+   `aron566/HPLC_Wireshark` 仓库 `main` 分支的 `update.json`,当前版本 2.6.0)。
    检查前会按出口 IP 区域自动选路:中国 IP 时从 `app/mirror_list`
    镜像前缀中探活选第一个可用者,清单与安装包下载同走该代理,探活
    失败自动回退直连;`app/mirror_mode` 可设 `auto`(默认)/
