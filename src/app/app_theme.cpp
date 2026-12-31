@@ -441,22 +441,32 @@ QAbstractScrollArea {
 /* 表头同属滚动区域子类,但它已在表格内边距之内,再加内边距会压扁表头行高 */
 QHeaderView { padding: 0; }
 QGroupBox {
+  background: transparent;
   border: 1px solid @BORDER@;
   border-radius: 12px;
   margin-top: 10px;
   padding: 6px 8px 8px 8px;
 }
 QGroupBox::title {
+  background: transparent;
   subcontrol-origin: margin;
   left: 10px;
   padding: 0 4px;
 }
 QTabWidget::pane {
+  background: transparent;
   border: 1px solid @BORDER@;
   border-radius: 12px;
   top: -1px;
   padding: 4px;
 }
+/* 深色上游给选中页签面板写边框色底,压回透明透出所在面 */
+QTabWidget::pane:selected { background: transparent; }
+/* 堆叠容器/分割器本体透明:上游底色/边框会在卡面上成暗块/暗线,
+   块间间隙应露窗口底色 */
+QStackedWidget { background: transparent; border: none; }
+QSplitter { background: transparent; }
+QDialogButtonBox { background: transparent; }
 QTabBar::tab {
   background-color: @BTN@;
   border: 1px solid @BORDER@;
@@ -545,6 +555,7 @@ QDockWidget::title {
   padding: 3px 8px;
 }
 QProgressBar {
+  background: transparent;
   border: 1px solid @BORDER@;
   border-radius: 6px;
   text-align: center;
@@ -655,9 +666,48 @@ QHeaderView::up-arrow {
   image: url(:/qss_icons/dark/rc/arrow_up@IND@.png);
   width: 10px; height: 10px;
 }
-/* 复选/单选本体透明:深色上游给本体写窗口底色,在卡面/分组框上
-   成一条更暗的黑带(HUD 设置卡实测);透出所在面色 */
-QCheckBox, QRadioButton { background: transparent; }
+/* 本体透明清扫:深色上游 QWidget/QLabel/QCheckBox/QRadioButton/
+   QSlider 等给本体写窗口底色,在卡面/分组框上成一条更暗的黑带
+   (HUD 设置卡复选行、透明度滑杆与齿轮图标标签实测);一律透出
+   所在面色。禁用伪状态特异性更高,须同写,否则禁用时黑带回来。
+   带 panelTitle/panelNote/canvasFrame 属性的标签规则特异性更高,
+   不受此行影响 */
+QLabel, QLabel:disabled,
+QCheckBox, QCheckBox:disabled,
+QRadioButton, QRadioButton:disabled,
+QSlider, QSlider:disabled, QDial { background: transparent; }
+/* 滑杆轨道/已填段/把手随主题变量走(深色与上游同档,浅色此前
+   回落 Fusion 原生与圆角面不搭);本体透明只透轨道上下空白 */
+QSlider::groove:horizontal {
+  background: @BORDER@; border: none; height: 4px; border-radius: 2px;
+}
+QSlider::groove:vertical {
+  background: @BORDER@; border: none; width: 4px; border-radius: 2px;
+}
+QSlider::sub-page:horizontal {
+  background: @ACCENT@; border: none; height: 4px; border-radius: 2px;
+}
+QSlider::add-page:vertical {
+  background: @ACCENT@; border: none; width: 4px; border-radius: 2px;
+}
+QSlider::add-page:horizontal {
+  background: @BORDER@; border: none; height: 4px; border-radius: 2px;
+}
+QSlider::sub-page:vertical {
+  background: @BORDER@; border: none; width: 4px; border-radius: 2px;
+}
+QSlider::sub-page:horizontal:disabled,
+QSlider::add-page:vertical:disabled { background: @DISABLED@; }
+QSlider::handle:horizontal {
+  background: @DISABLED@; border: 1px solid @BORDER@;
+  width: 8px; height: 8px; margin: -8px 0; border-radius: 4px;
+}
+QSlider::handle:vertical {
+  background: @DISABLED@; border: 1px solid @BORDER@;
+  width: 8px; height: 8px; margin: 0 -8px; border-radius: 4px;
+}
+QSlider::handle:hover { background: @ACCENT@; border-color: @ACCENT@; }
+QSlider::handle:disabled { background: @BORDER@; }
 /* 复选/单选指示器:浅色 Fusion 未勾选白底白框不可见(白卡上只剩
    文字),与菜单指示器同口径借深色指示器图,@IND@ 浅色取 _pressed
    深一档保对比;深色与上游同图,只抬半径 */

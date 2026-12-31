@@ -26,6 +26,7 @@
 #include <QDateTimeEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QSlider>
 #include <QToolButton>
 #include <QToolBar>
 #include <QLineEdit>
@@ -1234,7 +1235,7 @@ int main(int argc, char* argv[]) {
         card->setObjectName(QStringLiteral("hudControlCard"));
         card->setFrameShape(QFrame::StyledPanel);
         // 复刻真实 HudControlCard:透明底加半径 12 圆角遮罩裁四角
-        card->resize(240, 140);
+        card->resize(240, 190);
         {
             QPainterPath path;
             path.addRoundedRect(QRectF(card->rect()), 12, 12);
@@ -1249,6 +1250,22 @@ int main(int argc, char* argv[]) {
         lay->addWidget(hud_cb);
         auto* hud_mac_cb = new QCheckBox(QStringLiteral("HUD MAC"), card);
         lay->addWidget(hud_mac_cb);
+        // 复刻真实透明度行:齿轮图标标签 + 滑杆 + 数值框
+        auto* opacity_row = new QHBoxLayout();
+        auto* gear_lab = new QLabel(card);
+        QPixmap gear_px(18, 18);
+        gear_px.fill(Qt::transparent);
+        gear_lab->setPixmap(gear_px);
+        opacity_row->addWidget(gear_lab);
+        auto* opacity_slider = new QSlider(Qt::Horizontal, card);
+        opacity_slider->setRange(30, 100);
+        opacity_slider->setValue(67);
+        opacity_row->addWidget(opacity_slider);
+        auto* opacity_spin = new QSpinBox(card);
+        opacity_spin->setRange(30, 100);
+        opacity_spin->setValue(67);
+        opacity_row->addWidget(opacity_spin);
+        lay->addLayout(opacity_row);
         const struct { const char* name; bool dark; } card_themes[] = {
             {"dark", true}, {"light", false},
             {"qlementine-dark", true}, {"qlementine-light", false},
@@ -1291,8 +1308,30 @@ int main(int argc, char* argv[]) {
                         cr.right() - 2, cr.center().y());
                     rows_clear = rows_clear && row == bg;
                 }
+                // 滑杆轨道上下空白与齿轮图标标签角部同理:
+                // 本体透明透出卡面,不得露窗口底色黑带
+                const QRect sr(opacity_slider->mapTo(card, QPoint(0, 0)),
+                               opacity_slider->size());
+                const QRect gr(gear_lab->mapTo(card, QPoint(0, 0)),
+                               gear_lab->size());
+                rows_clear = rows_clear
+                    && img.pixelColor(sr.left() + 4, sr.top() + 1) == bg
+                    && img.pixelColor(sr.left() + 4, sr.bottom() - 1) == bg
+                    && img.pixelColor(gr.topLeft() + QPoint(1, 1)) == bg;
                 check(rows_clear,
-                      "dark hud card checkbox rows show card bg, no black band");
+                      "dark hud card checkbox/slider/gear rows show card bg, no black band");
+                // 禁用态伪状态特异性更高:HUD 关时滑杆/标签禁用,
+                // 黑带不得回来
+                opacity_slider->setEnabled(false);
+                gear_lab->setEnabled(false);
+                app.processEvents();
+                const QImage img_dis = card->grab().toImage();
+                check(img_dis.pixelColor(sr.left() + 4, sr.top() + 1) == bg
+                          && img_dis.pixelColor(gr.topLeft() + QPoint(1, 1)) == bg,
+                      "dark hud card disabled slider/gear show card bg");
+                opacity_slider->setEnabled(true);
+                gear_lab->setEnabled(true);
+                app.processEvents();
             }
             if (QString::fromLatin1(ct.name) == QLatin1String("light")) {
                 // 浅色白卡上复选指示器须有框:勾选/未勾选左端
@@ -1308,6 +1347,15 @@ int main(int argc, char* argv[]) {
                     check(ink > 10,
                           "light hud card checkbox indicator visible");
                 }
+                // 浅色滑杆轨道/把手须可见(主题变量色,不回落原生)
+                const QRect sr(opacity_slider->mapTo(card, QPoint(0, 0)),
+                               opacity_slider->size());
+                int ink = 0;
+                for (int y = sr.top(); y < sr.bottom(); ++y)
+                    for (int x = sr.left(); x < sr.right(); ++x)
+                        if (img.pixelColor(x, y).lightness() < 200)
+                            ++ink;
+                check(ink > 20, "light hud card slider groove/handle visible");
             }
             // 圆角:遮罩四角外、中心与边中点内(grab 不受遮罩影响,
             // 故量遮罩几何;真实屏幕四角透出下层)
