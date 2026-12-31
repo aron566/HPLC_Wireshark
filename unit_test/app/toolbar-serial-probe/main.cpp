@@ -1040,8 +1040,8 @@ int main(int argc, char* argv[]) {
                 "connect(m_list->verticalScrollBar(), &QScrollBar::valueChanged",
                 "m_list->installEventFilter(this)",
                 "f.setPixelSize(f.pixelSize() + 6)"});
-        wiring(read_source("src/app/theme.cpp"),
-               "src/app/theme.cpp",
+        wiring(read_source("src/app/app_theme.cpp"),
+               "src/app/app_theme.cpp",
                {"self->styleHint(QStyle::SH_UnderlineShortcut, item, widget)",
                 "checked_bg(!light)",
                 "checked_bg(true).name()",
@@ -1049,7 +1049,11 @@ int main(int argc, char* argv[]) {
         wiring(read_source("src/topo/topo_window.cpp"),
                "src/topo/topo_window.cpp",
                {"state->nodes.constFind(a)",
-                "topo_anim::neighbor_order_less("});
+                "topo_anim::neighbor_order_less(",
+                "m_nid_combo->addItem(toolbar_icons::icon(ToolbarIcon::Topology)",
+                "m_nid_combo->setMinimumWidth(need)",
+                "hudControlCard",
+                "toolbar_icons::render(ToolbarIcon::Settings, 16)"});
         wiring(read_source("src/plugin/app_integration/plugin_panels.cpp"),
                "src/plugin/app_integration/plugin_panels.cpp",
                {"stats_icon->setPixmap(toolbar_icons::render(ToolbarIcon::PluginPanel, 18))",

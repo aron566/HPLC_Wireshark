@@ -34,6 +34,7 @@
 #include <QTableView>
 #include <QTabWidget>
 #include <QTimer>
+#include <QToolButton>
 #include <QToolTip>
 #include <QPointer>
 #include <QThreadPool>
@@ -381,8 +382,11 @@ struct HudEntry {
 /// @param entries 已截取的在途动画(入队顺序,至多 5 条)
 /// @param total 在途动画总数(>entries.size() 时显示 +N 条)
 /// @param opacity_percent 面板不透明度%(30..100,描边/分隔线/轨道随之缩放)
+/// @param light_bg 画布是否浅色(浅色浅灰底深字,深色深底浅字)
 void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
-                       int opacity_percent) {
+                       int opacity_percent, bool light_bg) {
+    const topo_anim::HudPalette pal = topo_anim::hud_palette(light_bg);
+    auto with_alpha = [](QColor c, int alpha) { c.setAlpha(alpha); return c; };
     if (entries.isEmpty()) return;
     bool any_mac = false;
     for (const HudEntry& e : entries)
@@ -397,17 +401,18 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
     p.save();
     p.resetTransform();
     p.setRenderHint(QPainter::Antialiasing, true);
-    // 面板底与描边(与深色主题一致,不透明度可调,低时透出下层节点)
-    p.setPen(QPen(QColor(51, 61, 74,
-                         topo_anim::hud_scaled_alpha(160, opacity_percent)), 1.0));
-    p.setBrush(QColor(26, 32, 38, topo_anim::hud_panel_alpha(opacity_percent)));
+    // 面板底与描边(随主题深浅,不透明度可调,低时透出下层节点;
+    // 浅色为浅灰低半透明底)
+    p.setPen(QPen(with_alpha(pal.border,
+                             topo_anim::hud_scaled_alpha(160, opacity_percent)), 1.0));
+    p.setBrush(with_alpha(pal.panel, topo_anim::hud_panel_alpha(opacity_percent)));
     p.drawRoundedRect(box, 6.0, 6.0);
 
     QFont f = p.font();
     f.setPixelSize(11);
     f.setBold(true);
     p.setFont(f);
-    p.setPen(QColor(186, 200, 214));
+    p.setPen(pal.title);
     p.drawText(QRectF(box.left() + 12, box.top() + 4, w - 24, 16),
                Qt::AlignLeft | Qt::AlignVCenter,
                trl::L("帧动画 · %1 条在途").arg(total));
@@ -418,8 +423,8 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
         const qreal t = qBound(0.0, e.t, 1.0);
         const qreal y = box.top() + title_h + row_h * i;
         if (i > 0) {  // 条间分隔线
-            p.setPen(QPen(QColor(43, 56, 70,
-                                 topo_anim::hud_scaled_alpha(170, opacity_percent)), 1.0));
+            p.setPen(QPen(with_alpha(pal.separator,
+                                     topo_anim::hud_scaled_alpha(170, opacity_percent)), 1.0));
             p.drawLine(QPointF(box.left() + 12, y), QPointF(box.right() - 12, y));
         }
         // 源 → 目的(×N)
@@ -440,21 +445,21 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
         const QString src = tei_label(ev.src_tei);
         const QString dst = tei_label(ev.dst_tei);
         const QRectF row(box.left() + 12, y + 3, w - 24, 16);
-        p.setPen(QColor(250, 197, 46));
+        p.setPen(pal.src);
         p.drawText(row, Qt::AlignLeft | Qt::AlignVCenter, src);
         qreal x = row.left() + p.fontMetrics().horizontalAdvance(src);
-        p.setPen(QColor(170, 190, 210));
+        p.setPen(pal.meta);
         p.drawText(QRectF(x + 5, row.top(), 18, 16),
                    Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("\u2192"));
         x += 23;
-        p.setPen(QColor(77, 163, 232));
+        p.setPen(pal.dst);
         p.drawText(QRectF(x, row.top(), row.right() - x, 16),
                    Qt::AlignLeft | Qt::AlignVCenter, dst);
         x += p.fontMetrics().horizontalAdvance(dst);
         if (e.merged_count > 1) {
             f.setPixelSize(11);
             p.setFont(f);
-            p.setPen(QColor(186, 200, 214));
+            p.setPen(pal.title);
             p.drawText(QRectF(x + 5, row.top(), 36, 16),
                        Qt::AlignLeft | Qt::AlignVCenter,
                        QStringLiteral("\u00d7%1").arg(e.merged_count));
@@ -469,7 +474,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
                     topo_anim::hud_band_text(ev.channel, ev.channel_valid));
         if (ev.frame_time_valid && ev.frame_duration_us > 0)
             meta << QStringLiteral("%1 ms").arg(ev.frame_duration_us / 1000.0, 0, 'f', 1);
-        p.setPen(QColor(198, 212, 226));
+        p.setPen(pal.meta);
         p.drawText(row, Qt::AlignRight | Qt::AlignVCenter,
                    meta.join(QStringLiteral(" \u00b7 ")));
 
@@ -487,7 +492,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
                         ? trl::L("全部收对") : QString();
             const qreal detail_w = detail.isEmpty() ? 0.0
                 : p.fontMetrics().horizontalAdvance(detail) + 8.0;
-            p.setPen(QColor(140, 220, 170));
+            p.setPen(pal.label);
             const QString label = p.fontMetrics().elidedText(
                 ev.frame_label, Qt::ElideRight, int(w - 24 - detail_w));
             p.drawText(QRectF(box.left() + 12, y + 19, w - 24 - detail_w, 14),
@@ -496,7 +501,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
                 f.setPixelSize(10);
                 f.setBold(false);
                 p.setFont(f);
-                p.setPen(QColor(170, 190, 210));
+                p.setPen(pal.meta);
                 p.drawText(QRectF(box.left() + 12, y + 19, w - 24, 14),
                            Qt::AlignRight | Qt::AlignVCenter, detail);
             }
@@ -507,7 +512,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
             f.setPixelSize(10);
             f.setBold(false);
             p.setFont(f);
-            p.setPen(QColor(170, 190, 210));
+            p.setPen(pal.meta);
             // 广播无目的 MAC、节点未学到 MAC 时只显有的一侧,不留空箭头
             QStringList macs;
             if (!e.src_mac.isEmpty()) macs << e.src_mac;
@@ -521,8 +526,8 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
         const qreal bar_y = y + (any_mac ? 57 : 41);
         const QRectF bar(box.left() + 12, bar_y, w - 24 - 42, 4);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(43, 56, 70,
-                          topo_anim::hud_scaled_alpha(170, opacity_percent)));
+        p.setBrush(with_alpha(pal.track,
+                              topo_anim::hud_scaled_alpha(170, opacity_percent)));
         p.drawRoundedRect(bar, 2.0, 2.0);
         const QColor bar_color = (ev.kind == TopoFrameAnimKind::Ack)
             ? (ev.ack_outcome == TopoAckOutcome::PbFailed
@@ -535,7 +540,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
                               2.0, 2.0);
         f.setPixelSize(11);
         p.setFont(f);
-        p.setPen(QColor(198, 212, 226));
+        p.setPen(pal.meta);
         p.drawText(QRectF(bar.right() + 4, bar_y - 6, 38, 16),
                    Qt::AlignRight | Qt::AlignVCenter,
                    QStringLiteral("%1%").arg(int(t * 100.0)));
@@ -544,7 +549,7 @@ void draw_progress_hud(QPainter& p, const QVector<HudEntry>& entries, int total,
         f.setPixelSize(11);
         f.setBold(false);
         p.setFont(f);
-        p.setPen(QColor(186, 200, 214));
+        p.setPen(pal.title);
         p.drawText(QRectF(box.left() + 12, box.bottom() - footer_h, w - 24, 16),
                    Qt::AlignLeft | Qt::AlignVCenter,
                    trl::L("+%1 条").arg(overflow));
@@ -607,7 +612,6 @@ enum class HistoryRole {
 struct I18nRegTopoWindow {
     I18nRegTopoWindow() {
         trl::register_en("拓扑图 TOPO", "Topology TOPO");
-        trl::register_en("网络:", "Network:");
         trl::register_en("搜索 TEI / MAC…", "Search TEI / MAC…");
         trl::register_en("筛选(时间/类型/说明)…", "Filter (time/type/description)…");
         trl::register_en("TEI → MAC 映射", "TEI → MAC mapping");
@@ -689,10 +693,8 @@ struct I18nRegTopoWindow {
         trl::register_en("回到实时", "Back to Live");
         trl::register_en("已暂停", "Paused");
         trl::register_en("适应视图", "Fit view");
-        trl::register_en("布局:", "Layout:");
         trl::register_en("层次布局", "Hierarchy");
         trl::register_en("星形布局", "Star");
-        trl::register_en("动画效果:", "Animation:");
         trl::register_en("关", "Off");
         trl::register_en("光子(载波)", "Photon (carrier)");
         trl::register_en("蜜蜂(无线)", "Bee (wireless)");
@@ -706,9 +708,11 @@ struct I18nRegTopoWindow {
                          "Frame animation progress HUD: stacked in-flight frame source/destination and progress at the top-left of the canvas");
         trl::register_en("HUD 中显示源/目的 MAC 地址",
                          "Show source/destination MAC addresses in the HUD");
-        trl::register_en("HUD 透明度:", "HUD opacity:");
         trl::register_en("HUD", "HUD");
         trl::register_en("HUD MAC", "HUD MAC");
+        trl::register_en("HUD 设置", "HUD settings");
+        trl::register_en("网络:选择要显示的网络(NID/CCO/首次识别)",
+                         "Network: choose the network to show (NID/CCO/first seen)");
         trl::register_en("有 PB 没收对", "Some PBs failed");
         trl::register_en("全部收对", "All PBs OK");
         trl::register_en("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)",
@@ -1580,7 +1584,8 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
             draw_arrival_ring(p, to, t, bee_color, node_w, node_h);
     }
     // 进度 HUD:画布左上角堆叠,屏幕坐标绘制(不随缩放平移)
-    draw_progress_hud(p, hud_entries, hud_total, m_hud_opacity_percent);
+    draw_progress_hud(p, hud_entries, hud_total, m_hud_opacity_percent,
+                      palette().base().color().lightness() > 128);
     // ACK 没收对红叉徽标:接收节点右上角,停留约 1.5s 后段淡出
     for (const auto& b : m_badges.visible(now_ms)) {
         auto it = m_pos.constFind(b.tei);
@@ -1923,8 +1928,13 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
 
     // 总布局:顶部下拉 + 中央分割 + 底部表
     auto* top_lay = new QHBoxLayout();
-    top_lay->addWidget(new QLabel(trl::L("网络:"), this));
-    top_lay->addWidget(m_nid_combo, 1);
+    top_lay->setSpacing(4);
+    // 网络下拉:条目带拓扑字体图标,宽度按最长标签定(refresh_nids
+    // 同步 minimumWidth),网络号完整显示不被右侧控件挤截断;
+    // 不再占一格「网络:」文字标签,提示走 tooltip
+    m_nid_combo->setToolTip(trl::L("网络:选择要显示的网络(NID/CCO/首次识别)"));
+    m_nid_combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    top_lay->addWidget(m_nid_combo);
     // 历史回放调试:模式标签 + 回到实时按钮
     m_mode_label = new QLabel(trl::L("实时"), this);
     m_mode_label->setStyleSheet(QStringLiteral("QLabel { color: palette(highlight); font-weight: bold; }"));
@@ -1947,7 +1957,8 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     top_lay->addWidget(m_btn_live);
     // 一键适应视图:缩小/拖拽后找回整张拓扑图;同时让本窗口各表列宽按内容重排一次
     auto* btn_fit = new QPushButton(toolbar_icons::icon(ToolbarIcon::AutoFit),
-                                    trl::L("适应视图"), this);
+                                    QString(), this);
+    btn_fit->setAccessibleName(trl::L("适应视图"));
     btn_fit->setToolTip(trl::L("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配"));
     connect(btn_fit, &QPushButton::clicked, this, [this] {
         m_graph->fit_view();
@@ -1955,7 +1966,6 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     top_lay->addWidget(btn_fit);
     // 布局风格选择(层次/星形)与帧动画开关,写入 config.ini [topo] 段
-    top_lay->addWidget(new QLabel(trl::L("布局:"), this));
     m_layout_combo = new QComboBox(this);
     m_layout_combo->addItem(toolbar_icons::icon(ToolbarIcon::Topology),
                             trl::L("层次布局"),
@@ -1985,7 +1995,6 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
         m_graph->fit_view();
     });
     top_lay->addWidget(m_layout_combo);
-    top_lay->addWidget(new QLabel(trl::L("动画效果:"), this));
     m_anim_combo = new QComboBox(this);
     m_anim_combo->setToolTip(trl::L("动画效果可选关/蜜蜂(无线)/光子(载波)/蜜蜂+光子:按媒介分派,无线帧蜜蜂沿弧线飞行(速度不变)、父子载波帧光点沿网络连线快速移动,非父子载波帧蜜蜂飞向目的(站点间可向邻居发),中继转发带R徽标,广播喇叭(信标与网间协调算广播),ACK 没收对红叉,南网 ACK 按同链路帧长预留窗配对飞回;播放中缩放平移动画随节点跟随"));
     m_anim_combo->addItem(trl::L("关"),
@@ -2035,17 +2044,22 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_hud_mac_check->setEnabled(m_hud_check->isChecked());
     // HUD 面板不透明度滑杆+数值框(30%–100%,默认 67%),持久化同段;
     // 滑杆拖动中 valueChanged 逐值触发,面板立即跟随重绘,不等松开
-    m_hud_opacity_label = new QLabel(trl::L("HUD 透明度:"), this);
+    m_hud_opacity_label = new QLabel(this);
+    m_hud_opacity_label->setPixmap(
+        toolbar_icons::render(ToolbarIcon::Settings, 16));
+    m_hud_opacity_label->setToolTip(
+        trl::L("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)"));
     m_hud_opacity_slider = new QSlider(Qt::Horizontal, this);
     m_hud_opacity_slider->setRange(topo_anim::kHudOpacityMinPercent,
                                    topo_anim::kHudOpacityMaxPercent);
-    m_hud_opacity_slider->setFixedWidth(90);
+    m_hud_opacity_slider->setFixedWidth(120);
     m_hud_opacity_slider->setToolTip(
         trl::L("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)"));
     m_hud_opacity_spin = new QSpinBox(this);
     m_hud_opacity_spin->setRange(topo_anim::kHudOpacityMinPercent,
                                  topo_anim::kHudOpacityMaxPercent);
     m_hud_opacity_spin->setSuffix(QStringLiteral("%"));
+    m_hud_opacity_spin->setFixedWidth(58);
     m_hud_opacity_spin->setToolTip(
         trl::L("HUD 面板不透明度(30%–100%,文字与进度条保持不透明)"));
     m_hud_opacity_spin->setValue(topo_anim::clamp_hud_opacity_percent(
@@ -2092,11 +2106,47 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
         m_graph->set_hud_show_mac(on);
         appcfg::settings().setValue(QStringLiteral("topo/frame_hud_mac"), on);
     });
-    top_lay->addWidget(m_hud_check);
-    top_lay->addWidget(m_hud_mac_check);
-    top_lay->addWidget(m_hud_opacity_label);
-    top_lay->addWidget(m_hud_opacity_slider);
-    top_lay->addWidget(m_hud_opacity_spin);
+    // HUD 控制收进弹出卡片:工具栏只留一个图标按钮,点开卡片含
+    // 面板开关/MAC 开关/透明度滑杆,不常占工具栏宽度
+    auto* hud_card = new QWidget(this, Qt::Popup);
+    hud_card->setObjectName(QStringLiteral("hudControlCard"));
+    hud_card->setStyleSheet(QStringLiteral(
+        "#hudControlCard { background: palette(window);"
+        " border: 1px solid palette(mid); border-radius: 8px; }"));
+    auto* card_lay = new QVBoxLayout(hud_card);
+    card_lay->setContentsMargins(12, 10, 12, 10);
+    card_lay->setSpacing(8);
+    auto* card_title = new QLabel(trl::L("HUD 设置"), hud_card);
+    card_title->setProperty("cardTitle", true);
+    card_lay->addWidget(card_title);
+    card_lay->addWidget(m_hud_check);
+    card_lay->addWidget(m_hud_mac_check);
+    auto* opacity_row = new QHBoxLayout();
+    opacity_row->setSpacing(6);
+    opacity_row->addWidget(m_hud_opacity_label);
+    opacity_row->addWidget(m_hud_opacity_slider);
+    opacity_row->addWidget(m_hud_opacity_spin);
+    card_lay->addLayout(opacity_row);
+    auto* hud_btn = new QToolButton(this);
+    hud_btn->setIcon(toolbar_icons::icon(ToolbarIcon::Timeline));
+    hud_btn->setToolTip(trl::L("HUD 设置"));
+    hud_btn->setAccessibleName(trl::L("HUD 设置"));
+    connect(hud_btn, &QToolButton::clicked, this, [hud_card, hud_btn] {
+        if (hud_card->isVisible()) {
+            hud_card->hide();
+            return;
+        }
+        hud_card->adjustSize();
+        const QPoint below = hud_btn->mapToGlobal(
+            QPoint(0, hud_btn->height() + 4));
+        hud_card->move(qMax(0, below.x() + hud_btn->width()
+                                   - hud_card->width()),
+                       below.y());
+        hud_card->show();
+        hud_card->raise();
+    });
+    top_lay->addStretch(1);
+    top_lay->addWidget(hud_btn);
 
     // 底部状态栏:各层级节点数(与在网汇总同源刷新,见 update_count_label)
     m_level_label = new QLabel(trl::L("层级节点数：—"), this);
@@ -2198,8 +2248,23 @@ void TopoWindow::refresh_nids() {
         m_nid_combo->blockSignals(true);
         m_nid_combo->clear();
         for (const auto& it : want)
-            m_nid_combo->addItem(it.label, it.nid);
+            m_nid_combo->addItem(toolbar_icons::icon(ToolbarIcon::Topology),
+                                 it.label, it.nid);
         m_nid_combo->blockSignals(false);
+    }
+
+    // 下拉宽度按最长标签定:图标 18 + 文字 + 箭头/内边距,网络号
+    // 完整显示;弹层同宽。无条目时回落默认宽。
+    {
+        int text_w = 0;
+        const QFontMetrics fm(m_nid_combo->font());
+        for (const auto& it : want)
+            text_w = qMax(text_w, fm.horizontalAdvance(it.label));
+        const int need = text_w > 0 ? text_w + 18 + 36 : 160;
+        if (m_nid_combo->minimumWidth() != need)
+            m_nid_combo->setMinimumWidth(need);
+        if (m_nid_combo->view())
+            m_nid_combo->view()->setMinimumWidth(need);
     }
 
     // 3) 无条件强制显示当前 NID（唯一真相 = m_current_nid）

@@ -923,6 +923,20 @@ void test_hud() {
               && bare_ev[0].msdu_detail.isEmpty(),
           "hud frame label falls back to mpdu type");
     // 频段占位显星号:无值(裸导入无媒介头)不显占位 0,真频段 0 照显
+    // 面板配色随主题:浅色浅灰底深字,深色深底浅字,强调色浅色加深
+    const auto pal_light = topo_anim::hud_palette(true);
+    const auto pal_dark = topo_anim::hud_palette(false);
+    check(pal_light.panel.lightness() > 200
+              && pal_light.title.lightness() < 100
+              && pal_light.meta.lightness() < 120,
+          "hud palette light gray panel dark text");
+    check(pal_dark.panel.lightness() < 60
+              && pal_dark.title.lightness() > 150,
+          "hud palette dark panel light text");
+    check(pal_light.src.lightness() < pal_dark.src.lightness()
+              && pal_light.dst.lightness() < pal_dark.dst.lightness()
+              && pal_light.label.lightness() < pal_dark.label.lightness(),
+          "hud palette light accents darkened for contrast");
     check(topo_anim::hud_band_text(0, false) == QStringLiteral("*"),
           "hud band placeholder star");
     check(topo_anim::hud_band_text(0, true) == QStringLiteral("0")
