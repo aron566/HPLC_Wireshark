@@ -7,6 +7,7 @@
 #ifndef BPLC_APP_THEME_H
 #define BPLC_APP_THEME_H
 
+#include <QColor>
 #include <QString>
 
 namespace theme {
@@ -17,6 +18,10 @@ QString resolve_auto();
 /// @brief 主题值解析后是否为深色(dark/qlementine-dark 为深,
 ///        light/qlementine-light 为浅,auto 按系统;未知值按 auto)
 bool is_dark(const QString& name);
+
+/// @brief 当前主题下 HUD 弹出卡片的自绘颜色
+QColor hud_card_background_color();
+QColor hud_card_border_color();
 
 /// @brief 应用主题到整个应用
 /// @param name "dark" / "light" / "qlementine-dark" / "qlementine-light" /

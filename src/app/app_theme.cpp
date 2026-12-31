@@ -32,6 +32,9 @@
 
 namespace {
 
+QColor g_hud_card_background;
+QColor g_hud_card_border;
+
 /// @brief 选中/勾选底色单源:QSS @CHECKED@ 与菜单栏代理样式共用,
 ///        不再两处各写一份十六进制(改色只改这里)
 QColor checked_bg(bool dark) {
@@ -793,6 +796,14 @@ QString dark_qss() {
 
 namespace theme {
 
+QColor hud_card_background_color() {
+    return g_hud_card_background;
+}
+
+QColor hud_card_border_color() {
+    return g_hud_card_border;
+}
+
 /// @brief 当前系统深浅色(dark/light);QStyleHints 不可用时回落 light
 QString resolve_auto() {
     if (QGuiApplication::styleHints() &&
@@ -838,7 +849,10 @@ void apply(const QString& name) {
         app->setStyleSheet(QString());
         app->setStyle(style);
         style->setTheme(qtheme);
-        app->setPalette(style->standardPalette());
+        const QPalette palette = style->standardPalette();
+        app->setPalette(palette);
+        g_hud_card_background = palette.color(QPalette::Base);
+        g_hud_card_border = palette.color(QPalette::Mid);
         return;
     }
 
@@ -856,11 +870,15 @@ void apply(const QString& name) {
 
     if (light) {
         // 浅色:调色板统一底色 + 现代圆角覆盖层(不写死控件底色)
+        g_hud_card_background = QColor(Qt::white);
+        g_hud_card_border = QColor(0xD6, 0xDA, 0xE0);
         app->setPalette(light_palette());
         app->setStyleSheet(modern_rounded_qss(false));
         return;
     }
     // 深色:QDarkStyleSheet + 暗色调色板(兜底 qss 未覆盖的控件底色)
+    g_hud_card_background = QColor(0x21, 0x2E, 0x3B);
+    g_hud_card_border = QColor(0x45, 0x53, 0x64);
     app->setPalette(dark_palette());
     const QString qss = dark_qss();
     if (qss.isEmpty()) {

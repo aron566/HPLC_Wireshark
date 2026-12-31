@@ -2,6 +2,7 @@
 /// @brief 拓扑独立窗口实现(层次拓扑图 + 路由变更表 + TEI→MAC 表)
 #include "topo_window.h"
 #include "topo_hud_palette.h"
+#include "app_theme.h"
 #include <climits>
 #include "appconfig.h"
 #include "i18n.h"
@@ -132,12 +133,17 @@ public:
     }
 protected:
     // 透明底下样式不再填卡面(实测抓图卡面全透只剩文字),自绘
-    // 圆角面:底色取调色板 Base、边框取 Mid,四主题均跟随。
+    // 圆角面:直接取主题卡片色,不能用 Base (暗色 Base 是窗口底色)。
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(palette().color(QPalette::Mid), 1));
-        painter.setBrush(palette().color(QPalette::Base));
+        const QColor border = theme::hud_card_border_color();
+        const QColor background = theme::hud_card_background_color();
+        painter.setPen(QPen(
+            border.isValid() ? border : palette().color(QPalette::Mid), 1));
+        painter.setBrush(background.isValid()
+                             ? background
+                             : palette().color(QPalette::Base));
         painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5),
                                 12, 12);
     }

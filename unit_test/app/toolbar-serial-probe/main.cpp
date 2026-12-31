@@ -1257,10 +1257,17 @@ int main(int argc, char* argv[]) {
             const QImage img = card->grab().toImage();
             const QColor bg = img.pixelColor(card->width() - 6,
                                              card->height() - 6);
+            const QColor card_bg = theme::hud_card_background_color();
             std::printf("hud card %s bg=%s\n", ct.name,
                         qPrintable(bg.name()));
             check((bg.lightness() < 128) == ct.dark,
                   "hud settings card bg follows theme");
+            if (QString::fromLatin1(ct.name) == QLatin1String("dark"))
+                check(card_bg == QColor(0x21, 0x2E, 0x3B),
+                      "dark HUD card uses dedicated card background");
+            if (QString::fromLatin1(ct.name) == QLatin1String("light"))
+                check(card_bg == QColor(Qt::white),
+                      "light HUD card uses dedicated card background");
             const QRect r(title->mapTo(card, QPoint(0, 0)), title->size());
             int strong = 0;
             for (int y = r.top(); y < r.bottom(); ++y)
@@ -1300,6 +1307,11 @@ int main(int argc, char* argv[]) {
         check(topo_src.contains(QStringLiteral("WA_TranslucentBackground"))
                   && topo_src.contains(QStringLiteral("addRoundedRect")),
               "hud card rounded mask wiring present");
+        check(topo_src.contains(QStringLiteral(
+                  "theme::hud_card_background_color()"))
+                  && topo_src.contains(QStringLiteral(
+                      "theme::hud_card_border_color()")),
+              "hud card painter uses theme-specific card colors");
         check(!topo_src.contains(QStringLiteral("hud_card->setStyleSheet")),
               "hud card has no own stylesheet freezing palette");
         check(read_src("src/app/app_theme.cpp").contains(
