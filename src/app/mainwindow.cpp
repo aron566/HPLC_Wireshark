@@ -17,6 +17,7 @@
 #include "mcp_launcher.h"
 #include "frame_wrap_launcher.h"
 #include "toolbaricons.h"
+#include "historyedit.h"
 #include "pipelinewidget.h"
 #include "stattiles.h"
 #include "phy_timing.h"
@@ -208,6 +209,14 @@ MainWindow::MainWindow(QWidget* parent)
         m_edt_filter->setText(saved_filter);
         m_model->set_display_filter(saved_filter);
     }
+    // 历史种子:持久化只存最后一条,更早的运行期历史重启后失效
+    if (m_edt_filter) m_edt_filter->seed_history(saved_filter);
+    if (m_edt_goto) {
+        m_edt_goto->seed_history(appcfg::history_last(QStringLiteral("app/goto_last")));
+        m_edt_goto->set_on_commit([](const QString& v) {
+            appcfg::set_history_last(QStringLiteral("app/goto_last"), v);
+        });
+    }
 
     // 启动时按配置自动检查更新(静默:无新版本不弹窗,有新版本显示"立即更新"按钮)
     if (appcfg::auto_check()) {
@@ -285,9 +294,9 @@ void MainWindow::build_ui() {
     m_toolbar->addWidget(btn_autofit);
     m_toolbar->addSeparator();
     m_toolbar->addWidget(new QLabel(trl::L("  显示过滤器:"), m_toolbar));
-    m_edt_filter = new QLineEdit(m_toolbar);
+    m_edt_filter = new HistoryLineEdit(m_toolbar);
     m_edt_filter->setPlaceholderText(trl::L("Beacon | sta-3 | f:万年历 | msg:Assoc | f+:calendar ..."));
-    m_edt_filter->setToolTip(trl::L("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。"));
+    m_edt_filter->setToolTip(trl::L("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。上下键回显应用历史(运行期最多 10 条,重启只保留最后一条)。"));
     m_edt_filter->setMinimumWidth(180);
     m_toolbar->addWidget(m_edt_filter);
     m_btn_apply_filter = new QToolButton(m_toolbar);
@@ -296,8 +305,9 @@ void MainWindow::build_ui() {
     m_toolbar->addWidget(m_btn_apply_filter);
     // 跳转帧序号:输入序号回车/点击跳转,直接定位到该帧(应用按钮右侧)
     m_toolbar->addWidget(new QLabel(trl::L("  跳转帧:"), m_toolbar));
-    m_edt_goto = new QLineEdit(m_toolbar);
+    m_edt_goto = new HistoryLineEdit(m_toolbar);
     m_edt_goto->setPlaceholderText(trl::L("帧序号"));
+    m_edt_goto->setToolTip(trl::L("输入帧序号回车跳转;上下键回显跳转历史(运行期最多 10 条,重启只保留最后一条)。"));
     m_edt_goto->setMinimumWidth(70);
     m_toolbar->addWidget(m_edt_goto);
     m_btn_goto = new QToolButton(m_toolbar);
@@ -838,6 +848,7 @@ void MainWindow::start_file_import(const QString& path) {
 }
 
 void MainWindow::on_apply_filter() {
+    m_edt_filter->record_current();  // 历史入栈(运行期上限 10 条,持久化只存最后一条)
     const QString expr = m_edt_filter->text().trimmed();
     m_model->set_display_filter(expr);
     appcfg::set_filter(expr);              // 记忆到 config.ini,下次启动恢复
@@ -851,6 +862,7 @@ void MainWindow::on_goto() {
         m_status_left->setText(trl::L("跳转帧序号无效"));
         return;
     }
+    m_edt_goto->record_current();  // 历史入栈(运行期上限 10 条)
     jump_packet_to_frame(idx);
 }
 
@@ -1595,8 +1607,10 @@ struct I18nRegMainWindow {
         trl::register_en("导出...", "Export...");
         trl::register_en("分析(&A)", "Analyze(&A)");
         trl::register_en("应用显示过滤器", "Apply Display Filter");
-        trl::register_en("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。",
-                         "Plain terms search summary columns; f:/msg: search field/message names (zh or en), f+: substring or name. Names are normalized; [0] or bit widths do not match names.");
+        trl::register_en("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。上下键回显应用历史(运行期最多 10 条,重启只保留最后一条)。",
+                         "Plain terms search summary columns; f:/msg: search field/message names (zh or en), f+: substring or name. Names are normalized; [0] or bit widths do not match names. Up/Down recalls applied filters (up to 10 per session, only the last survives restart).");
+        trl::register_en("输入帧序号回车跳转;上下键回显跳转历史(运行期最多 10 条,重启只保留最后一条)。",
+                         "Type a frame index and press Enter to jump; Up/Down recalls jump history (up to 10 per session, only the last survives restart).");
         trl::register_en("Beacon | sta-3 | f:万年历 | msg:Assoc | f+:calendar ...",
                          "Beacon | sta-3 | f:calendar | msg:Assoc | f+:calendar ...");
         trl::register_en("帮助(&H)", "Help(&H)");
@@ -1762,6 +1776,7 @@ void MainWindow::load_plugin_dirs(const QStringList& dirs) {
 
 void MainWindow::on_open_plugin_market() {
     PluginMarketDialog dlg(this);
+    dlg.set_search_history(m_market_search_history);
     // 更新/卸载删除旧目录前,先释放两套加载路径的文件占用:
     // 进程内引擎同步卸载 + PluginManager 停掉全部 host 子进程
     // (旧版只卸进程内那份,host 仍映射 DLL → Windows 删不掉旧版目录)
@@ -1778,6 +1793,8 @@ void MainWindow::on_open_plugin_market() {
     };
     dlg.set_reload_cb(reload_all);
     dlg.exec();
+    // 历史在对话框关闭后才回写;对话框开着时主窗口被关闭则本次搜索历史不落盘(影响可忽略)
+    m_market_search_history = dlg.search_history();
     // 市场内安装/卸载后重新加载全部插件(两套路径),使变更即时生效
     reload_all();
 }
