@@ -422,7 +422,9 @@ p_app_input_history_probe() {   # 过滤/跳转输入框历史:上限10/去重/�
     grep -qF 'm_teimac_search->commit_on_enter()' "$REPO/src/topo/topo_window.cpp" || return 1
     grep -qF 'm_routes_filter->commit_on_enter()' "$REPO/src/topo/topo_window.cpp" || return 1
     grep -qF 'm_search->commit_on_enter()' "$REPO/src/plugin/market/market_dialog.cpp" || return 1
-    grep -qF 'setAutoDefault(false)' "$REPO/src/plugin/market/market_dialog.cpp" || return 1
+    # setup_ui 末尾循环(关全部既有按钮)+ 两处动态按钮,少一处即回车误触发默认按钮
+    grep -qF 'for (auto* b : findChildren<QPushButton*>()) b->setAutoDefault(false);' "$REPO/src/plugin/market/market_dialog.cpp" || return 1
+    [ "$(grep -cF 'setAutoDefault(false)' "$REPO/src/plugin/market/market_dialog.cpp")" -ge 3 ] || return 1
     build app/input-history-probe || return 1
     local d; d=$(rundir input-history)
     cp "$UT/app/input-history-probe/build/input_history_probe/input_history_probe" "$d/" || return 1

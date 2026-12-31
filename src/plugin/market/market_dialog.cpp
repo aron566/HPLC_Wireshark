@@ -246,6 +246,7 @@ void PluginMarketDialog::set_reload_cb(std::function<void()> cb) {
 }
 
 void PluginMarketDialog::set_search_history(const QStringList& entries) {
+    // 空列表不注入:保留构造函数里的持久化种子(首次打开不丢种子),非漏 clear
     if (m_search && !entries.isEmpty()) m_search->seed_history_entries(entries);
 }
 

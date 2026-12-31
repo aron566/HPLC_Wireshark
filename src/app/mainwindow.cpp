@@ -1793,6 +1793,7 @@ void MainWindow::on_open_plugin_market() {
     };
     dlg.set_reload_cb(reload_all);
     dlg.exec();
+    // 历史在对话框关闭后才回写;对话框开着时主窗口被关闭则本次搜索历史不落盘(影响可忽略)
     m_market_search_history = dlg.search_history();
     // 市场内安装/卸载后重新加载全部插件(两套路径),使变更即时生效
     reload_all();
