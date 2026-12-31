@@ -655,6 +655,9 @@ QHeaderView::up-arrow {
   image: url(:/qss_icons/dark/rc/arrow_up@IND@.png);
   width: 10px; height: 10px;
 }
+/* 复选/单选本体透明:深色上游给本体写窗口底色,在卡面/分组框上
+   成一条更暗的黑带(HUD 设置卡实测);透出所在面色 */
+QCheckBox, QRadioButton { background: transparent; }
 /* 复选/单选指示器:浅色 Fusion 未勾选白底白框不可见(白卡上只剩
    文字),与菜单指示器同口径借深色指示器图,@IND@ 浅色取 _pressed
    深一档保对比;深色与上游同图,只抬半径 */

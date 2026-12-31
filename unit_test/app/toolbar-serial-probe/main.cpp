@@ -1280,6 +1280,20 @@ int main(int argc, char* argv[]) {
                                  - bg.lightness()) > 60)
                         ++strong;
             check(strong > 20, "hud settings card title contrasts with bg");
+            if (QString::fromLatin1(ct.name) == QLatin1String("dark")) {
+                // 深色卡上复选行不得露上游窗口底色黑带:行右端
+                // 空白处像素须与卡面同色(本体透明透出卡面)
+                bool rows_clear = true;
+                for (QCheckBox* cb : {hud_cb, hud_mac_cb}) {
+                    const QRect cr(cb->mapTo(card, QPoint(0, 0)),
+                                   cb->size());
+                    const QColor row = img.pixelColor(
+                        cr.right() - 2, cr.center().y());
+                    rows_clear = rows_clear && row == bg;
+                }
+                check(rows_clear,
+                      "dark hud card checkbox rows show card bg, no black band");
+            }
             if (QString::fromLatin1(ct.name) == QLatin1String("light")) {
                 // 浅色白卡上复选指示器须有框:勾选/未勾选左端
                 // 指示器区均须有非白像素(此前 Fusion 白底白框)
