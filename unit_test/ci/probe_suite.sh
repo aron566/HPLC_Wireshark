@@ -399,6 +399,14 @@ p_wireshark_lua_gw2026_app_payload_probe() {   # Lua app_spec 与 C++ 同 golden
 p_wireshark_lua_lang_path_test() {   # Wireshark Lua 插件语言文件路径 + system_is_chinese(不需要 Wireshark)
     run lang-path 120 bash "$UT/wireshark-lua/lang-path-test/run.sh" && has "RESULT: ALL PASS (81/81 passed, 0 failures)"
 }
+p_protocol_common_phy_timing_probe() {   # 载波物理层帧时序(phy_timing.h):常数/FC 表/TMI 公式 + 合成帧口径 + 入库抓包核对
+    build protocol-common/phy-timing-probe || return 1
+    local d; d=$(rundir phy-timing)
+    cp "$UT/protocol-common/phy-timing-probe/build/phy_timing_probe" "$d/" || return 1
+    (cd "$d" && run phy-timing 180 ./phy_timing_probe "$(np "$REPO")") \
+        && OUT="$LOGD/phy-timing.out" \
+        && has "RESULT: ALL PASS (85 pass, 0 fail)" && lacks "FAIL:"
+}
 p_topo_topo_anim_probe() {   # 拓扑帧动画纯逻辑:ACK 归一/采样合并/星形布局/弧线/帧分类
     build topo/topo-anim-probe || return 1
     local d; d=$(rundir topo-anim)
