@@ -790,7 +790,7 @@ void MainWindow::on_clear() {
 
 void MainWindow::on_export() {
     // 格式选择 + 后台流式导出见 ExportService;导出期间 on_flush_buffer 暂停 append
-    m_export->export_model(this, m_model);
+    m_export->export_model(this, m_model, appcfg::protocol());
 }
 
 void MainWindow::on_settings() {

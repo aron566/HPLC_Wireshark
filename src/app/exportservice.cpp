@@ -319,6 +319,14 @@ QString zip_inner_entry_name(const QString& zip_path, const QString& ext) {
     return base.endsWith(ext, Qt::CaseInsensitive) ? base : base + ext;
 }
 
+QString export_name_prefix(const QString& protocol_id) {
+    QString s;
+    for (const QChar c : protocol_id) {
+        if (c.isLetterOrNumber()) s += c.toUpper();
+    }
+    return s.isEmpty() ? QStringLiteral("BPLC") : s;
+}
+
 namespace {
 struct ExportOptions {
     ExportFormat fmt = ExportFormat::Bin;
@@ -386,7 +394,8 @@ ExportResult run_export(const PacketListModel::ExportSnapshot& snap,
 
 ExportService::ExportService(QObject* parent) : QObject(parent) {}
 
-void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model) {
+void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model,
+                                 const QString& protocol_id) {
     if (!model) return;
     if (model->total_count() == 0) {
         emit status_changed(trl::L("无可导出的帧"));
@@ -436,8 +445,8 @@ void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model)
             }
         }
         if (base.isEmpty())
-            base = QStringLiteral("BPLC_")
-                 + QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
+            base = export_name_prefix(protocol_id) + QLatin1Char('_')
+                 + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddHHmmss"));
         edt_path->setText(base + ext_of());
         chk_tree->setEnabled(
             ExportFormat(cmb_fmt->currentData().toInt()) == ExportFormat::Csv);

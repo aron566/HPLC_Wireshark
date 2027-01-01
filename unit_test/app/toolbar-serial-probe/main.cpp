@@ -1054,6 +1054,10 @@ int main(int argc, char* argv[]) {
         wiring(read_source("src/app/mainwindow.cpp"),
                "src/app/mainwindow.cpp",
                {"setWindowTitle(QStringLiteral(\"BPLC STA Monitor v%1\")"});
+        // 导出默认文件名用当前协议名作前缀:主窗口须把协议 id 传进导出服务
+        wiring(read_source("src/app/mainwindow.cpp"),
+               "src/app/mainwindow.cpp",
+               {"m_export->export_model(this, m_model, appcfg::protocol())"});
         wiring(read_source("docs/USER_MANUAL_zh-CN.md"),
                "docs/USER_MANUAL_zh-CN.md",
                {"# BPLC STA Monitor"});

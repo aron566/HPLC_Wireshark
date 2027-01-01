@@ -19,6 +19,9 @@ QString csv_escape_cell(const QString& s);
 QString field_tree_text(const PacketEntry& e);
 /// @brief ZIP 内层条目名:外层名已带目标后缀(x.bin.zip)不重复追加
 QString zip_inner_entry_name(const QString& zip_path, const QString& ext);
+/// @brief 导出默认文件名前缀:协议注册 id("GW_2026"/"gw_2026"/"NW_2021")→ 大写去下划线
+///        缩写("GW2026"/"NW2021");空或全非字母数字时回退 "BPLC"(旧默认名)
+QString export_name_prefix(const QString& protocol_id);
 
 class ExportService : public QObject {
     Q_OBJECT
@@ -31,7 +34,9 @@ public:
     /// @brief 弹出保存对话框并启动后台导出
     /// @param dialog_parent 保存对话框父窗口
     /// @param model         数据来源(取导出快照;导出期间不得 append)
-    void export_model(QWidget* dialog_parent, PacketListModel* model);
+    /// @param protocol_id   当前协议注册 id,默认文件名前缀由它决定(见 export_name_prefix)
+    void export_model(QWidget* dialog_parent, PacketListModel* model,
+                      const QString& protocol_id);
 
 signals:
     /// @brief 导出进度/结果文案(状态栏左侧显示)

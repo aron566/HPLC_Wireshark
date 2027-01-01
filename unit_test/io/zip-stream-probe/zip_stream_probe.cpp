@@ -83,6 +83,14 @@ int main(int argc, char** argv) {
     CHECK(zip_inner_entry_name(QStringLiteral("x.txt.zip"), QStringLiteral(".txt")) == QStringLiteral("x.txt"), "inner name no double txt");
     CHECK(zip_inner_entry_name(QStringLiteral("x.CSV.zip"), QStringLiteral(".csv")) == QStringLiteral("x.CSV"), "inner name no double csv case");
     CHECK(zip_inner_entry_name(QStringLiteral("x.zip"), QStringLiteral(".bin")) == QStringLiteral("x.bin"), "inner name appends bin");
+    // 导出默认文件名前缀:协议注册 id → 大写去下划线(GW_2026 / gw_2026 → GW2026)
+    CHECK(export_name_prefix(QStringLiteral("GW_2026")) == QStringLiteral("GW2026"), "prefix GW_2026");
+    CHECK(export_name_prefix(QStringLiteral("gw_2026")) == QStringLiteral("GW2026"), "prefix gw_2026 (config default)");
+    CHECK(export_name_prefix(QStringLiteral("GW_2022")) == QStringLiteral("GW2022"), "prefix GW_2022");
+    CHECK(export_name_prefix(QStringLiteral("NW_2021")) == QStringLiteral("NW2021"), "prefix NW_2021");
+    CHECK(export_name_prefix(QStringLiteral("nw_2026")) == QStringLiteral("NW2026"), "prefix nw_2026");
+    CHECK(export_name_prefix(QString()) == QStringLiteral("BPLC"), "prefix empty -> BPLC");
+    CHECK(export_name_prefix(QStringLiteral("__")) == QStringLiteral("BPLC"), "prefix punctuation only -> BPLC");
     CHECK(zipstream::first_supported_entry_name(zip_path) == QStringLiteral("cap.bin"),
           "entry name sniff");
     {

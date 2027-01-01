@@ -352,11 +352,13 @@ Click `Export` and choose:
 
 Tick "Compress as ZIP file" to package any format as `.zip` (e.g. `*.bin.zip`) for smaller transfer size; drop or select the ZIP on import and the program transparently decompresses the inner entry for replay. The MCP tool's open_capture accepts ZIP captures too.
 
-Export includes all frames in the current session, regardless of the active display filter. The default file name is:
+Export includes all frames in the current session, regardless of the active display filter. The default file name starts with the active protocol name:
 
 ```text
-BPLC_yyyyMMdd_HHmmss.bin
+<protocol>_yyyyMMddHHmmss.bin
 ```
+
+The prefix is the protocol id without the underscore: `GW2026`, `GW2022`, `NW2026`, `NW2021`. For example `GW2026_20270112152346.bin` under State Grid 2026, or `NW2026_20270123123456.bin` under China Southern Power Grid 2026.
 
 ### 7.1 Replay `.bin`
 
