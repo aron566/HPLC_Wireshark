@@ -130,10 +130,11 @@ inline qint64 duration_us_from_frame_len(quint16 frame_len, Medium medium) {
 /// @brief 波形高度满刻度总帧长(字节):最大 PB 520 字节乘 4 块加
 ///        16 字节帧控制头,即 2096 字节满高
 inline constexpr quint32 kFullScaleFrameBytes = 520 * 4 + 16;
-/// @brief 总帧长字节数 → 波形高度比例 [0,1](满刻度 2096 字节,超限钳满)
-inline double frame_height_frac(quint32 total_len_bytes) {
-    return double(std::min(total_len_bytes, kFullScaleFrameBytes)) /
-           double(kFullScaleFrameBytes);
+/// @brief 总帧长字节数 → 波形高度比例 [0,1]:满高取可视窗口内最长帧
+///        (scale_bytes),窗内无帧时回退满刻度 2096 字节;超满高钳到 1
+inline double frame_height_frac(quint32 total_len_bytes, quint32 scale_bytes) {
+    const quint32 scale = scale_bytes ? scale_bytes : kFullScaleFrameBytes;
+    return double(std::min(total_len_bytes, scale)) / double(scale);
 }
 
 /// @brief 喂入控件的一帧(start_us 为段内时间,断段后从新段起点计)
@@ -145,7 +146,7 @@ struct Frame {
     qint64 lead_us = 0;                   ///< 落点(FC 起点)之前画出的前导时长;矩形起点 = 落点 − lead_us
     qint64 air_us = -1;                   ///< 实心段(实际占空:前导+FC+载荷)时长;-1=整段实心(旧口径)。
                                           ///< 实心段之后到 duration_us 为浅色预留尾(SOF 帧长剩余,不计占用)
-    quint32 total_len_bytes = 0;          ///< 总帧长(字节),矩形高按满刻度 2096 比例
+    quint32 total_len_bytes = 0;          ///< 总帧长(字节),矩形高按窗内最长帧比例
     Medium medium = Medium::Carrier;      ///< 媒介(泳道)
     FrameType frame_type = FrameType::Other;
     /// 标记型确认(无线 ACK / 无时序 ACK):只画小标记,不计占用/帧数;载波有时序 ACK 为 false
@@ -299,7 +300,7 @@ struct Column {
     qint64 last_index = -1;      ///< 列内末帧序号(不含无线 ACK 标记)
     /// 列内帧数(按矩形起点,跨列帧只在起始列计一次;载波确认计入,无线 ACK 标记不计)
     int frame_count = 0;
-    quint32 max_total_len_bytes = 0;  ///< 列内最大总帧长(字节),列高按满刻度比例
+    quint32 max_total_len_bytes = 0;  ///< 列内最大总帧长(字节),列高按窗内最长帧比例
     double reserve = 0.0;        ///< 预留尾覆盖比例 [0,1](SOF 帧长剩余段,不计占用,浅色画)
     quint32 reserve_max_len_bytes = 0;  ///< 列内预留尾所属帧的最大总帧长(字节)
     FrameType reserve_type = FrameType::Other;  ///< 预留尾主导帧型(按覆盖时长)
@@ -314,6 +315,7 @@ struct AggregateResult {
     int columns = 0;
     ColumnGrid grid;         ///< 绝对对齐网格(多一列补右缘)
     std::size_t model_size = 0;
+    quint32 max_len_bytes = 0;  ///< 可视窗口内最长帧的总帧长(字节;两媒介取大),波形满高
     std::vector<Column> carrier;
     std::vector<Column> wireless;
 };
@@ -642,6 +644,15 @@ public:
     std::vector<Column> aggregate(Medium medium, qint64 view_begin,
                                   qint64 view_end, int columns) const {
         return aggregate_impl(medium, view_begin, view_end, columns, nullptr);
+    }
+    /// @brief 与窗口相交的帧里最长的总帧长(字节,两媒介取大;0 = 窗内无帧)。
+    ///        波形满高按它算,滚轮改窗口即重算,窗内相对高低可比、不随窗长缩放
+    quint32 max_len_bytes(qint64 view_begin, qint64 view_end) const {
+        quint32 m = 0;
+        for_each_overlapping(view_begin, view_end, [&](const Stored& s) {
+            m = std::max(m, s.frame.total_len_bytes);
+        });
+        return m;
     }
     /// @brief 按绝对对齐网格聚合(列号 = ⌊t/col_w⌋ − first,实时滚动不重切)
     std::vector<Column> aggregate(Medium medium, const ColumnGrid& grid) const {
@@ -1308,7 +1319,7 @@ inline qint64 tick_step_us(qint64 span_us, int target_ticks = 8) {
 /// @details 双泳道载波/无线;载波帧按物理层时序画:矩形起点让出前导,实心段
 ///          为物理占空(前导 + FC + 载荷),其后为浅色预留尾(SOF 帧长剩余);
 ///          无线帧实心宽为帧长换算的信道占用耗时;
-///          纵向高为该帧总帧长字节数比例(满刻度 2096 字节,即最大
+///          纵向高为该帧总帧长字节数比例(满高取可视窗口内最长帧)
 ///          PB 520 乘 4 加 16 字节帧控制头),聚合列高按列内最大帧长,
 ///          无帧长刻度帧高按其总长,两绘制层同口径;颜色分帧型,错误红边,
 ///          重叠加深,载波确认按实心计占用,无线确认只作小标记不重复计数。
@@ -1339,6 +1350,11 @@ public:
 
     /// @brief 追加一帧(实时跟随时视图随之右移;刷新节流合并)
     void append_frame(const channel_timeline::Frame& frame);
+    /// @brief 波形满高对应的总帧长(字节):可视窗口内最长帧(两媒介取大),
+    ///        缩放/平移改窗口后随聚合重算;窗内无帧回退满刻度 2096 字节
+    quint32 height_scale_bytes() const {
+        return m_agg_max_len ? m_agg_max_len : channel_timeline::kFullScaleFrameBytes;
+    }
     /// @brief CCO 时隙规划:start_us 为周期起点段内时间(与 Frame.start_us 同口径)
     void append_slot_period(quint32 nid, qint64 start_us,
                             const BeaconSlotPlan& plan, quint64 cco_mac = 0);
@@ -1563,6 +1579,7 @@ private:
     int m_agg_columns = 0;
     int m_agg_desired_columns = 0;
     std::size_t m_agg_model_size = 0;
+    quint32 m_agg_max_len = 0;   ///< 缓存聚合时的窗内最长帧(波形满高)
     bool m_agg_in_flight = false;
     bool m_agg_dirty = false;
     quint64 m_agg_seq = 0;

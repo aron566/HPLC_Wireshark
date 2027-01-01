@@ -1359,7 +1359,7 @@ void MainWindow::reset_timeline_segment() { m_tl_feeder.reset(); }
 ///          (见 channel_timeline::Feeder),接收墙钟与回放到达速率不
 ///          参与:回放快放不压缩轴,实时捕获同样自首帧相对增长。
 ///          载波帧按物理层时序(phy_timing.h)给前导/实心/预留尾,无线帧宽为
-///          frame_len 换算的信道占用耗时;高为总帧长字节数比例(满刻度 2096
+///          frame_len 换算的信道占用耗时;高为总帧长字节数比例(满高 = 窗内最长帧
 ///          字节)。载波有时序 ACK 按实心帧计占用,无线 ACK 只作标记不计占用。
 ///          在 on_flush_buffer 批量调用,导出暂停期间随
 ///          pending 延后,与帧列表保持同步。

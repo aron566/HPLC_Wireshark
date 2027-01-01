@@ -1214,18 +1214,58 @@ static void test_timebase_fine_coarse() {
               big.view_end_us() >= big.model().latest_end_us(),
           "fit all long history first frame in window");
 
-    // 波形高度编码:高按总帧长字节比例,满刻度 520*4+16=2096 字节;
-    // 宽按帧长占用耗时(上文落点已验);聚合列高按列内最大帧长,
-    // 无帧长刻度帧高按其总长
+    // 波形高度编码:满高 = 可视窗口内最长帧,滚轮改窗口即重算;窗内无帧回退
+    // 满刻度 520*4+16=2096 字节。宽按帧长占用耗时(上文落点已验);
+    // 聚合列高按列内最大帧长,无帧长刻度帧高按其总长
     CHECK(kFullScaleFrameBytes == 520 * 4 + 16 &&
               kFullScaleFrameBytes == 2096,
-          "height full scale 2096 bytes");
-    CHECK_NEAR(frame_height_frac(0), 0.0, 1e-12, "height frac zero");
-    CHECK_NEAR(frame_height_frac(524), 0.25, 1e-12, "height frac quarter");
-    CHECK_NEAR(frame_height_frac(1048), 0.5, 1e-12, "height frac half");
-    CHECK_NEAR(frame_height_frac(2096), 1.0, 1e-12, "height frac full");
-    CHECK_NEAR(frame_height_frac(3000), 1.0, 1e-12,
-               "height frac over full clamped");
+          "height fallback full scale 2096 bytes");
+    {
+        // 窗内帧长 100/200/152/300/800/500 → 800 满高,其余按比例
+        const quint32 win_max = 800;
+        CHECK_NEAR(frame_height_frac(0, win_max), 0.0, 1e-12,
+                   "height frac zero");
+        CHECK_NEAR(frame_height_frac(100, win_max), 0.125, 1e-12,
+                   "height frac 100 of 800");
+        CHECK_NEAR(frame_height_frac(152, win_max), 0.19, 1e-12,
+                   "height frac 152 of 800");
+        CHECK_NEAR(frame_height_frac(200, win_max), 0.25, 1e-12,
+                   "height frac 200 of 800");
+        CHECK_NEAR(frame_height_frac(300, win_max), 0.375, 1e-12,
+                   "height frac 300 of 800");
+        CHECK_NEAR(frame_height_frac(500, win_max), 0.625, 1e-12,
+                   "height frac 500 of 800");
+        CHECK_NEAR(frame_height_frac(800, win_max), 1.0, 1e-12,
+                   "height frac longest is full");
+        CHECK_NEAR(frame_height_frac(900, win_max), 1.0, 1e-12,
+                   "height frac over window max clamped");
+        CHECK_NEAR(frame_height_frac(524, 0), 0.25, 1e-12,
+                   "height frac empty window falls back to 2096");
+    }
+    {
+        // 窗内最长帧取窗内口径:窗外的长帧不参与,缩放后满高跟着变
+        Model wm;
+        const quint32 lens[] = {100, 200, 152, 300, 800, 500};
+        for (int i = 0; i < 6; ++i) {
+            Frame f = make_frame(i, qint64(i) * 100, 50, Medium::Carrier);
+            f.total_len_bytes = lens[i];
+            wm.append_frame(f);
+        }
+        Frame outside = make_frame(6, 5000, 50, Medium::Carrier);
+        outside.total_len_bytes = 2000;   // 窗外,不参与满高
+        wm.append_frame(outside);
+        CHECK(wm.max_len_bytes(0, 1000) == 800, "window max len 800 of six frames");
+        CHECK(wm.max_len_bytes(0, 100) == 100, "window max len follows zoom");
+        CHECK(wm.max_len_bytes(0, 6000) == 2000,
+              "window max len includes frame scrolled into view");
+        CHECK(wm.max_len_bytes(9000, 9100) == 0, "window max len empty window");
+        // 同一批帧:窗内满高 800 时,800 字节帧满高、100 字节帧 1/8
+        const auto cols = wm.aggregate(Medium::Carrier, 0, 1000, 10);
+        quint32 cmax = 0;
+        for (const auto& col : cols) cmax = std::max(cmax, col.max_total_len_bytes);
+        CHECK(cmax == wm.max_len_bytes(0, 1000),
+              "column max agrees with window max");
+    }
     {
         Model hm;
         Frame a = make_frame(0, 0, 100, Medium::Carrier);
@@ -1291,6 +1331,19 @@ static void test_timebase_fine_coarse() {
         const int quarter_h = blue_height(44 + int(hpw * 0.50));
         CHECK(full_h > quarter_h * 3 && quarter_h > 4,
               "widget rect height proportional to total length");
+        // 满高跟随可视窗口:窗内最长 2096;缩到只剩 524 字节帧后它成满高
+        CHECK(ht.height_scale_bytes() == 2096,
+              "height scale = longest frame in window");
+        const quint64 done_before = ht.aggregate_completed();
+        ht.set_view(30, 70);
+        ht.repaint();
+        CHECK(wait_until([&] {
+                  return ht.aggregate_completed() > done_before &&
+                         ht.aggregate_ready();
+              }),
+              "height scale zoom aggregate ready");
+        CHECK(ht.height_scale_bytes() == 524,
+              "height scale follows zoom to longest remaining frame");
     }
 }
 
