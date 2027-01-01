@@ -18,7 +18,7 @@
 | **类 / 结构体 / 枚举类型名** | `PascalCase` | `MpduInfo` `TopoEvent` `FieldSpec` `CommRateInfo` `CascadeMac` `ByteRingBuffer` | 180/268 |
 | **函数 / 方法** | `snake_case` | `get_bits` `tree_add_bit_field` `assemble_pb_blocks` `app_type_name` `annotate_flag` | 300/422 |
 | **常量（编译期/文件级）** | `k` + `PascalCase` | `kAppVersion` `kApiVersion` `kLiteStaSlotSpec` `kAppBaseSpecN` `kAssocCnfSpec` | 309 个唯一 |
-| **结构体字段 / 局部变量 / 参数** | `snake_case` | `pb_num` `pb_size` `fch_crc_ok` `received_count` `neighbor_teis_present` | 174/174 合规 |
+| **结构体字段 / 局部变量 / 参数** | `snake_case` | `pb_num` `pb_size` `fch_crc_ok` `pb_num_field` `neighbor_teis_present` | 174/174 合规 |
 | **Qt 类成员变量** | `m_` + `snake_case` | `m_abort` `m_btn_apply_filter` `m_block_cache` `m_pending` | 322 个 |
 | **include guard 宏** | `BPLC_` + 全大写文件名 + `_H`（`#pragma once` 不用） | `BPLC_BPLCFRAME_H` `BPLC_APPCONFIG_H` `BPLC_GW_2026_SOF_PARSER_H` | 全部项目头文件（3rdparty/ 与 src/updater/ 上游代码除外） |
 | **其他宏（IID 等）** | 全大写 + `_` | `BPLC_PLUGIN_IID` `BPLC_PARSER_PLUGIN_IID` `BPLC_IPLUGIN_H` | 483 含下划线 / 70 纯 snake |

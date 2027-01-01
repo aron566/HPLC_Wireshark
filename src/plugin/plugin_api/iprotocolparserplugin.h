@@ -16,7 +16,7 @@
 /// @note 实现者注意:
 ///   - create_parser() 每次调用返回一个独立实例(多帧并发/多状态隔离)
 ///   - IProtocolParser::parse() 的语义与主程序内完全一致:
-///     输入 BplcFrame + MsduState(重组状态) + ParseFilter,
+///     输入 BplcFrame + MsduState(会话级代际标记,可跨帧持有) + ParseFilter,
 ///     返回 ParseResult(字段树 msdu.tree 由插件直接填充)
 ///   - 插件崩溃不会影响主进程,PluginManager 会检测并禁用该插件
 class IProtocolParserPlugin : public IPlugin {

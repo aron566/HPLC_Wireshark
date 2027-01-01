@@ -40,8 +40,7 @@ void DispatcherWorker::on_frame(const BplcFrame& frame, quint64 credit_gen) {
     ParseResult r;
     if (!frame.error_reason.isEmpty() || !frame.accepted) {
         // reader 已判定的成帧垃圾(DROP):不进解析器,直接合成拒收结果。
-        // mpdu/msdu 值初始化全零,保证行着色走灰(DROP)而不触发红 clause;
-        // msdu 重组状态不被垃圾污染(重组链只见真帧)。
+        // mpdu/msdu 值初始化全零,保证行着色走灰(DROP)而不触发红 clause。
         r.protocol = m_parser->variant();
         r.meta = frame.meta;
         r.raw_wire = frame.raw_wire;

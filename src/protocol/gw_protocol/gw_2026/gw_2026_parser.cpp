@@ -247,17 +247,10 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
     {
         QString ver_err;
         if (parse_mpdu_base(r.payload_for_log, r.mpdu, ver_err)) {
-            // P3:跨代重组隔离——MsduState 为会话级共享缓冲,在途分片携带代际标记,
-            // 1.0/2.0 交替到达时丢弃旧代分片(半包跨代无重组意义,新 MSDU 自会重启重组),
-            // 否则两代 PB 会混拼出一个校验必错的坏 MSDU。
+            // 代际标记:1.0/2.0 交替到达时,插件持有的跨帧状态需要知道换了代。
+            // 帧内多 PB 重组是局部的(pb_asm::assemble_pb_blocks),这里不攒任何分片。
             const int proto_tag =
                 (static_cast<GW_2026_Version>(r.mpdu.version) == GW_2026_Version::HDC_1_0) ? 0 : 1;
-            if (msdu.reasm_proto != -1 && msdu.reasm_proto != proto_tag) {
-                msdu.buffer.clear();
-                msdu.received_count = 0;
-                msdu.expected_len   = 0;
-                msdu.complete       = false;
-            }
             msdu.reasm_proto = proto_tag;
             switch (static_cast<GW_2026_Version>(r.mpdu.version)) {
                 case GW_2026_Version::HDC_1_0: {

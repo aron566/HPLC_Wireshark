@@ -114,7 +114,7 @@ static ParseResult base_result() {
 
 /// ParseResponse 中 ok 之后的载荷:ParseResult + MsduState(主程序 parse_via_plugin 解码的部分)
 static QByteArray payload_of(const ParseResult& r) {
-    MsduState m; m.buffer = QByteArray("\x01\x02", 2); m.received_count = 1;
+    MsduState m; m.reasm_proto = 1;
     return ser(r) + ser(m);
 }
 
@@ -280,9 +280,24 @@ static void unit_cases() {
     std::printf("== unit: plugin_serialization decode (forked children) ==\n");
     const ParseResult base = base_result();
     const QByteArray good = payload_of(base);
-    MsduState ms; ms.buffer = QByteArray("\x01\x02", 2); ms.received_count = 1;
+    MsduState ms; ms.reasm_proto = 1;
     const int msdu_state_bytes = int(ser(ms).size());
     expect_accepted("roundtrip: full ParseResult (all containers) decodes equal", good, base);
+    // MsduState 线上只有代际标记(4B):跨帧重组缓冲已随帧内重组删除。
+    // 加回字段会让长度断言先红,提醒同步 host 侧与插件文档。
+    {
+        MsduState s; s.reasm_proto = 1;
+        const QByteArray w = ser(s);
+        check("wire: MsduState is 4B (reasm_proto only)", w.size() == 4,
+              QByteArray::number(w.size()));
+        MsduState back;
+        QDataStream ds(w);
+        ds.setVersion(plugin_ipc::kStreamVersion);
+        ds >> back;
+        check("wire: MsduState.reasm_proto roundtrip",
+              back.reasm_proto == 1 && ds.status() == QDataStream::Ok,
+              QByteArray::number(back.reasm_proto));
+    }
     // wire v9:MsduFieldNode.severity 随 IPC 往返(原生插件填的标红/警告不被清零);0-3 四档各一节点,含子节点
     {
         ParseResult r = base;
