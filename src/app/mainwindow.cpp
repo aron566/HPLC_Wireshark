@@ -1565,14 +1565,10 @@ void MainWindow::update_selection_delta() {
         if (m_pipeline) m_pipeline->setVisible(!on);
         if (!on) m_status_mid->clear();
     };
-    const QModelIndexList rows = m_table_packets->selectionModel()->selectedRows();
-    if (rows.size() < 2) { show_delta(false); return; }
-    QVector<int> sel;
-    sel.reserve(rows.size());
-    for (const QModelIndex& ix : rows) sel.append(ix.row());
-    std::sort(sel.begin(), sel.end());
+    const SelectionSpan span = selection_span(m_table_packets->selectionModel()->selection());
+    if (span.count < 2) { show_delta(false); return; }
     PacketEntry a, b;
-    if (!m_model->entry_at(sel.first(), a) || !m_model->entry_at(sel.last(), b)) {
+    if (!m_model->entry_at(span.first_row, a) || !m_model->entry_at(span.last_row, b)) {
         show_delta(false);
         return;
     }
@@ -1587,8 +1583,8 @@ void MainWindow::update_selection_delta() {
     const bool use_ntb = qAbs(local_delta_ms - ntb_delta_ms) < 3000;
     const qint64 us = use_ntb ? ntb_delta_us : local_delta_ms * 1000;
 
-    // 2 行给首尾差;多于 2 行另报选中帧数(Σ 标识整批汇总,竖线分隔)
-    m_status_mid->setText(selection_span_text(int(sel.size()), us, use_ntb));
+    // 2 行给时间差;多于 2 行给首尾跨度 + 选中帧数(竖线分隔,不标求和符号)
+    m_status_mid->setText(selection_span_text(span.count, us, use_ntb));
     show_delta(true);
 }
 
