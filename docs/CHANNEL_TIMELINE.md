@@ -5,14 +5,15 @@
 **代码分工**、**复跑方法**与**未完成事项**，三者互不重复。
 
 复核基准：国网 HDC1.0 入库抓包 `unit_test/ci/roundtrip/roundtrip_test.bin`（347 帧 SOF 符号数
-全中）+ 南网 SPLC 实网抓包 `SPLC1023_20261012_175544.bin`（1463 帧 / 45.2 s / 频段 0，
-帧长自检 703/703）。结论以这两份抓包为准，规约原文用于确认取值出处。
+全中）+ 南网 SPLC 实网抓包 `SPLC1023_20261012_175544.bin`（1463 帧 / 45.2 s / 频段 0；
+其中 SOF 775 帧，探针帧长自检只统计带符号数字段且 TMI 公式适用的子集 703 帧，
+703/703 通过，差 72 帧未进此项核对，见 PHY_TIMING_MEASUREMENTS.md 分族说明）。结论以这两份抓包为准，规约原文用于确认取值出处。
 
 ## 1. 代码分工
 
 | 文件 | 职责 | 关键符号 |
 |---|---|---|
-| `src/common/phy_timing.h` | 纯函数物理层时序口径，无 Qt 依赖，探针与界面共用 | `compute()`、`Timing`、`sack_air_us()`、`fc_symbols_*()`、`Note` |
+| `src/common/phy_timing.h` | 纯函数物理层时序口径，只依赖 QtCore 类型与 `bplcframe.h` 帧结构、不依赖 GUI，探针与界面共用 | `compute()`、`Timing`、`sack_air_us()`、`fc_symbols_*()`、`Note` |
 | `src/app/channeltimeline.h/.cpp` | 数据层与控件：落点、断段、列聚合、占用率、时基、测量 | `channel_timeline::Feeder`、`Frame`、`ChannelTimeline` |
 | `src/app/mainwindow.cpp` | 粘合层：解析结果 → `Frame`，喂给时间轴 | `MainWindow::feed_timeline()` |
 | `unit_test/protocol-common/phy-timing-probe/` | 口径回归探针（85 项，带实网抓包时 93 项） | `phy_timing_probe` |
@@ -38,14 +39,14 @@
 | 口径 | 取值 | 规约出处 | 实网验证 |
 |---|---|---|---|
 | OFDM 符号步长 | 前导 40.96 µs、帧控制 59.28、载荷第 3 个起 51.52、滚降 RI 4.96 | 国网 HDC1.0 表 1（p8，OCR）与 HDC2.0 表 14 同值 | GW 抓包 SOF 符号数 = TMI 公式 347/347 |
-| 前导符号数 | 13（10.5 SYNCP + 2.5 SYNCM）= 532.48 µs | BPLC 固定前导 | SPLC SACK 占空 651.04 = 13×40.96 + 2×59.28，703/703 吻合；按 10 或 7.5 会差 122.88 / 204.8 µs |
+| 前导符号数 | 13（10.5 SYNCP + 2.5 SYNCM）= 532.48 µs | BPLC 固定前导 | SPLC SACK 占空 651.04 = 13×40.96 + 2×59.28，被核子集 703/703 吻合；按 10 或 7.5 会差 122.88 / 204.8 µs |
 | 帧控制符号数 | 国网 4/12/12/12；南网 2/8/12/4/8；HDC2.0 由 `fc_code` 定 | HDC1.0 §5.1.4.4、SPLC 第 3 部分 §5.4.3 | SPLC 频段 0 全帧 FC = 2 个符号 |
 | 有效载波数 | 411/131/89/459/199 | SPLC §5.4.3 + `nw_gw_band_tmi_info` 表 1 | 仅频段 0 有实网数据 |
-| 帧长单位与起点 | 10 µs/单位，起点是**帧控制结束**，不含前导 | 帧长字段定义 | `FL = ⌊(载荷 + 期望尾段) ÷ 10⌋` 703/703；若起点含前导则 703 帧全差 532.48 µs |
+| 帧长单位与起点 | 10 µs/单位，起点是**帧控制结束**，不含前导 | 帧长字段定义 | `FL = ⌊(载荷 + 期望尾段) ÷ 10⌋` 被核子集 703/703；若起点含前导则该子集 703 帧全差 532.48 µs |
 | 广播 SOF 尾段 | CIFS 400 µs | SPLC §5.2.9.1.3 | 实测 `FL×10 − 载荷` = 395.04（−4.96 为取整余） |
 | 单播 SOF 尾段 | 400 + RIFS 上限 2300 + SACK 651.04 = 3351.04 µs | 同上 | 实测 3346.72（−4.32） |
 | 取整方向 | 向下 | — | 余数落在 0–9.96 µs，`kFlTolUs` 40 µs 容差覆盖 |
-| SOF 符号数 | TMI 公式（PB/副本/每载波比特） | HDC1.0 TMI 表 | 703/703（SPLC）、347/347（GW） |
+| SOF 符号数 | TMI 公式（PB/副本/每载波比特） | HDC1.0 TMI 表 | 703/703（南网抓包被核子集）、347/347（GW） |
 
 三条被实网数据证死的实现选择（改动前先看这三行）：
 
@@ -90,10 +91,10 @@
 ```bash
 # 口径回归（85 项；不带第二参数时计数钉就是 85）
 cd unit_test/protocol-common/phy-timing-probe && bash build.sh
-./build/phy_timing_probe /workspace/ipc_review
+./build/phy_timing_probe ../../..   # 第一参数为仓库根（此处相对探针目录）
 
 # 拿实网抓包核帧长/帧间隔（会多出 8 项 → 93 项，并打印 RIFS 分布）
-./build/phy_timing_probe /workspace/ipc_review /path/to/SPLC1023_20261012_175544.bin
+./build/phy_timing_probe ../../.. <南网抓包.bin 路径>
 
 # 套件入口（与 CI 同一条断言串）
 QT_ROOT=$HOME/Qt/6.11.3/gcc_64 bash unit_test/ci/probe_suite.sh protocol-common/phy-timing-probe
@@ -101,8 +102,8 @@ QT_ROOT=$HOME/Qt/6.11.3/gcc_64 bash unit_test/ci/probe_suite.sh protocol-common/
 
 判据三条，任一条不成立就说明口径或抓包有问题，不要只看"没报错"：
 
-1. `SOF 符号数 = TMI 公式`——入库 GW 抓包 347/347，SPLC 703/703。
-2. `FL = ⌊(载荷 + 期望尾段) ÷ 10⌋`——SPLC 703/703，无例外。
+1. `SOF 符号数 = TMI 公式`——入库 GW 抓包 347/347，南网抓包被核子集 703/703。
+2. `FL = ⌊(载荷 + 期望尾段) ÷ 10⌋`——南网抓包被核子集 703/703，该子集内无例外。
 3. RIFS 分布落在 400–2300 µs（允许少量低于下限的 STA 对，见第 4 节末行）。
 
 ## 6. 未来待办
@@ -128,6 +129,6 @@ QT_ROOT=$HOME/Qt/6.11.3/gcc_64 bash unit_test/ci/probe_suite.sh protocol-common/
 
 | 日期 | 提交 | 内容 |
 |---|---|---|
-| 2026-12-30 | `0d8f5ac7` | SPLC 实网抓包核对帧长与帧间隔，确认帧长起点、RIFS 预留、SACK 前导三条口径 |
-| 2026-12-30 | `622dd017` | phy-timing 探针登记进 `probe_suite.sh`（此前只有 workflow 内联跑） |
-| 2026-12-30 | 本 PR | 波形满高改用可视窗口内最长帧（原固定 2096 字节），缩放/平移随窗口重算 |
+| 2027-01-01 | `0d8f5ac7` | SPLC 实网抓包核对帧长与帧间隔，确认帧长起点、RIFS 预留、SACK 前导三条口径 |
+| 2027-01-01 | `622dd017` | phy-timing 探针登记进 `probe_suite.sh`（此前只有 workflow 内联跑） |
+| 2027-01-01 | 本 PR | 波形满高改用可视窗口内最长帧（原固定 2096 字节），缩放/平移随窗口重算 |
