@@ -686,7 +686,7 @@ void MainWindow::wire_signals() {
             this, [this](const QModelIndex& cur, const QModelIndex&) {
                 if (cur.isValid() && m_model) m_model->activate_row(cur.row());
             });
-    // 选中 2 行以上 → 首尾时间差显示在状态栏中间(NTB 优先,与本地差>3s 降级本地时间);
+    // 选中 2 行以上 → 时间差显示在状态栏中间(NTB 优先,与本地差>3s 降级本地时间);
     // 多于 2 行另报选中帧数
     connect(m_table_packets->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, [this](const QItemSelection&, const QItemSelection&) {
@@ -1583,7 +1583,7 @@ void MainWindow::update_selection_delta() {
     const bool use_ntb = qAbs(local_delta_ms - ntb_delta_ms) < 3000;
     const qint64 us = use_ntb ? ntb_delta_us : local_delta_ms * 1000;
 
-    // 2 行给时间差;多于 2 行给首尾跨度 + 选中帧数(竖线分隔,不标求和符号)
+    // 2 行给时间差;多于 2 行追加选中帧数(竖线分隔,不标求和符号)
     m_status_mid->setText(selection_span_text(span.count, us, use_ntb));
     show_delta(true);
 }

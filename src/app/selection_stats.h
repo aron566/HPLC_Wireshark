@@ -1,6 +1,6 @@
 /// @file selection_stats.h
-/// @brief 帧列表选中摘要:首尾时间差与选中帧数(状态栏中间显示)
-/// @details 选中 2 行给时间差;多于 2 行给首尾时间差与选中帧数,两项用竖线分隔。
+/// @brief 帧列表选中摘要:时间差与选中帧数(状态栏中间显示)
+/// @details 选中 2 行给时间差;多于 2 行在同样格式后追加选中帧数,竖线分隔。
 ///          多行不标求和符号:点选不连续时首尾跨度不等于逐帧间隔之和。
 ///          时间来源(NTB / 本地时间)由调用方判定。
 #ifndef BPLC_SELECTION_STATS_H
@@ -30,7 +30,7 @@ QString format_span_us(qint64 us);
 /// @param us 首行到末行的时间差(µs)
 /// @param use_ntb true 标 NTB,false 标本地时间
 /// @details count == 2:"ΔT: 12.345 ms (NTB)";
-///          count > 2:"首尾 ΔT: 1.234 s (NTB) | 帧数: 5"
+///          count > 2:"ΔT: 1.234 s (NTB) | 帧数: 5"
 QString selection_span_text(int count, qint64 us, bool use_ntb);
 
 #endif  // BPLC_SELECTION_STATS_H

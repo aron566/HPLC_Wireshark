@@ -107,7 +107,7 @@ int main(int argc, char** argv) {
         CHECK(export_default_name(QStringLiteral("GW_2022"), t0).endsWith(QStringLiteral("_12_23__15_12_23")),
               "default name date/time separator");
     }
-    // 状态栏选中摘要:2 行只给时间差;多于 2 行给首尾跨度与选中帧数(不标 Σ,竖线分隔)
+    // 状态栏选中摘要:2 行只给时间差;多于 2 行追加选中帧数(竖线分隔,不标 Σ)
     CHECK(format_span_us(999) == QStringLiteral("999 µs"), "span <1ms as us");
     CHECK(format_span_us(12345) == QStringLiteral("12.345 ms"), "span <1s as ms 3dp");
     CHECK(format_span_us(1234567) == QStringLiteral("1.234567 s"), "span >=1s as s 6dp");
@@ -117,14 +117,14 @@ int main(int argc, char** argv) {
     CHECK(selection_span_text(2, 12345, false) == QStringLiteral("ΔT: 12.345 ms (本地时间)"),
           "two rows: local time source");
     CHECK(selection_span_text(5, 1234567, true) ==
-              QStringLiteral("首尾 ΔT: 1.234567 s (NTB) | 帧数: 5"),
-          "many rows: first-last delta | frame count");
+              QStringLiteral("ΔT: 1.234567 s (NTB) | 帧数: 5"),
+          "many rows: delta | frame count");
     CHECK(selection_span_text(3, 800000, false) ==
-              QStringLiteral("首尾 ΔT: 800.000 ms (本地时间) | 帧数: 3"),
+              QStringLiteral("ΔT: 800.000 ms (本地时间) | 帧数: 3"),
           "many rows: local time source");
     trl::set_enabled(true);
     CHECK(selection_span_text(4, 2000000, false) ==
-              QStringLiteral("First→last ΔT: 2.000000 s (Local time) | Frames: 4"),
+              QStringLiteral("ΔT: 2.000000 s (Local time) | Frames: 4"),
           "many rows: english text");
     CHECK(selection_span_text(2, 2000, true) == QStringLiteral("ΔT: 2.000 ms (NTB)"),
           "two rows: english form");
