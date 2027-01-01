@@ -123,7 +123,7 @@ int main(int argc, char** argv) {
           "many rows: local time source");
     trl::set_enabled(true);
     CHECK(selection_span_text(4, 2000000, false) ==
-              QStringLiteral("Σ ΔT: 2.000000 s (Local time) | Σ frames: 4"),
+              QStringLiteral("Σ ΔT: 2.000000 s (Local time) | Σ Frames: 4"),
           "many rows: english text");
     CHECK(selection_span_text(2, 2000, true) == QStringLiteral("ΔT: 2.000 ms (NTB)"),
           "two rows: english keeps sigma-free form");

@@ -3,6 +3,16 @@
 
 #include "i18n.h"
 
+namespace {
+// 中→英注册(文件级,选中摘要条目)
+struct I18nRegSelectionStats {
+    I18nRegSelectionStats() {
+        trl::register_en("本地时间", "Local time");
+        trl::register_en("帧数", "Frames");
+    }
+} g_i18n_reg_selection_stats;
+}  // namespace
+
 QString format_span_us(qint64 us) {
     const bool neg = us < 0;
     const qint64 au = neg ? -us : us;

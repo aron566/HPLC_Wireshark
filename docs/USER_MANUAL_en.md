@@ -176,7 +176,7 @@ Row colors are grouped by message category to separate management messages from 
 
 The list follows the newest frame by default. Scrolling upward suspends automatic following; scrolling back to the bottom resumes it.
 
-Selecting two rows (hold Ctrl or Shift) shows the time difference between the two frames in the center of the status bar (frame-internal NTB difference preferred, falling back to local time when the deviation is too large), as in `ΔT: 12.345 ms (NTB)`. Selecting more than two rows shows, in the same place, the time difference from the first selected row to the last plus the number of selected frames, separated by a vertical bar with a sum sign `Σ` on each item to mark them as aggregates over the whole selection, as in `Σ ΔT: 1.234 s (NTB) | Σ frames: 5`; the count is the number of selected rows and they need not be contiguous. Units adapt: under 1 ms shows µs, under 1 s shows ms with three decimals, otherwise seconds with six decimals.
+Selecting two rows (hold Ctrl or Shift) shows the time difference between the two frames in the center of the status bar (frame-internal NTB difference preferred, falling back to local time when the deviation is too large), as in `ΔT: 12.345 ms (NTB)`. Selecting more than two rows shows, in the same place, the time difference from the first selected row to the last plus the number of selected frames, separated by a vertical bar with a sum sign `Σ` on each item to mark them as aggregates over the whole selection, as in `Σ ΔT: 1.234 s (NTB) | Σ Frames: 5`; the count is the number of selected rows and they need not be contiguous. Units adapt: under 1 ms shows µs, under 1 s shows ms with three decimals, otherwise seconds with six decimals.
 
 ### 4.2.1 Channel Timeline
 
