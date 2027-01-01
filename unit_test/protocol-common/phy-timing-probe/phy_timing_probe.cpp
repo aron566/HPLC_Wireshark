@@ -123,6 +123,14 @@ static void check_capture(const char* tag, const std::vector<Row>& rows, double 
         CHECK(med >= rifs_lo && med <= rifs_hi, "[%s] RIFS median %.2f in [%.0f,%.0f]", tag, med, rifs_lo, rifs_hi);
     } else if (rifs_lo >= 0) {
         CHECK(false, "[%s] no SOF->SACK pairs", tag);
+    } else if (!rifs.empty()) {
+        // 没有区间要求时仍打印分布:本地拿南网抓包跑(argv[2])时看 RIFS 实际取值
+        std::sort(rifs.begin(), rifs.end());
+        std::printf("[%s] RIFS min=%.2f p10=%.2f median=%.2f p90=%.2f max=%.2f below400=%zu/%zu\n", tag,
+                    rifs.front(), rifs[rifs.size() / 10], rifs[rifs.size() / 2],
+                    rifs[rifs.size() * 9 / 10], rifs.back(),
+                    std::count_if(rifs.begin(), rifs.end(), [](double v) { return v < 400.0; }),
+                    rifs.size());
     }
 }
 
