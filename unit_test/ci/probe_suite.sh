@@ -411,7 +411,7 @@ p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 +
     local d; d=$(rundir toolbar-serial)
     cp "$UT/app/toolbar-serial-probe/build/toolbar_serial_probe/toolbar_serial_probe" "$d/" || return 1
     (cd "$d" && run toolbar-serial 120 ./toolbar_serial_probe) && OUT="$LOGD/toolbar-serial.out" \
-        && has "toolbar_serial_probe: OK (431 checks, 0 failures)" && lacks "FAIL "
+        && has "toolbar_serial_probe: OK (446 checks, 0 failures)" && lacks "FAIL "
 }
 p_app_input_history_probe() {   # 过滤/跳转输入框历史:上限10/去重/草稿/上下键回显
     # 接线断言:五框真调用入栈/回车入栈,市场历史跨打开回注,回车不触发默认按钮

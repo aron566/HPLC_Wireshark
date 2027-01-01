@@ -183,10 +183,29 @@ jobs:
           set -e
           SETUP=$(ls dist/BPLC_STA_Monitor_Setup_v*.exe | head -1)
           echo "setup=$SETUP"
+          # 快捷方式名与目标执行文件名同上版(BPLC STA Monitor /
+          # BPLC_STA_Monitor.exe);斜杠产品名写进路径会被当分隔符,
+          # 先种下斜杠名残留(嵌套目录与剥斜杠名),安装须清掉
+          DESKTOP=$(powershell -NoProfile -Command "[Environment]::GetFolderPath('Desktop')" | tr -d '\r')
+          SMPROG=$(powershell -NoProfile -Command "[Environment]::GetFolderPath('Programs')" | tr -d '\r')
+          DESKTOP=$(cygpath -u "$DESKTOP"); SMPROG=$(cygpath -u "$SMPROG")
+          mkdir -p "$DESKTOP/HPLC" "$SMPROG/HPLC/RF STA Monitor" "$SMPROG/HPLCRF STA Monitor"
+          touch "$DESKTOP/HPLC/RF STA Monitor.lnk" "$DESKTOP/HPLCRF STA Monitor.lnk"
+          touch "$SMPROG/HPLC/RF STA Monitor/RF STA Monitor.lnk" "$SMPROG/HPLCRF STA Monitor/HPLCRF STA Monitor.lnk"
           # per-user 静默安装(无需管理员;CI runner 用户即当前用户)
           ./"$SETUP" /S
           INST="$LOCALAPPDATA/Programs/BPLC_STA_Monitor"
           ls "$INST/BPLC_STA_Monitor.exe" "$INST/uninstall.exe" "$INST/hplc_mcp_server.exe"
+          ls "$DESKTOP/BPLC STA Monitor.lnk" \
+             "$SMPROG/BPLC STA Monitor/BPLC STA Monitor.lnk" \
+             "$SMPROG/BPLC STA Monitor/Uninstall.lnk"
+          for legacy in "$DESKTOP/HPLCRF STA Monitor.lnk" "$DESKTOP/HPLC" \
+                        "$SMPROG/HPLCRF STA Monitor" "$SMPROG/HPLC"; do
+            if [ -e "$legacy" ]; then
+              echo "::error::安装后斜杠名残留未清: $legacy"
+              exit 1
+            fi
+          done
           # 中文文档与英文文档都必须进包(File 通配漏非 ASCII 名是历史坑)
           ls "$INST/docs/BPLC_STA_Monitor使用说明书.pdf" "$INST/docs/BPLC_STA_Monitor_User_Manual_EN.pdf"
           # 升级占用场景:MCP 小工具独立运行持有 Qt 库时静默重装,
@@ -222,6 +241,14 @@ jobs:
             find "$INST"
             exit 1
           fi
+          for gone in "$DESKTOP/BPLC STA Monitor.lnk" "$SMPROG/BPLC STA Monitor" \
+                      "$DESKTOP/HPLCRF STA Monitor.lnk" "$DESKTOP/HPLC" \
+                      "$SMPROG/HPLCRF STA Monitor" "$SMPROG/HPLC"; do
+            if [ -e "$gone" ]; then
+              echo "::error::卸载后快捷方式残留: $gone"
+              exit 1
+            fi
+          done
           echo "冒烟通过:安装→卸载闭环正常"
 
       - name: 上传 Windows 安装包(仅手动触发时,供取包验证)

@@ -1060,6 +1060,38 @@ int main(int argc, char* argv[]) {
         wiring(read_source("docs/USER_MANUAL_en.md"),
                "docs/USER_MANUAL_en.md",
                {"# HPLC/RF STA Monitor"});
+        // 安装器快捷方式名带斜杠会被当路径分隔符,产品名弄坏且
+        // 卸载残留:快捷方式名/目标/执行文件名与上版一致,显示名
+        // 保留斜杠,斜杠名残留安装/卸载都清
+        {
+            const QString nsi = read_source("scripts/installer.nsi");
+            wiring(nsi, "scripts/installer.nsi",
+                   {"!define SHORTCUT_NAME \"BPLC STA Monitor\"",
+                    "\"$INSTDIR\\BPLC_STA_Monitor.exe\"",
+                    "\"DisplayName\" \"HPLC/RF STA Monitor\"",
+                    "CreateDirectory \"$SMPROGRAMS\\${SHORTCUT_NAME}\"",
+                    "CreateShortcut \"$SMPROGRAMS\\${SHORTCUT_NAME}\\${SHORTCUT_NAME}.lnk\"",
+                    "CreateShortcut \"$SMPROGRAMS\\${SHORTCUT_NAME}\\Uninstall.lnk\"",
+                    "CreateShortcut \"$DESKTOP\\${SHORTCUT_NAME}.lnk\"",
+                    "Delete \"$DESKTOP\\${SHORTCUT_NAME}.lnk\"",
+                    "RMDir /r \"$SMPROGRAMS\\${SHORTCUT_NAME}\"",
+                    "Delete \"$DESKTOP\\HPLCRF STA Monitor.lnk\"",
+                    "Delete \"$DESKTOP\\HPLC\\RF STA Monitor.lnk\"",
+                    "RMDir /r \"$SMPROGRAMS\\HPLCRF STA Monitor\"",
+                    "RMDir /r \"$SMPROGRAMS\\HPLC\\RF STA Monitor\""});
+            bool slash_in_fs_path = false;
+            for (const QString& line : nsi.split(QLatin1Char('\n'))) {
+                const QString t = line.trimmed();
+                if ((t.startsWith(QStringLiteral("CreateShortcut"))
+                     || t.startsWith(QStringLiteral("CreateDirectory"))
+                     || t.startsWith(QStringLiteral("Delete"))
+                     || t.startsWith(QStringLiteral("RMDir")))
+                    && t.contains(QStringLiteral("HPLC/RF")))
+                    slash_in_fs_path = true;
+            }
+            check(!slash_in_fs_path,
+                  "installer fs paths carry no slash product name");
+        }
         wiring(read_source("src/plugin/market/market_dialog.cpp"),
                "src/plugin/market/market_dialog.cpp",
                {"btn_icon(m_btn_restart, ToolbarIcon::Reload)",

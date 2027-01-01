@@ -32,6 +32,11 @@ CRCCheck on
 XPStyle on
 ; 安装向导左下角显示产品名,不用默认的安装器品牌字样
 BrandingText "HPLC/RF STA Monitor"
+; 快捷方式与开始菜单文件夹名不能带斜杠:Windows 文件名禁用该字符,
+; 写进路径会被当目录分隔符,产品名被弄坏且卸载删不掉残留。
+; 显示名(Name/BrandingText/DisplayName)保留斜杠;快捷方式名、目标与
+; 执行文件名与上版一致,不随显示名改。
+!define SHORTCUT_NAME "BPLC STA Monitor"
 
 !define MUI_ICON "..\icons\app.ico"
 !define MUI_UNICON "..\icons\app.ico"
@@ -95,6 +100,19 @@ LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
   Sleep 800
 !macroend
 
+; 清斜杠名残留:斜杠名被当路径分隔符后桌面/开始菜单各留嵌套
+; 目录一份,斜杠被剥掉后又留无分隔名一份。
+; 嵌套的 HPLC 目录只删空目录(RMDir 不带 /r),不碰用户自己的文件。
+; 安装(升级)与卸载都执行,装过坏版的机器升级即清、卸载不残留。
+!macro CLEAN_LEGACY_SHORTCUTS
+  Delete "$DESKTOP\HPLCRF STA Monitor.lnk"
+  Delete "$DESKTOP\HPLC\RF STA Monitor.lnk"
+  RMDir "$DESKTOP\HPLC"
+  RMDir /r "$SMPROGRAMS\HPLCRF STA Monitor"
+  RMDir /r "$SMPROGRAMS\HPLC\RF STA Monitor"
+  RMDir "$SMPROGRAMS\HPLC"
+!macroend
+
 Function .onInit
   ; 默认跟随系统语言:中文系统用简体中文,其余(英/法/德/日…)用英文;不弹选择框
   !insertmacro SET_LANG_FROM_SYSTEM
@@ -151,18 +169,17 @@ Section "$(SEC_MAIN_NAME)" SEC_MAIN
     "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
-  ; 软件改名 HPLC/RF STA Monitor:清旧名快捷方式,避免升级后桌面/开始菜单双份
-  Delete "$DESKTOP\BPLC STA Monitor.lnk"
-  RMDir /r "$SMPROGRAMS\BPLC STA Monitor"
-  CreateDirectory "$SMPROGRAMS\HPLC/RF STA Monitor"
-  CreateShortcut "$SMPROGRAMS\HPLC/RF STA Monitor\HPLC/RF STA Monitor.lnk" \
+  ; 清斜杠名残留,避免升级后桌面/开始菜单多份
+  !insertmacro CLEAN_LEGACY_SHORTCUTS
+  CreateDirectory "$SMPROGRAMS\${SHORTCUT_NAME}"
+  CreateShortcut "$SMPROGRAMS\${SHORTCUT_NAME}\${SHORTCUT_NAME}.lnk" \
     "$INSTDIR\BPLC_STA_Monitor.exe" "" "$INSTDIR\BPLC_STA_Monitor.exe" 0
   ; 卸载快捷方式固定英文名 Uninstall.lnk:不随安装语言变化,避免中英两机升级后残留两个;
-  ; 兼容旧版:先删历史中文"卸载.lnk"(本分支早期版本创建过)
-  Delete "$SMPROGRAMS\HPLC/RF STA Monitor\卸载.lnk"
-  CreateShortcut "$SMPROGRAMS\HPLC/RF STA Monitor\Uninstall.lnk" \
+  ; 兼容旧版:先删历史中文"卸载.lnk"(早期版本创建过)
+  Delete "$SMPROGRAMS\${SHORTCUT_NAME}\卸载.lnk"
+  CreateShortcut "$SMPROGRAMS\${SHORTCUT_NAME}\Uninstall.lnk" \
     "$INSTDIR\uninstall.exe"
-  CreateShortcut "$DESKTOP\HPLC/RF STA Monitor.lnk" \
+  CreateShortcut "$DESKTOP\${SHORTCUT_NAME}.lnk" \
     "$INSTDIR\BPLC_STA_Monitor.exe" "" "$INSTDIR\BPLC_STA_Monitor.exe" 0
 SectionEnd
 
@@ -173,10 +190,9 @@ FunctionEnd
 
 Section "un.Uninstall"
   !insertmacro KILL_PRODUCT_PROCESSES
-  Delete "$DESKTOP\HPLC/RF STA Monitor.lnk"
-  Delete "$DESKTOP\BPLC STA Monitor.lnk"
-  RMDir /r "$SMPROGRAMS\HPLC/RF STA Monitor"
-  RMDir /r "$SMPROGRAMS\BPLC STA Monitor"
+  Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${SHORTCUT_NAME}"
+  !insertmacro CLEAN_LEGACY_SHORTCUTS
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor"
