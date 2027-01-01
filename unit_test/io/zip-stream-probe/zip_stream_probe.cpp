@@ -95,11 +95,11 @@ int main(int argc, char** argv) {
     // 默认名:年月日与时分秒之间双下划线,段内单下划线
     {
         const QDateTime t0(QDate(2026, 12, 23), QTime(15, 12, 23));
-        CHECK(export_default_name(QStringLiteral("GW_2026"), t0) == QStringLiteral("GW2026_2026_12_23__15_12_23"),
-              "default name GW2026_2026_12_23__15_12_23");
-        CHECK(export_default_name(QStringLiteral("nw_2026"), t0) == QStringLiteral("NW2026_2026_12_23__15_12_23"),
+        CHECK(export_default_name(QStringLiteral("GW_2026"), t0) == QStringLiteral("GW2026__2026_12_23__15_12_23"),
+              "default name GW2026__2026_12_23__15_12_23");
+        CHECK(export_default_name(QStringLiteral("nw_2026"), t0) == QStringLiteral("NW2026__2026_12_23__15_12_23"),
               "default name NW2026 prefix");
-        CHECK(export_default_name(QString(), t0) == QStringLiteral("BPLC_2026_12_23__15_12_23"),
+        CHECK(export_default_name(QString(), t0) == QStringLiteral("BPLC__2026_12_23__15_12_23"),
               "default name BPLC fallback");
         CHECK(export_default_name(QStringLiteral("GW_2022"), t0).endsWith(QStringLiteral("_12_23__15_12_23")),
               "default name date/time separator");

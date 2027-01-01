@@ -328,7 +328,7 @@ QString export_name_prefix(const QString& protocol_id) {
 }
 
 QString export_default_name(const QString& protocol_id, const QDateTime& now) {
-    return export_name_prefix(protocol_id) + QLatin1Char('_')
+    return export_name_prefix(protocol_id) + QStringLiteral("__")
          + now.toString(QStringLiteral("yyyy_MM_dd__HH_mm_ss"));
 }
 

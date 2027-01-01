@@ -355,10 +355,10 @@ Tick "Compress as ZIP file" to package any format as `.zip` (e.g. `*.bin.zip`) f
 Export includes all frames in the current session, regardless of the active display filter. The default file name starts with the active protocol name:
 
 ```text
-<protocol>_yyyy_MM_dd__HH_mm_ss.bin
+<protocol>__yyyy_MM_dd__HH_mm_ss.bin
 ```
 
-The prefix is the protocol id without the underscore: `GW2026`, `GW2022`, `NW2026`, `NW2021`. A double underscore separates the date from the time and single underscores separate the fields, for example `GW2026_2026_12_23__15_12_23.bin` under State Grid 2026, or `NW2026_2027_01_23__12_34_56.bin` under China Southern Power Grid 2026.
+The prefix is the protocol id without the underscore: `GW2026`, `GW2022`, `NW2026`, `NW2021`. A double underscore separates the protocol from the date and the date from the time, and single underscores separate the fields inside each group, for example `GW2026__2026_12_23__15_12_23.bin` under State Grid 2026, or `NW2026__2027_01_23__12_34_56.bin` under China Southern Power Grid 2026.
 
 ### 7.1 Replay `.bin`
 
