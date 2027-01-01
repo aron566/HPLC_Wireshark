@@ -64,7 +64,7 @@ static void test_stuck_thread_destructor() {
     qRegisterMetaType<BplcFrame>("BplcFrame");
     auto* d = new FrameDispatcher();
     FrameSource src;
-    d->connect_source(&src);
+    check("N1: connect_source accepts a real frame source", d->connect_source(&src));
     BplcFrame frame;
     emit src.frame_ready(frame, 0);
     QElapsedTimer wait_entered;
@@ -89,6 +89,15 @@ static void test_stuck_thread_destructor() {
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    // 字符串连接返回值:无 frame_ready/finished 信号的源必须报失败,不静默无帧
+    {
+        auto* d = new FrameDispatcher();
+        QObject bad_source;
+        check("connect_source rejects source without signals",
+              !d->connect_source(&bad_source));
+        check("connect_source rejects null source", !d->connect_source(nullptr));
+        delete d;
+    }
     constexpr int kRounds = 50;
     for (int i = 0; i < kRounds; ++i) {
         auto* d = new FrameDispatcher();

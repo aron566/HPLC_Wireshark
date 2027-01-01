@@ -13,6 +13,7 @@
 
 #include "exportservice.h"
 #include "selection_stats.h"
+#include "pending_queue.h"
 #include "i18n.h"
 #include "serialreader.h"
 #include "zip_stream.h"
@@ -106,6 +107,18 @@ int main(int argc, char** argv) {
               "default name BPLC fallback");
         CHECK(export_default_name(QStringLiteral("GW_2022"), t0).endsWith(QStringLiteral("_12_23__15_12_23")),
               "default name date/time separator");
+    }
+    // 导出期间 pending 封顶:未满放行,已满丢弃并计数,清空重置
+    {
+        PendingGate gate;
+        CHECK(kMaxPendingEntries == 20000, "pending cap 20000");
+        CHECK(gate.admit(0) && gate.admit(kMaxPendingEntries - 1) && gate.dropped == 0,
+              "pending gate admits below cap");
+        CHECK(!gate.admit(kMaxPendingEntries) && !gate.admit(kMaxPendingEntries + 5)
+                  && gate.dropped == 2,
+              "pending gate drops at cap and counts");
+        gate.reset();
+        CHECK(gate.dropped == 0 && gate.admit(0), "pending gate reset clears dropped");
     }
     // 状态栏选中摘要:2 行只给时间差;多于 2 行追加选中帧数(竖线分隔,不标 Σ)
     CHECK(format_span_us(999) == QStringLiteral("999 µs"), "span <1ms as us");

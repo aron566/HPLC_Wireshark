@@ -16,6 +16,7 @@
 #include "entrybuilder.h"
 #include "local_plugin_engine.h"
 #include "historyedit.h"
+#include "pending_queue.h"
 
 class QDockWidget;
 class QTabWidget;
@@ -221,6 +222,7 @@ private:
 
     EntryBuilder     m_entry_builder;  ///< 条目构建(序号/Delta 链,GUI 侧补齐预构建条目)
     std::atomic<int> m_pending_count{0};  ///< pending 帧数(原子,阈值触发同步 flush 用)
+    PendingGate      m_pending_gate;      ///< pending 上限闸门(导出暂停 flush 时封顶,丢弃计数)
 
     // 流水线采样:帧率由模型总数差分平滑(refresh_status_bar 周期喂入)
     qint64 m_pipe_last_total = 0;   ///< 上次采样的模型总帧数

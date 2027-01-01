@@ -769,6 +769,8 @@ void MainWindow::on_clear() {
     {
         QMutexLocker lock(&m_pending_mutex);
         m_pending.clear();
+        m_pending_count.store(0, std::memory_order_relaxed);
+        m_pending_gate.reset();
     }
     if (FrameStatistics* stats = m_capture->statistics()) stats->reset();
     // 拓扑状态随报文清空(此前漏清会导致旧拓扑残留);回放日志/快照/回放水位同步清零
@@ -919,6 +921,9 @@ void MainWindow::on_goto() {
 
 void MainWindow::enqueue_entry(PacketEntry&& e) {
     QMutexLocker lock(&m_pending_mutex);
+    // 导出期间 flush 暂停、入队不停:队列封顶,超限丢弃新帧并计数
+    // (状态栏 Drop 含此数),不让长导出把 pending 无上限堆满内存
+    if (!m_pending_gate.admit(m_pending.size())) return;
     m_pending.append(std::move(e));
     m_pending_count.fetch_add(1, std::memory_order_relaxed);
 }
@@ -1321,6 +1326,8 @@ void MainWindow::refresh_status_bar() {
     auto v = [&](Key k) { return snap.value(int(k), 0); };
     // 总数与分项同源同刻:MSDU 是已计帧子集,不进总数(见 statistics.h)
     const qint64 total = FrameStatistics::total_of(snap);
+    // Drop 含导出暂停 flush 期间 pending 封顶丢弃数,不静默
+    const qint64 dropped = v(Key::KEY_DROPPED) + m_pending_gate.dropped;
     m_status_right->setText(QString(
         "Total: %1  |  BEACON: %2  SOF: %3  ACK: %4  COORD: %5  |  Drop: %6  |  MSDU: %7")
         .arg(total)
@@ -1328,7 +1335,7 @@ void MainWindow::refresh_status_bar() {
         .arg(v(Key::KEY_SOF_HPLC)    + v(Key::KEY_SOF_HRF))
         .arg(v(Key::KEY_ACK_HPLC)    + v(Key::KEY_ACK_HRF))
         .arg(v(Key::KEY_COORD_HPLC)  + v(Key::KEY_COORD_HRF))
-        .arg(v(Key::KEY_DROPPED))
+        .arg(dropped)
         .arg(v(Key::KEY_MSDU_COMPLETE)));
 
     // 流水线采样:最新帧号取模型总数,帧率由总数差分平滑,队列为待入表深度
@@ -1346,12 +1353,12 @@ void MainWindow::refresh_status_bar() {
         m_pipeline->set_sample(
             total_frames > 0 ? total_frames : -1, m_pipe_fps,
             m_pending_count.load(std::memory_order_relaxed),
-            v(Key::KEY_DROPPED),
+            dropped,
             m_capture && m_capture->is_running(), m_paused);
     }
     m_stat_sample.fps = m_pipe_fps;
     m_stat_sample.captured = m_model ? m_model->total_count() : 0;
-    m_stat_sample.dropped = v(Key::KEY_DROPPED);
+    m_stat_sample.dropped = dropped;
     update_stat_title();
 }
 
@@ -1383,6 +1390,7 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         in.is_ntb = e.meta.frame_ts_is_ntb;
         in.timestamp = e.meta.timestamp;
         in.seg_start = e.meta.seg_start;
+        in.time_tag = e.meta.replay_time_tag;
         in.good = good;
         const Feeder::Placement pl = m_tl_feeder.place(in);
         if (pl.break_before && !m_timeline->model().empty())

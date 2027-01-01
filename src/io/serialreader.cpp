@@ -24,7 +24,8 @@ ReaderWorker::ReaderWorker(QObject* parent) : QObject(parent),
     m_frame_count(0), m_last_overlong_drop_us(0), m_overlong_drop_suppressed(0) {}
 
 ReaderWorker::~ReaderWorker() {
-    stop_reading();
+    // 析构不发信号:finished/汇总行的接收者可能已先析构。显式关闭走 close()
+    cleanup_resources(false);
 }
 
 void ReaderWorker::abort() {
@@ -177,14 +178,20 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
     m_running = true;
 }
 
-void ReaderWorker::stop_reading() {
+void ReaderWorker::stop_reading() { close(); }
+
+void ReaderWorker::close() { cleanup_resources(true); }
+
+void ReaderWorker::cleanup_resources(bool emit_signals) {
     // 只释放资源,不改会话号:排队中的 stop_reading 晚于新的 start() 执行时,
     // 不能把新会话取消(取消由 GUI 线程 stop() 直接 abort() 完成)
     m_running = false;
     m_active.store(false);
-    // 停止前把被抑制的计数汇入最后一条 DROP 行:否则这些帧只计入了
-    // m_frame_count,用户永远看不到"另有 N 帧超长被抑制"。
-    flush_suppressed_overlong_drop();
+    if (emit_signals) {
+        // 停止前把被抑制的计数汇入最后一条 DROP 行:否则这些帧只计入了
+        // m_frame_count,用户永远看不到"另有 N 帧超长被抑制"。
+        flush_suppressed_overlong_drop();
+    }
     if (m_serial) {
         m_serial->disconnect(this);  // 主动关闭不算资源错误,先断信号
         m_serial->close();
@@ -192,7 +199,7 @@ void ReaderWorker::stop_reading() {
         m_serial = nullptr;
     }
     if (m_file)     { m_file->close(); m_file->deleteLater(); m_file = nullptr; }
-    emit finished();
+    if (emit_signals) emit finished();
 }
 
 namespace {
@@ -789,9 +796,15 @@ SerialReader::SerialReader(QObject* parent) : QObject(parent), m_thread(nullptr)
 }
 
 SerialReader::~SerialReader() {
-    // 所有回放/切帧循环与背压等待都检查会话号,stop() 后在有限时间内返回,
-    // 因此可以无超时等待;旧实现 wait(2000) 超时后析构仍在运行的 QThread 会 qFatal
-    stop();
+    // 所有回放/切帧循环与背压等待都检查会话号,abort 后在有限时间内返回,
+    // 因此可以无超时等待;旧实现 wait(2000) 超时后析构仍在运行的 QThread 会 qFatal。
+    // 显式关闭 worker(补发汇总+finished)后断开其信号再退线程:
+    // worker 析构只静默释放,不靠析构发信号。
+    if (m_worker) {
+        m_worker->abort();
+        QMetaObject::invokeMethod(m_worker, "close", Qt::BlockingQueuedConnection);
+        disconnect(m_worker, nullptr, this, nullptr);
+    }
     m_thread->quit();
     if (!m_thread->wait(5000)) {
         // 有界首等:超时只告警不放弃(强杀/析构仍在跑的 QThread 都更糟),随后继续等到退出

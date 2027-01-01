@@ -22,4 +22,5 @@ SOURCES += zip_stream_probe.cpp \
 
 HEADERS += $$REPO/src/app/exportservice.h \
            $$REPO/src/app/selection_stats.h \
+           $$REPO/src/app/pending_queue.h \
            $$REPO/src/ui/packetlistmodel.h

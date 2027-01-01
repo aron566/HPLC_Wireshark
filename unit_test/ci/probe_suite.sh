@@ -419,7 +419,7 @@ p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 +
     local d; d=$(rundir toolbar-serial)
     cp "$UT/app/toolbar-serial-probe/build/toolbar_serial_probe/toolbar_serial_probe" "$d/" || return 1
     (cd "$d" && run toolbar-serial 120 ./toolbar_serial_probe) && OUT="$LOGD/toolbar-serial.out" \
-        && has "toolbar_serial_probe: OK (455 checks, 0 failures)" && lacks "FAIL "
+        && has "toolbar_serial_probe: OK (461 checks, 0 failures)" && lacks "FAIL "
 }
 p_app_input_history_probe() {   # 过滤/跳转输入框历史:上限10/去重/草稿/上下键回显
     # 接线断言:五框真调用入栈/回车入栈,市场历史跨打开回注,回车不触发默认按钮
@@ -444,7 +444,7 @@ p_app_pipeline_timeline_probe() {   # 流水线状态机 + 信道时间轴数据
     local d; d=$(rundir pipeline-timeline)
     cp "$UT/app/pipeline-timeline-probe/build/pipeline_timeline_probe/pipeline_timeline_probe" "$d/" || return 1
     (cd "$d" && run pipeline-timeline 180 ./pipeline_timeline_probe) && OUT="$LOGD/pipeline-timeline.out" \
-        && has "pipeline_timeline_probe: OK (418 checks, 0 failures)" && lacks "FAIL "
+        && has "pipeline_timeline_probe: OK (422 checks, 0 failures)" && lacks "FAIL "
 }
 p_app_mirror_probe() {   # 更新镜像解析:需联网(raw.githubusercontent / cloudflare trace / country.is / ipwho.is)
     build app/mirror-probe || return 1

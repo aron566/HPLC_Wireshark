@@ -1058,6 +1058,16 @@ int main(int argc, char* argv[]) {
         wiring(read_source("src/app/mainwindow.cpp"),
                "src/app/mainwindow.cpp",
                {"m_export->export_model(this, m_model, appcfg::protocol())"});
+        // 导出期间 pending 封顶:入队须过闸门,丢弃数进状态栏 Drop
+        wiring(read_source("src/app/mainwindow.cpp"),
+               "src/app/mainwindow.cpp",
+               {"if (!m_pending_gate.admit(m_pending.size())) return;",
+                "const qint64 dropped = v(Key::KEY_DROPPED) + m_pending_gate.dropped;",
+                "m_pending_gate.reset();"});
+        // 回放时间标签帧须进时间轴喂数器断段,不沿旧轴续排
+        wiring(read_source("src/app/mainwindow.cpp"),
+               "src/app/mainwindow.cpp",
+               {"in.time_tag = e.meta.replay_time_tag;"});
         wiring(read_source("docs/USER_MANUAL_zh-CN.md"),
                "docs/USER_MANUAL_zh-CN.md",
                {"# BPLC STA Monitor"});

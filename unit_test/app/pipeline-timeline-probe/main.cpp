@@ -745,7 +745,7 @@ static void test_feeder_relative_time() {
         CHECK(!pl.break_before && pl.start_us == last + 10'000'000,
               "10s gap placed by delta no break");
     }
-    // 坏帧 Delta 自锚点起算,下一好帧不重复计
+    // 坏帧 Delta 为相邻差(坏帧同样更新显示锚点),落点累加不重复计
     {
         Feeder f2;
         auto ntb = [](quint32 ts, bool good, qint64 delta) {
@@ -755,7 +755,7 @@ static void test_feeder_relative_time() {
         CHECK(f2.place(ntb(0, true, 0)).start_us == 0, "anchor zero");
         CHECK(f2.place(ntb(25'000, false, 1'000)).start_us == 1'000,
               "bad frame from anchor");
-        CHECK(f2.place(ntb(50'000, true, 2'000)).start_us == 2'000,
+        CHECK(f2.place(ntb(50'000, true, 1'000)).start_us == 2'000,
               "good after bad not double counted");
     }
     // 非 NTB 帧累加 Delta,零 Delta 不臆造间隔;段首断段回零
@@ -813,6 +813,59 @@ static void test_feeder_relative_time() {
           "scroll never backward");
     CHECK(advance_view_begin(0, 10'000, 33'000) == 10'000,
           "scroll lands on target");
+    // 逐帧差一致性:tick 差非 25 倍数时 Delta 截断为微秒,同段相邻
+    // 落点差必须逐帧等于后帧 Delta(含坏帧),不许锚点取整漂移
+    {
+        Feeder f5;
+        const quint32 ticks[] = {0, 13, 40, 41, 1'000, 25'013, 50'000};
+        qint64 prev_pos = -1;
+        bool consistent = true;
+        for (int i = 0; i < 7; ++i) {
+            Feeder::Input in; in.is_ntb = true; in.good = (i != 3);
+            in.timestamp = ticks[i];
+            in.delta_us = i == 0 ? 0
+                : qint64(ticks[i] - ticks[i - 1]) * 40 / 1000;
+            const auto pl = f5.place(in);
+            if (i > 0 && (pl.break_before
+                          || pl.start_us - prev_pos != in.delta_us))
+                consistent = false;
+            prev_pos = pl.start_us;
+        }
+        CHECK(consistent, "per-frame placement delta equals entry delta");
+    }
+    // 回放时间标签帧断段:Delta 为零、Time 跳标注时刻,不沿旧轴续排,
+    // 即使 NTB 差看起来连续
+    {
+        Feeder f6;
+        Feeder::Input a; a.is_ntb = true; a.good = true; a.timestamp = 0;
+        f6.place(a);
+        Feeder::Input b; b.is_ntb = true; b.good = true;
+        b.timestamp = 25'000; b.delta_us = 1'000;
+        f6.place(b);
+        Feeder::Input tag; tag.is_ntb = true; tag.good = true;
+        tag.timestamp = 50'000; tag.delta_us = 0; tag.time_tag = true;
+        const auto pl = f6.place(tag);
+        CHECK(pl.break_before && pl.start_us == 0,
+              "replay time tag breaks segment");
+        Feeder::Input c; c.is_ntb = true; c.good = true;
+        c.timestamp = 75'000; c.delta_us = 1'000;
+        CHECK(f6.place(c).start_us == 1'000,
+              "frame after time tag accumulates in new segment");
+    }
+    // NTB 跳变判据看相邻帧:坏帧后跳变同样断段,不被旧好帧锚点掩盖
+    {
+        Feeder f7;
+        Feeder::Input a; a.is_ntb = true; a.good = true; a.timestamp = 0;
+        f7.place(a);
+        Feeder::Input bad; bad.is_ntb = true; bad.good = false;
+        bad.timestamp = 1'000'000; bad.delta_us = 40'000;
+        f7.place(bad);
+        Feeder::Input jump; jump.is_ntb = true; jump.good = true;
+        jump.timestamp = 500'000; jump.delta_us = 0;
+        const auto pl = f7.place(jump);
+        CHECK(pl.break_before && pl.start_us == 0,
+              "ntb jump after bad frame breaks");
+    }
     // NTB 倒退/超 60 秒跳变断段
     {
         Feeder f4;

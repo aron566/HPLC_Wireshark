@@ -12,6 +12,7 @@
 #   - serialportwatcher.h/.cpp    串口拔插轮询监视(枚举差集 + 防抖通知)
 #   - channeltimeline.h/.cpp      顶部信道时间轴(双泳道占用窗,ImPlot/QPainter 双绘制层)
 #   - selection_stats.h/.cpp      帧列表选中摘要(首尾时间差 + 选中帧数)
+#   - pending_queue.h             待入表队列上限闸门(导出暂停 flush 时封顶+丢弃计数)
 #
 # 依赖:common, protocol, io, ui(全模块)
 
@@ -33,6 +34,7 @@ HEADERS += \
     $$PWD/serialportwatcher.h \
     $$PWD/channeltimeline.h \
     $$PWD/selection_stats.h \
+    $$PWD/pending_queue.h \
     $$PWD/roundedpopup.h
 
 SOURCES += \

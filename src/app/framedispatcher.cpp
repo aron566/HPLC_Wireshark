@@ -140,16 +140,24 @@ FrameDispatcher::~FrameDispatcher() {
     m_worker = nullptr;
 }
 
-void FrameDispatcher::connect_source(QObject* source) {
-    if (!m_worker) return;  // 构造时无可用解析器(见构造):不接信号,帧自然不流入
-    connect(source, SIGNAL(frame_ready(BplcFrame,quint64)),
+bool FrameDispatcher::connect_source(QObject* source) {
+    if (!m_worker || !source) return false;  // 无可用解析器/无源:不接信号
+    // 字符串连接编译期不查信号名:必须查返回值,连不上会静默无帧
+    const bool frame_ok = connect(source, SIGNAL(frame_ready(BplcFrame,quint64)),
             m_worker, SLOT(on_frame(BplcFrame,quint64)),
             Qt::QueuedConnection);
     // 回放/采集结束信号同样排队投递:worker 按 FIFO 先解析完积压帧再汇总,
     // 避免回放线程早于解析线程汇总导致计数不全
-    connect(source, SIGNAL(finished()),
+    const bool finished_ok = connect(source, SIGNAL(finished()),
             m_worker, SLOT(on_replay_finished()),
             Qt::QueuedConnection);
+    if (!frame_ok || !finished_ok) {
+        qWarning() << "FrameDispatcher: connect_source failed"
+                   << "frame_ready:" << frame_ok << "finished:" << finished_ok;
+        disconnect(source, nullptr, m_worker, nullptr);  // 不留半连接
+        return false;
+    }
+    return true;
 }
 
 void FrameDispatcher::set_flow_credit(std::shared_ptr<FrameCredit> credit) {

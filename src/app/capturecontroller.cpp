@@ -2,6 +2,8 @@
 /// @brief 采集控制实现
 #include "capturecontroller.h"
 
+#include <QDebug>
+
 #include "framedispatcher.h"
 #include "appconfig.h"
 #include "zip_stream.h"
@@ -32,7 +34,8 @@ FrameStatistics* CaptureController::statistics() const {
 /// @brief 新建 dispatcher 并接入 Reader(帧源 + 背压额度)与 parsed 转发
 void CaptureController::create_dispatcher() {
     m_dispatch = new FrameDispatcher(this);   // 按 config.ini 协议实例化解析器
-    m_dispatch->connect_source(m_reader);
+    if (!m_dispatch->connect_source(m_reader))
+        qWarning() << "CaptureController: dispatcher source not connected, no frames will flow";
     m_dispatch->set_flow_credit(m_reader->flow_credit());   // 背压:在途帧上限
     // 排队投递(与原 MainWindow::on_parsed 的 QueuedConnection 一致):
     // 重建时断开旧 dispatcher 即不再转发其结果

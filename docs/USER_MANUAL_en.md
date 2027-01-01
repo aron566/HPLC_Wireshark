@@ -352,7 +352,7 @@ Click `Export` and choose:
 
 Tick "Compress as ZIP file" to package any format as `.zip` (e.g. `*.bin.zip`) for smaller transfer size; drop or select the ZIP on import and the program transparently decompresses the inner entry for replay. The MCP tool's open_capture accepts ZIP captures too.
 
-Export includes all frames in the current session, regardless of the active display filter. The default file name starts with the active protocol name:
+Export includes all frames in the current session, regardless of the active display filter. Frames captured during export wait in a pending queue (capped at 20000 frames) and are appended in a batch when export finishes; once the queue is full, new frames are dropped and counted in the status bar Drop total, never silently. The default file name starts with the active protocol name:
 
 ```text
 <protocol>__yyyy_MM_dd__HH_mm_ss.bin
