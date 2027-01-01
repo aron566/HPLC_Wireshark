@@ -77,6 +77,10 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
         m_serial->setFlowControl(QSerialPort::NoFlowControl);
         if (!m_serial->open(QIODevice::ReadOnly)) {
             emit error_occurred(trl::L("打开串口失败: %1").arg(m_serial->errorString()));
+            // 失败即释放:本次会话 m_running 从未置真,下次 start 不会走 stop_reading(),
+            // 不在这里删就会每次重试留下一个 QSerialPort 子对象直到 worker 析构
+            delete m_serial;
+            m_serial = nullptr;
             m_active.store(false);
             return;
         }
