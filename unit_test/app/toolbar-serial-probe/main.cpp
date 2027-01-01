@@ -1061,14 +1061,16 @@ int main(int argc, char* argv[]) {
                "docs/USER_MANUAL_en.md",
                {"# HPLC/RF STA Monitor"});
         // 安装器快捷方式名带斜杠会被当路径分隔符,产品名弄坏且
-        // 卸载残留:快捷方式名/目标/执行文件名与上版一致,显示名
-        // 保留斜杠,斜杠名残留安装/卸载都清
+        // 卸载残留:显示名/快捷方式名/目标/执行文件名与上版一致,
+        // 斜杠名残留安装/卸载都清
         {
             const QString nsi = read_source("scripts/installer.nsi");
             wiring(nsi, "scripts/installer.nsi",
-                   {"!define SHORTCUT_NAME \"BPLC STA Monitor\"",
+                   {"Name \"BPLC STA Monitor v${VERSION}\"",
+                    "BrandingText \"BPLC STA Monitor\"",
+                    "!define SHORTCUT_NAME \"BPLC STA Monitor\"",
                     "\"$INSTDIR\\BPLC_STA_Monitor.exe\"",
-                    "\"DisplayName\" \"HPLC/RF STA Monitor\"",
+                    "\"DisplayName\" \"BPLC STA Monitor\"",
                     "CreateDirectory \"$SMPROGRAMS\\${SHORTCUT_NAME}\"",
                     "CreateShortcut \"$SMPROGRAMS\\${SHORTCUT_NAME}\\${SHORTCUT_NAME}.lnk\"",
                     "CreateShortcut \"$SMPROGRAMS\\${SHORTCUT_NAME}\\Uninstall.lnk\"",

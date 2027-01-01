@@ -1,4 +1,4 @@
-﻿; HPLC/RF STA Monitor 安装器(NSIS 3.x)
+﻿; BPLC STA Monitor 安装器(NSIS 3.x)
 ; 特性:关闭运行中的程序 → 覆盖安装 → 开始菜单/桌面快捷方式 → 卸载器 → 界面语言跟随系统(中/英文)
 ; 用法:makensis /DVERSION=1.0.1 /DSRC=..\release installer.nsi
 ;       (SRC 相对路径以本 .nsi 所在目录为基;产物 BPLC_STA_Monitor_Setup_v<VERSION>.exe)
@@ -20,7 +20,7 @@ ${StrStr}
   !define SRC "..\release"
 !endif
 
-Name "HPLC/RF STA Monitor v${VERSION}"
+Name "BPLC STA Monitor v${VERSION}"
 OutFile "..\dist\BPLC_STA_Monitor_Setup_v${VERSION}.exe"
 ; per-user 安装:无需管理员,UAC 不打扰,静默升级(/S)可全自动
 InstallDir "$LOCALAPPDATA\Programs\BPLC_STA_Monitor"
@@ -31,11 +31,11 @@ SetCompressor /SOLID lzma
 CRCCheck on
 XPStyle on
 ; 安装向导左下角显示产品名,不用默认的安装器品牌字样
-BrandingText "HPLC/RF STA Monitor"
+BrandingText "BPLC STA Monitor"
 ; 快捷方式与开始菜单文件夹名不能带斜杠:Windows 文件名禁用该字符,
 ; 写进路径会被当目录分隔符,产品名被弄坏且卸载删不掉残留。
-; 显示名(Name/BrandingText/DisplayName)保留斜杠;快捷方式名、目标与
-; 执行文件名与上版一致,不随显示名改。
+; 显示名(Name/BrandingText/DisplayName)、快捷方式名、目标与
+; 执行文件名均与上版一致。
 !define SHORTCUT_NAME "BPLC STA Monitor"
 
 !define MUI_ICON "..\icons\app.ico"
@@ -158,7 +158,7 @@ Section "$(SEC_MAIN_NAME)" SEC_MAIN
   File /oname=wireshark_support_plugins\Wireshark_Plugin_Manual_EN.pdf "${SRC}\wireshark_support_plugins\Wireshark_Plugin_Manual_EN.pdf"
   WriteRegStr HKCU "Software\BPLC_STA_Monitor" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor" \
-    "DisplayName" "HPLC/RF STA Monitor"
+    "DisplayName" "BPLC STA Monitor"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor" \
     "DisplayIcon" "$INSTDIR\BPLC_STA_Monitor.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor" \
