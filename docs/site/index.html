@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>HPLC/RF STA Monitor — HPLC/BPLC 协议报文监控上位机</title>
-<meta name="description" content="HPLC/RF STA Monitor：基于 Qt6 / C++17 的 HPLC（BPLC/HRF）协议 STA 报文监控上位机。四类帧解析、多 PB 重组、字段树与十六进制联动高亮、TOPO 拓扑可视化、双协议栈支持。">
+<title>BPLC STA Monitor — HPLC/BPLC 协议报文监控上位机</title>
+<meta name="description" content="BPLC STA Monitor：基于 Qt6 / C++17 的 HPLC（BPLC/HRF）协议 STA 报文监控上位机。四类帧解析、多 PB 重组、字段树与十六进制联动高亮、TOPO 拓扑可视化、双协议栈支持。">
 <style>
 :root{
   --bg:#05080b;
@@ -572,7 +572,7 @@ footer{
   <div class="nav-inner">
     <a href="#top" class="brand">
       <span class="brand-mark">H</span>
-      <span>HPLC/RF STA Monitor<br><small>HPLC Protocol Analyzer</small></span>
+      <span>BPLC STA Monitor<br><small>HPLC Protocol Analyzer</small></span>
     </a>
     <button class="burger" id="burger" aria-label="菜单">☰</button>
     <div class="nav-links" id="navLinks">
@@ -606,7 +606,7 @@ footer{
       </div>
       <h1>把电力线载波报文<br><span class="grad">拆到每一个 bit</span></h1>
       <p class="hero-desc">
-        <b>HPLC/RF STA Monitor</b> 是面向 HPLC（BPLC / HRF）协议的 STA 报文监控上位机。
+        <b>BPLC STA Monitor</b> 是面向 HPLC（BPLC / HRF）协议的 STA 报文监控上位机。
         它从调试串口实时捕获固件输出的 <code class="inline-code">0x3C … 0x3E</code> 封装帧，
         逐层拆解 FCH / MPDU / PB / MSDU / MMe / APP，并把<b>协议字段树与十六进制原始字节双向联动高亮</b>——
         点一个字段，就知道它来自哪几个字节。解析能力还可经 <b>MCP 服务接入 AI agent</b>，让 agent 直接查帧、看字段树、做抓包分析。
@@ -672,7 +672,7 @@ footer{
       <p class="sec-sub">
         电力线载波通信（PLC）的调试长期依赖「抓一堆十六进制、对着 PDF 规范逐字节数」。
         一个 152 字节的 SOF 帧，要跨 FCH、多个物理块、MSDU 三层才能定位一个字段——
-        而字段位置在不同帧类型下含义还会变。<strong>HPLC/RF STA Monitor 把这套手工流程自动化了。</strong>
+        而字段位置在不同帧类型下含义还会变。<strong>BPLC STA Monitor 把这套手工流程自动化了。</strong>
       </p>
     </div>
 
@@ -1945,7 +1945,7 @@ f+:calendar</div>
   <div class="inner">
     <div class="dl-section reveal">
       <span class="eyebrow">Download</span>
-      <h2 class="sec-title" style="margin-bottom:10px">获取 HPLC/RF STA Monitor</h2>
+      <h2 class="sec-title" style="margin-bottom:10px">获取 BPLC STA Monitor</h2>
       <p class="sec-sub" style="margin-bottom:0">
         Windows 提供 NSIS 安装包（per-user，免 UAC），
         Linux 提供 x86_64 压缩包与 AppImage；另附符号包用于崩溃栈符号化。
@@ -1999,7 +1999,7 @@ f+:calendar</div>
 <footer>
   <div class="foot-inner">
     <div>
-      <div class="foot-brand"><span class="brand-mark">H</span> HPLC/RF STA Monitor</div>
+      <div class="foot-brand"><span class="brand-mark">H</span> BPLC STA Monitor</div>
       <p class="foot-txt">
         BPLC/HRF（HPLC）协议 STA 报文监控上位机 · Qt 6 / C++17。
       </p>

@@ -13,7 +13,7 @@ static void logmsg(const char* s) { fprintf(stderr, "%s\n", s); fflush(stderr); 
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("HPLC/RF STA Monitor"));
+    app.setApplicationName(QStringLiteral("BPLC STA Monitor"));
     app.setApplicationVersion(QStringLiteral("1.0.0"));
     logmsg("== start");
     const QString url = argc > 1 ? QString::fromLocal8Bit(argv[1])
@@ -21,7 +21,7 @@ int main(int argc, char* argv[]) {
 
     auto* su = QSimpleUpdater::getInstance();
     su->setModuleVersion(url, QStringLiteral("1.0.0"));
-    su->setModuleName(url, QStringLiteral("HPLC/RF STA Monitor"));
+    su->setModuleName(url, QStringLiteral("BPLC STA Monitor"));
     su->setNotifyOnUpdate(url, true);
     su->setNotifyOnFinish(url, true);
     logmsg("config done");

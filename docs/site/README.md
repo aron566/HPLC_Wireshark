@@ -1,4 +1,4 @@
-# HPLC/RF STA Monitor 介绍站
+# BPLC STA Monitor 介绍站
 
 本目录是随仓库发布的静态介绍站，合入 main 后发布在 https://aron566.github.io/HPLC_Wireshark/。
 

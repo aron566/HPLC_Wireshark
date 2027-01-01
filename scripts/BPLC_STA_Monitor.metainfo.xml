@@ -7,7 +7,7 @@
   <id>io.github.aron566.BPLC_STA_Monitor</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>Apache-2.0</project_license>
-  <name>HPLC/RF STA Monitor</name>
+  <name>BPLC STA Monitor</name>
   <name xml:lang="zh_CN">BPLC STA 监控</name>
   <summary>HPLC/BPLC protocol STA frame monitor</summary>
   <summary xml:lang="zh_CN">HPLC/BPLC 协议 STA 报文监控上位机</summary>

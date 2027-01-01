@@ -1,11 +1,11 @@
-# HPLC/RF STA Monitor 使用说明书
+# BPLC STA Monitor 使用说明书
 
 适用版本：`v2.6.0`  
 适用平台：Windows
 
 ## 1. 工具简介
 
-HPLC/RF STA Monitor 是 BPLC/HRF（HPLC）协议 STA 报文监控上位机。它用于：
+BPLC STA Monitor 是 BPLC/HRF（HPLC）协议 STA 报文监控上位机。它用于：
 
 - 从调试串口实时捕获固件输出的 `0x3C ... 0x3E` 封装帧。
 - 回放 `.bin` 原始帧文件或裸 hex 文本文件。

@@ -197,7 +197,7 @@ chmod +x AppDir/usr/bin/run.sh
 echo "== 3.5/4 包级说明文档与用户手册"
 # 包根 README:用户解压后第一眼看到的使用说明
 cat > AppDir/README.md <<EOF
-# HPLC/RF STA Monitor v${VER} (Linux ${ARCH})
+# BPLC STA Monitor v${VER} (Linux ${ARCH})
 
 BPLC/HPLC 协议 STA 报文监控上位机。
 

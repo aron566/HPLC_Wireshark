@@ -1,4 +1,4 @@
-# AGENTS.md — HPLC/RF STA Monitor 工程规范
+# AGENTS.md — BPLC STA Monitor 工程规范
 
 BPLC/HRF(HPLC) 协议 STA 报文监控上位机，Qt 6 / C++17，qmake 构建。
 本文件是给 AI agent 与贡献者的工程约定汇总；细节以各专题文档为准，冲突时专题文档优先。

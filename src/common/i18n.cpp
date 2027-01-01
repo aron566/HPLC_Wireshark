@@ -30,7 +30,7 @@ const struct { const char* zh; const char* en; } en_dict[] = {
     { "发现新版本,请按提示下载更新", "New version found, download when prompted" },
     { "检查更新完成:暂无可更新版本(若网络不可达请检查连接)",
       "Update check done: up to date (check network if unreachable)" },
-    { "关于 HPLC/RF STA Monitor", "About HPLC/RF STA Monitor" },
+    { "关于 BPLC STA Monitor", "About BPLC STA Monitor" },
     { "打开仓库(&R)", "Open Repository(&R)" },
     { "BPLC/HRF 协议 STA 报文监控上位机(串口捕获 + 离线回放)。",
       "BPLC/HRF STA frame monitor (serial capture + offline replay)." },

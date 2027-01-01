@@ -40,7 +40,7 @@ int main(int argc, char* argv[]) {
     logmsg("== updatecheck start");
     auto* su = QSimpleUpdater::getInstance();
     su->setModuleVersion(url, ver);
-    su->setModuleName(url, QStringLiteral("HPLC/RF STA Monitor"));
+    su->setModuleName(url, QStringLiteral("BPLC STA Monitor"));
     su->setNotifyOnUpdate(url, !g_silent);
     su->setNotifyOnFinish(url, false);
     su->setDownloadDir(url, QDir::tempPath());

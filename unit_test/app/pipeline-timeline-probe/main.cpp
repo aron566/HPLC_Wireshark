@@ -668,14 +668,14 @@ static void test_stat_tiles() {
               == QStringLiteral("PLC Band 3 · 1.2K fps · 100.0%"),
           "title suffix plc");
     CHECK(format_title_suffix(Sample{}).isEmpty(), "title suffix empty");
-    const QString tip = format_tray_tooltip(QStringLiteral("HPLC/RF STA Monitor"), s);
-    CHECK(tip.startsWith(QStringLiteral("HPLC/RF STA Monitor\n"))
+    const QString tip = format_tray_tooltip(QStringLiteral("BPLC STA Monitor"), s);
+    CHECK(tip.startsWith(QStringLiteral("BPLC STA Monitor\n"))
               && tip.contains(QStringLiteral("CH 12"))
               && tip.contains(QStringLiteral("15.2K"))
               && tip.contains(QStringLiteral("99.8%")),
           "tray tooltip lines");
-    CHECK(format_tray_tooltip(QStringLiteral("HPLC/RF STA Monitor"), Sample{})
-              == QStringLiteral("HPLC/RF STA Monitor"),
+    CHECK(format_tray_tooltip(QStringLiteral("BPLC STA Monitor"), Sample{})
+              == QStringLiteral("BPLC STA Monitor"),
           "tray tooltip empty");
     // 物理参数锁存:异媒介帧不清值,新有效值才覆盖,清空重置写新值
     Sample lat;

@@ -10,8 +10,6 @@
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
-!include "StrFunc.nsh"
-${StrStr}
 
 !ifndef VERSION
   !define VERSION "1.0.1"
@@ -20,7 +18,14 @@ ${StrStr}
   !define SRC "..\release"
 !endif
 
-Name "BPLC STA Monitor v${VERSION}"
+; 产品名与文件系统名分开定义:显示名(Name/BrandingText/应用和功能)可用任意字符,
+; 快捷方式名与开始菜单文件夹名是**文件名**,Windows 禁用 '/'——写进路径会被当
+; 目录分隔符,产品名被弄坏且卸载删不掉残留(未发布版本踩过这个坑)。
+; 当前两者同名(BPLC STA Monitor),分开是为了以后改显示名时不把斜杠带进文件名。
+!define PRODUCT_NAME "BPLC STA Monitor"
+!define SHORTCUT_NAME "BPLC STA Monitor"
+
+Name "${PRODUCT_NAME} v${VERSION}"
 OutFile "..\dist\BPLC_STA_Monitor_Setup_v${VERSION}.exe"
 ; per-user 安装:无需管理员,UAC 不打扰,静默升级(/S)可全自动
 InstallDir "$LOCALAPPDATA\Programs\BPLC_STA_Monitor"
@@ -31,12 +36,7 @@ SetCompressor /SOLID lzma
 CRCCheck on
 XPStyle on
 ; 安装向导左下角显示产品名,不用默认的安装器品牌字样
-BrandingText "BPLC STA Monitor"
-; 快捷方式与开始菜单文件夹名不能带斜杠:Windows 文件名禁用该字符,
-; 写进路径会被当目录分隔符,产品名被弄坏且卸载删不掉残留。
-; 显示名(Name/BrandingText/DisplayName)、快捷方式名、目标与
-; 执行文件名均与上版一致。
-!define SHORTCUT_NAME "BPLC STA Monitor"
+BrandingText "${PRODUCT_NAME}"
 
 !define MUI_ICON "..\icons\app.ico"
 !define MUI_UNICON "..\icons\app.ico"
@@ -100,14 +100,16 @@ LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
   Sleep 800
 !macroend
 
-; 清斜杠名残留:斜杠名被当路径分隔符后桌面/开始菜单各留嵌套
-; 目录一份,斜杠被剥掉后又留无分隔名一份。
-; 嵌套的 HPLC 目录只删空目录(RMDir 不带 /r),不碰用户自己的文件。
-; 安装(升级)与卸载都执行,装过坏版的机器升级即清、卸载不残留。
+; 清斜杠名残留,安装(升级)与卸载都执行:曾有版本把产品名 HPLC/RF STA Monitor
+; 直接写进路径,斜杠被当目录分隔符,桌面与开始菜单各留嵌套目录一份;
+; 剥掉斜杠后又留了无分隔名一份。现产品名统一为 BPLC STA Monitor(无斜杠)。
+; "HPLCRF STA Monitor"/"HPLC\RF STA Monitor" 只可能由本产品创建,故可递归删;
+; 而"HPLC"是通用名(用户可能放别家快捷方式),只删空目录、不递归,不碰用户文件。
 !macro CLEAN_LEGACY_SHORTCUTS
   Delete "$DESKTOP\HPLCRF STA Monitor.lnk"
   Delete "$DESKTOP\HPLC\RF STA Monitor.lnk"
   RMDir "$DESKTOP\HPLC"
+  Delete "$SMPROGRAMS\HPLCRF STA Monitor.lnk"
   RMDir /r "$SMPROGRAMS\HPLCRF STA Monitor"
   RMDir /r "$SMPROGRAMS\HPLC\RF STA Monitor"
   RMDir "$SMPROGRAMS\HPLC"
@@ -158,7 +160,7 @@ Section "$(SEC_MAIN_NAME)" SEC_MAIN
   File /oname=wireshark_support_plugins\Wireshark_Plugin_Manual_EN.pdf "${SRC}\wireshark_support_plugins\Wireshark_Plugin_Manual_EN.pdf"
   WriteRegStr HKCU "Software\BPLC_STA_Monitor" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor" \
-    "DisplayName" "BPLC STA Monitor"
+    "DisplayName" "${PRODUCT_NAME}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor" \
     "DisplayIcon" "$INSTDIR\BPLC_STA_Monitor.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor" \
@@ -169,13 +171,13 @@ Section "$(SEC_MAIN_NAME)" SEC_MAIN
     "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
-  ; 清斜杠名残留,避免升级后桌面/开始菜单多份
+  ; 先清历史残留(旧产品名/斜杠名),避免升级后桌面与开始菜单出现多份
   !insertmacro CLEAN_LEGACY_SHORTCUTS
   CreateDirectory "$SMPROGRAMS\${SHORTCUT_NAME}"
   CreateShortcut "$SMPROGRAMS\${SHORTCUT_NAME}\${SHORTCUT_NAME}.lnk" \
     "$INSTDIR\BPLC_STA_Monitor.exe" "" "$INSTDIR\BPLC_STA_Monitor.exe" 0
   ; 卸载快捷方式固定英文名 Uninstall.lnk:不随安装语言变化,避免中英两机升级后残留两个;
-  ; 兼容旧版:先删历史中文"卸载.lnk"(早期版本创建过)
+  ; 早期版本在本文件夹里创建过中文"卸载.lnk",留着会多一项
   Delete "$SMPROGRAMS\${SHORTCUT_NAME}\卸载.lnk"
   CreateShortcut "$SMPROGRAMS\${SHORTCUT_NAME}\Uninstall.lnk" \
     "$INSTDIR\uninstall.exe"

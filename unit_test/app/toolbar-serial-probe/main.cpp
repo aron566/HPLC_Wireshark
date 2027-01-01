@@ -1046,31 +1046,32 @@ int main(int argc, char* argv[]) {
         // 通知横幅取此)与 applicationDisplayName 均须为标题名
         wiring(read_source("BPLC_STA_Monitor.pro"),
                "BPLC_STA_Monitor.pro",
-               {"QMAKE_TARGET_PRODUCT = \"HPLC/RF STA Monitor\"",
-                "QMAKE_TARGET_DESCRIPTION = \"HPLC/RF STA Monitor\""});
+               {"QMAKE_TARGET_PRODUCT = \"BPLC STA Monitor\"",
+                "QMAKE_TARGET_DESCRIPTION = \"BPLC STA Monitor\""});
         wiring(read_source("main.cpp"), "main.cpp",
-               {"QStringLiteral(\"HPLC/RF STA Monitor\")",
+               {"QStringLiteral(\"BPLC STA Monitor\")",
                 "#include \"app_theme.h\""});
         wiring(read_source("src/app/mainwindow.cpp"),
                "src/app/mainwindow.cpp",
-               {"setWindowTitle(QStringLiteral(\"HPLC/RF STA Monitor v%1\")"});
+               {"setWindowTitle(QStringLiteral(\"BPLC STA Monitor v%1\")"});
         wiring(read_source("docs/USER_MANUAL_zh-CN.md"),
                "docs/USER_MANUAL_zh-CN.md",
-               {"# HPLC/RF STA Monitor"});
+               {"# BPLC STA Monitor"});
         wiring(read_source("docs/USER_MANUAL_en.md"),
                "docs/USER_MANUAL_en.md",
-               {"# HPLC/RF STA Monitor"});
-        // 安装器快捷方式名带斜杠会被当路径分隔符,产品名弄坏且
-        // 卸载残留:显示名/快捷方式名/目标/执行文件名与上版一致,
-        // 斜杠名残留安装/卸载都清
+               {"# BPLC STA Monitor"});
+        // 安装器:显示名与文件系统名分离,快捷方式/开始菜单名不带斜杠
+        // (斜杠会被当路径分隔符,产品名弄坏且卸载删不掉),历史斜杠名残留
+        // 安装与卸载都清;显示名须与 .pro 产品名同源,免得两处各改一半
         {
             const QString nsi = read_source("scripts/installer.nsi");
             wiring(nsi, "scripts/installer.nsi",
-                   {"Name \"BPLC STA Monitor v${VERSION}\"",
-                    "BrandingText \"BPLC STA Monitor\"",
+                   {"!define PRODUCT_NAME \"BPLC STA Monitor\"",
                     "!define SHORTCUT_NAME \"BPLC STA Monitor\"",
-                    "\"$INSTDIR\\BPLC_STA_Monitor.exe\"",
-                    "\"DisplayName\" \"BPLC STA Monitor\"",
+                    "Name \"${PRODUCT_NAME} v${VERSION}\"",
+                    "BrandingText \"${PRODUCT_NAME}\"",
+                    "\"DisplayName\" \"${PRODUCT_NAME}\"",
+                    "\"DisplayIcon\" \"$INSTDIR\\BPLC_STA_Monitor.exe\"",
                     "CreateDirectory \"$SMPROGRAMS\\${SHORTCUT_NAME}\"",
                     "CreateShortcut \"$SMPROGRAMS\\${SHORTCUT_NAME}\\${SHORTCUT_NAME}.lnk\"",
                     "CreateShortcut \"$SMPROGRAMS\\${SHORTCUT_NAME}\\Uninstall.lnk\"",
@@ -1079,8 +1080,27 @@ int main(int argc, char* argv[]) {
                     "RMDir /r \"$SMPROGRAMS\\${SHORTCUT_NAME}\"",
                     "Delete \"$DESKTOP\\HPLCRF STA Monitor.lnk\"",
                     "Delete \"$DESKTOP\\HPLC\\RF STA Monitor.lnk\"",
+                    "Delete \"$SMPROGRAMS\\HPLCRF STA Monitor.lnk\"",
                     "RMDir /r \"$SMPROGRAMS\\HPLCRF STA Monitor\"",
                     "RMDir /r \"$SMPROGRAMS\\HPLC\\RF STA Monitor\""});
+            QString product;
+            QString shortcut;
+            for (const QString& line : nsi.split(QLatin1Char('\n'))) {
+                const QString t = line.trimmed();
+                if (t.startsWith(QStringLiteral("!define PRODUCT_NAME")))
+                    product = t.section(QLatin1Char('"'), 1, 1);
+                else if (t.startsWith(QStringLiteral("!define SHORTCUT_NAME")))
+                    shortcut = t.section(QLatin1Char('"'), 1, 1);
+            }
+            check(!product.isEmpty() && product == shortcut,
+                  "installer display name equals shortcut fs name");
+            check(!shortcut.contains(QLatin1Char('/'))
+                      && !shortcut.contains(QLatin1Char('\\')),
+                  "installer shortcut name has no path separator");
+            check(read_source("BPLC_STA_Monitor.pro")
+                      .contains(QStringLiteral("QMAKE_TARGET_PRODUCT = \"%1\"")
+                                    .arg(product)),
+                  "installer display name matches .pro product name");
             bool slash_in_fs_path = false;
             for (const QString& line : nsi.split(QLatin1Char('\n'))) {
                 const QString t = line.trimmed();
@@ -1088,11 +1108,11 @@ int main(int argc, char* argv[]) {
                      || t.startsWith(QStringLiteral("CreateDirectory"))
                      || t.startsWith(QStringLiteral("Delete"))
                      || t.startsWith(QStringLiteral("RMDir")))
-                    && t.contains(QStringLiteral("HPLC/RF")))
+                    && t.contains(QStringLiteral("${PRODUCT_NAME}")))
                     slash_in_fs_path = true;
             }
             check(!slash_in_fs_path,
-                  "installer fs paths carry no slash product name");
+                  "installer fs paths never use the display name directly");
         }
         wiring(read_source("src/plugin/market/market_dialog.cpp"),
                "src/plugin/market/market_dialog.cpp",
