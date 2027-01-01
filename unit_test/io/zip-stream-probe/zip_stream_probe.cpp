@@ -4,6 +4,7 @@
 ///          解压量上限、ReaderWorker 经工厂透明导入 .zip 回放、
 ///          CSV 树格转义后按 RFC4180 解析回读一致、字段树文本含 MPDU 头。
 #include <QApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
@@ -91,6 +92,18 @@ int main(int argc, char** argv) {
     CHECK(export_name_prefix(QStringLiteral("nw_2026")) == QStringLiteral("NW2026"), "prefix nw_2026");
     CHECK(export_name_prefix(QString()) == QStringLiteral("BPLC"), "prefix empty -> BPLC");
     CHECK(export_name_prefix(QStringLiteral("__")) == QStringLiteral("BPLC"), "prefix punctuation only -> BPLC");
+    // 默认名:年月日与时分秒之间双下划线,段内单下划线
+    {
+        const QDateTime t0(QDate(2026, 12, 23), QTime(15, 12, 23));
+        CHECK(export_default_name(QStringLiteral("GW_2026"), t0) == QStringLiteral("GW2026_2026_12_23__15_12_23"),
+              "default name GW2026_2026_12_23__15_12_23");
+        CHECK(export_default_name(QStringLiteral("nw_2026"), t0) == QStringLiteral("NW2026_2026_12_23__15_12_23"),
+              "default name NW2026 prefix");
+        CHECK(export_default_name(QString(), t0) == QStringLiteral("BPLC_2026_12_23__15_12_23"),
+              "default name BPLC fallback");
+        CHECK(export_default_name(QStringLiteral("GW_2022"), t0).endsWith(QStringLiteral("_12_23__15_12_23")),
+              "default name date/time separator");
+    }
     CHECK(zipstream::first_supported_entry_name(zip_path) == QStringLiteral("cap.bin"),
           "entry name sniff");
     {

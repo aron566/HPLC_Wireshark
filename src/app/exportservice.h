@@ -6,6 +6,7 @@
 #ifndef BPLC_EXPORTSERVICE_H
 #define BPLC_EXPORTSERVICE_H
 
+#include <QDateTime>
 #include <QObject>
 #include <QString>
 
@@ -22,6 +23,10 @@ QString zip_inner_entry_name(const QString& zip_path, const QString& ext);
 /// @brief 导出默认文件名前缀:协议注册 id("GW_2026"/"gw_2026"/"NW_2021")→ 大写去下划线
 ///        缩写("GW2026"/"NW2021");空或全非字母数字时回退 "BPLC"(旧默认名)
 QString export_name_prefix(const QString& protocol_id);
+/// @brief 导出默认文件名(不含后缀):<协议名>_yyyy_MM_dd__HH_mm_ss
+/// @details 年月日、时分秒各自用单下划线,两段之间用双下划线,肉眼一眼分得开
+///          日期和时间,如 GW2026_2026_12_23__15_12_23。
+QString export_default_name(const QString& protocol_id, const QDateTime& now);
 
 class ExportService : public QObject {
     Q_OBJECT

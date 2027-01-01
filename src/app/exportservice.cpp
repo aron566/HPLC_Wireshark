@@ -327,6 +327,11 @@ QString export_name_prefix(const QString& protocol_id) {
     return s.isEmpty() ? QStringLiteral("BPLC") : s;
 }
 
+QString export_default_name(const QString& protocol_id, const QDateTime& now) {
+    return export_name_prefix(protocol_id) + QLatin1Char('_')
+         + now.toString(QStringLiteral("yyyy_MM_dd__HH_mm_ss"));
+}
+
 namespace {
 struct ExportOptions {
     ExportFormat fmt = ExportFormat::Bin;
@@ -445,8 +450,7 @@ void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model,
             }
         }
         if (base.isEmpty())
-            base = export_name_prefix(protocol_id) + QLatin1Char('_')
-                 + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddHHmmss"));
+            base = export_default_name(protocol_id, QDateTime::currentDateTime());
         edt_path->setText(base + ext_of());
         chk_tree->setEnabled(
             ExportFormat(cmb_fmt->currentData().toInt()) == ExportFormat::Csv);
