@@ -11,6 +11,8 @@
 #include <QElapsedTimer>
 
 #include "exportservice.h"
+#include "selection_stats.h"
+#include "i18n.h"
 #include "serialreader.h"
 #include "zip_stream.h"
 #include "miniz.h"
@@ -104,6 +106,28 @@ int main(int argc, char** argv) {
         CHECK(export_default_name(QStringLiteral("GW_2022"), t0).endsWith(QStringLiteral("_12_23__15_12_23")),
               "default name date/time separator");
     }
+    // 状态栏选中摘要:2 行不带 Σ,多于 2 行带 Σ 与选中帧数,竖线分隔
+    CHECK(format_span_us(999) == QStringLiteral("999 µs"), "span <1ms as us");
+    CHECK(format_span_us(12345) == QStringLiteral("12.345 ms"), "span <1s as ms 3dp");
+    CHECK(format_span_us(1234567) == QStringLiteral("1.234567 s"), "span >=1s as s 6dp");
+    CHECK(format_span_us(-1500) == QStringLiteral("-1.500 ms"), "negative span sign");
+    CHECK(selection_span_text(2, 12345, true) == QStringLiteral("ΔT: 12.345 ms (NTB)"),
+          "two rows: delta only, no sigma");
+    CHECK(selection_span_text(2, 12345, false) == QStringLiteral("ΔT: 12.345 ms (本地时间)"),
+          "two rows: local time source");
+    CHECK(selection_span_text(5, 1234567, true) ==
+              QStringLiteral("Σ ΔT: 1.234567 s (NTB) | Σ 帧数: 5"),
+          "many rows: sigma delta | sigma count");
+    CHECK(selection_span_text(3, 800000, false) ==
+              QStringLiteral("Σ ΔT: 800.000 ms (本地时间) | Σ 帧数: 3"),
+          "many rows: local time source");
+    trl::set_enabled(true);
+    CHECK(selection_span_text(4, 2000000, false) ==
+              QStringLiteral("Σ ΔT: 2.000000 s (Local time) | Σ frames: 4"),
+          "many rows: english text");
+    CHECK(selection_span_text(2, 2000, true) == QStringLiteral("ΔT: 2.000 ms (NTB)"),
+          "two rows: english keeps sigma-free form");
+    trl::set_enabled(false);
     CHECK(zipstream::first_supported_entry_name(zip_path) == QStringLiteral("cap.bin"),
           "entry name sniff");
     {

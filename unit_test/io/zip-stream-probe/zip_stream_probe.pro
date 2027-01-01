@@ -17,7 +17,9 @@ include($$REPO/src/io/io.pri)
 
 SOURCES += zip_stream_probe.cpp \
            $$REPO/src/app/exportservice.cpp \
+           $$REPO/src/app/selection_stats.cpp \
            $$REPO/src/ui/packetlistmodel.cpp
 
 HEADERS += $$REPO/src/app/exportservice.h \
+           $$REPO/src/app/selection_stats.h \
            $$REPO/src/ui/packetlistmodel.h

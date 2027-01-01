@@ -11,6 +11,7 @@
 #   - serialwatch.h               串口拔插差集/防抖纯逻辑(可探针)
 #   - serialportwatcher.h/.cpp    串口拔插轮询监视(枚举差集 + 防抖通知)
 #   - channeltimeline.h/.cpp      顶部信道时间轴(双泳道占用窗,ImPlot/QPainter 双绘制层)
+#   - selection_stats.h/.cpp      帧列表选中摘要(首尾时间差 + 选中帧数)
 #
 # 依赖:common, protocol, io, ui(全模块)
 
@@ -31,6 +32,7 @@ HEADERS += \
     $$PWD/serialwatch.h \
     $$PWD/serialportwatcher.h \
     $$PWD/channeltimeline.h \
+    $$PWD/selection_stats.h \
     $$PWD/roundedpopup.h
 
 SOURCES += \
@@ -46,7 +48,8 @@ SOURCES += \
     $$PWD/app_theme.cpp \
     $$PWD/toolbaricons.cpp \
     $$PWD/serialportwatcher.cpp \
-    $$PWD/channeltimeline.cpp
+    $$PWD/channeltimeline.cpp \
+    $$PWD/selection_stats.cpp
 
 # QDarkStyleSheet 深色主题资源(MIT,见 qdarkstyle/LICENSE.rst)
 RESOURCES += $$PWD/qdarkstyle/darkstyle.qrc

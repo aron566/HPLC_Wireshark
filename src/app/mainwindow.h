@@ -136,7 +136,7 @@ private:
     void rebuild_dispatcher();             // 协议切换立即生效:停止+清空+重建解析器
     void reset_dispatcher();               // 停止旧解析+重建 dispatcher(拖放导入/协议切换共用)
     bool confirm_protocol_rebuild();       // 协议变更提示,返回是否立即生效
-    void update_selection_delta();  // 选中两行算时间差(NTB 优先,与本地差>3s 时降级本地时间)
+    void update_selection_delta();  // 选中 2 行以上算首尾时间差(NTB 优先,与本地差>3s 时降级本地时间)
     void feed_timeline(const QVector<PacketEntry>& entries);  // 一批帧喂信道时间轴(段内 NTB 展开/断段判定)
     void on_timeline_hovered(qint64 frame_index);  // 示波器悬浮 → 字段树浮窗(缓存最近一帧)
     void reset_timeline_segment();  // 清空/新采集:时间轴断段状态归零(下一帧起新段)

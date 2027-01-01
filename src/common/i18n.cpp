@@ -39,6 +39,8 @@ const struct { const char* zh; const char* en; } en_dict[] = {
     { "仓库", "Repository" },
     { "更新源:GitHub HPLC_Wireshark 仓库", "Updates: GitHub HPLC_Wireshark repo" },
     // ---- 状态栏 ----
+    { "帧数", "frames" },
+    { "本地时间", "Local time" },
     { "[状态] ", "[Status] " },
     { "Ready — Ctrl+E 开始捕获,Ctrl+L 清空", "Ready — Ctrl+E start capture, Ctrl+L clear" },
     { "Cleared", "Cleared" },

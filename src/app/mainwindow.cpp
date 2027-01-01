@@ -2,6 +2,8 @@
 /// @brief 主窗口实现
 #include "mainwindow.h"
 
+#include <algorithm>
+
 #include <QDebug>
 
 #include "packetlistmodel.h"
@@ -12,6 +14,7 @@
 #include "appconfig.h"
 #include "updatemirror.h"
 #include "exportservice.h"
+#include "selection_stats.h"
 #include "zip_stream.h"
 #include "capturecontroller.h"
 #include "mcp_launcher.h"
@@ -683,7 +686,8 @@ void MainWindow::wire_signals() {
             this, [this](const QModelIndex& cur, const QModelIndex&) {
                 if (cur.isValid() && m_model) m_model->activate_row(cur.row());
             });
-    // 选中两行 → 计算跨行时间差显示在状态栏中间(NTB 优先,与本地差>3s 降级本地时间)
+    // 选中 2 行以上 → 首尾时间差显示在状态栏中间(NTB 优先,与本地差>3s 降级本地时间);
+    // 多于 2 行另报选中帧数
     connect(m_table_packets->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, [this](const QItemSelection&, const QItemSelection&) {
                 update_selection_delta();
@@ -1562,11 +1566,16 @@ void MainWindow::update_selection_delta() {
         if (!on) m_status_mid->clear();
     };
     const QModelIndexList rows = m_table_packets->selectionModel()->selectedRows();
-    if (rows.size() != 2) { show_delta(false); return; }
-    int r0 = rows[0].row(), r1 = rows[1].row();
-    if (r0 > r1) { const int t = r0; r0 = r1; r1 = t; }
+    if (rows.size() < 2) { show_delta(false); return; }
+    QVector<int> sel;
+    sel.reserve(rows.size());
+    for (const QModelIndex& ix : rows) sel.append(ix.row());
+    std::sort(sel.begin(), sel.end());
     PacketEntry a, b;
-    if (!m_model->entry_at(r0, a) || !m_model->entry_at(r1, b)) { show_delta(false); return; }
+    if (!m_model->entry_at(sel.first(), a) || !m_model->entry_at(sel.last(), b)) {
+        show_delta(false);
+        return;
+    }
 
     // NTB 差(µs):帧内 NTB 为 40ns/tick → tick×40/1000 µs(qint32 差,回绕安全)
     const qint64 ntb_delta_us =
@@ -1578,16 +1587,8 @@ void MainWindow::update_selection_delta() {
     const bool use_ntb = qAbs(local_delta_ms - ntb_delta_ms) < 3000;
     const qint64 us = use_ntb ? ntb_delta_us : local_delta_ms * 1000;
 
-    // 格式化:µs / ms / s 自适应
-    QString v;
-    const bool neg = us < 0;
-    const qint64 au = neg ? -us : us;
-    if (au < 1000)          v = QStringLiteral("%1 µs").arg(au);
-    else if (au < 1000000)  v = QStringLiteral("%1 ms").arg(au / 1000.0, 0, 'f', 3);
-    else                    v = QStringLiteral("%1 s").arg(au / 1000000.0, 0, 'f', 6);
-    if (neg) v.prepend(QLatin1Char('-'));
-    const QString src = use_ntb ? QStringLiteral("NTB") : trl::L("本地时间");
-    m_status_mid->setText(QStringLiteral("ΔT: %1 (%2)").arg(v, src));
+    // 2 行给首尾差;多于 2 行另报选中帧数(Σ 标识整批汇总,竖线分隔)
+    m_status_mid->setText(selection_span_text(int(sel.size()), us, use_ntb));
     show_delta(true);
 }
 
@@ -1639,7 +1640,6 @@ struct I18nRegMainWindow {
                          "Protocol changed. Takes effect after restart, or click [Start] to apply immediately.");
         trl::register_en("重启后生效", "Apply after restart");
         trl::register_en("协议已立即生效(Ctrl+E 开始捕获)", "Protocol applied immediately (Ctrl+E to start capture)");
-        trl::register_en("本地时间", "Local time");
         trl::register_en("拓扑", "Topology");
         trl::register_en("自动列宽", "Auto fit");
         trl::register_en("按内容自动调整列表各列宽度", "Auto-resize all columns to fit their content");
