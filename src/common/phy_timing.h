@@ -149,13 +149,29 @@ inline int fc_symbols_hdc2(int band, int fc_code) {
     }
 }
 
-/// @brief HDC1.0 / BPLC 有效载波数(频段0–3:411/131/89/49);未知 -1
+/// @brief 国网 HDC1.0 有效载波数(频段0–3:411/131/89/49);未知 -1
 inline int valid_carriers_hdc1(int band) {
     switch (band) {
         case 0: return 411;
         case 1: return 131;
         case 2: return 89;
         case 3: return 49;
+        default: return -1;
+    }
+}
+
+/// @brief 南网载波有效载波数(频段0–4:411/131/89/459/199);未知 -1
+/// @details 频段0–2 与国网相同,频段3/4 不同(国网频段3 只有 49 个)。出处:SPLC 规约
+///          第3部分 §5.4.3(频段3 可用载波 459、编号 32–490)与 docs/protocol_doc/
+///          nw_gw_band_tmi_info 表1(频段0–4 载波编号范围)。南网 BPLC(版本1)沿用该频段表
+///          属推定:载波物理层规约(Q/CSG 1204111.3)不在仓内,SPLC §5.3.2 仅引用之
+inline int valid_carriers_nw(int band) {
+    switch (band) {
+        case 0: return 411;
+        case 1: return 131;
+        case 2: return 89;
+        case 3: return 459;
+        case 4: return 199;
         default: return -1;
     }
 }
@@ -209,10 +225,11 @@ inline int inter_num_for_copies(int copies) {
 
 /// @brief HDC1.0 / BPLC 每 PB 符号数:⌈(PB×8÷码率) ÷ (BPC × ⌊Used÷Copy⌋)⌉,
 ///        Used = InterNum × ⌊Valid ÷ InterNum⌋;查不到返回 -1
+/// @details Valid 按族查表:国网 HDC1.0 频段0–3,南网 频段0–4(见 valid_carriers_nw)
 inline int hdc1_symbols_per_pb(int band, int tmi, int tmi_ext, bool nw = false) {
     TmiParam t{};
     if (!hdc1_tmi(tmi, tmi_ext, t, nw)) return -1;
-    const int valid = valid_carriers_hdc1(band);
+    const int valid = nw ? valid_carriers_nw(band) : valid_carriers_hdc1(band);
     const int inter = inter_num_for_copies(t.copies);
     if (valid <= 0 || inter <= 0) return -1;
     const int coded_bits = t.rate_16_18 ? t.pb * 8 * 18 / 16 : t.pb * 8 * 2;
