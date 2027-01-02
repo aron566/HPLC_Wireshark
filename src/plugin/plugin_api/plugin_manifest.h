@@ -30,7 +30,7 @@
 #include <cstdint>
 
 // 结构体布局指纹:native 插件 parse 接口涉及的公共结构体(PhysicalMeta/
-// BplcFrame/ParseResult/MsduInfo)若字段增删或类型变化,sizeof 随之改变,
+// BplcFrame/ParseResult/MsduInfo/MsduState)若字段增删或类型变化,sizeof 随之改变,
 // 纳入 plugin_host_abi() 以便主程序在加载前拦截 ABI 不匹配的旧 DLL。
 // __has_include 兜底:无这些头文件的编译单元(纯 Qt 工具)退回基础 ABI。
 #if defined(__has_include)
@@ -163,12 +163,16 @@ inline QString plugin_host_abi() {
 #if BPLC_ABI_HAS_LAYOUT
     // 结构体布局指纹(sizeof 十六进制拼接):字段增删/类型变化 → sizeof 变 → ABI 变,
     // 主程序加载 native 插件前用 plugin_abi_ok() 比对,布局不一致的旧 DLL 直接拒绝。
+    // MsduState 是 parse 接口的引用参数,同样纳入:它删死字段后由约 32B 缩到 4B,
+    // 不纳入则旧插件仍通过校验、按旧偏移访问已删字段读坏内存。
+    // 前四项各占 16bit 拼进 quint64,MsduState 单独作末段(十六进制),避免溢出移位。
     const quint64 layout =
         (static_cast<quint64>(sizeof(BplcFrame)) << 48) |
         (static_cast<quint64>(sizeof(ParseResult)) << 32) |
         (static_cast<quint64>(sizeof(PhysicalMeta)) << 16) |
         (static_cast<quint64>(sizeof(MsduInfo)));
-    abi += QStringLiteral("-l%1").arg(QString::number(layout, 16));
+    abi += QStringLiteral("-l%1-%2").arg(QString::number(layout, 16),
+                                         QString::number(sizeof(MsduState), 16));
 #endif
     return abi;
 }
