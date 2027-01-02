@@ -150,11 +150,11 @@ QDataStream& operator>>(QDataStream& in, BplcFrame& f) {
 
 // ---- MsduState ----
 QDataStream& operator<<(QDataStream& out, const MsduState& s) {
-    out << s.buffer << s.received_count << s.expected_len << s.complete;
+    out << s.reasm_proto;
     return out;
 }
 QDataStream& operator>>(QDataStream& in, MsduState& s) {
-    in >> s.buffer >> s.received_count >> s.expected_len >> s.complete;
+    in >> s.reasm_proto;
     return in;
 }
 

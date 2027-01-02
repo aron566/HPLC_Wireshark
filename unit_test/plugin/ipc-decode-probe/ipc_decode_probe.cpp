@@ -114,7 +114,7 @@ static ParseResult base_result() {
 
 /// ParseResponse 中 ok 之后的载荷:ParseResult + MsduState(主程序 parse_via_plugin 解码的部分)
 static QByteArray payload_of(const ParseResult& r) {
-    MsduState m; m.buffer = QByteArray("\x01\x02", 2); m.received_count = 1;
+    MsduState m; m.reasm_proto = 1;
     return ser(r) + ser(m);
 }
 
@@ -280,9 +280,38 @@ static void unit_cases() {
     std::printf("== unit: plugin_serialization decode (forked children) ==\n");
     const ParseResult base = base_result();
     const QByteArray good = payload_of(base);
-    MsduState ms; ms.buffer = QByteArray("\x01\x02", 2); ms.received_count = 1;
+    MsduState ms; ms.reasm_proto = 1;
     const int msdu_state_bytes = int(ser(ms).size());
     expect_accepted("roundtrip: full ParseResult (all containers) decodes equal", good, base);
+    // MsduState 线上只有代际标记(4B):跨帧重组缓冲已随帧内重组删除(wire v10)。
+    // 加回字段会让长度断言先红,提醒同步 host 侧与插件文档;布局变更未升版
+    // 会让版本钉先红,避免新旧两端握手放行后按不同布局静默错位反序列化。
+    {
+        MsduState s; s.reasm_proto = 1;
+        const QByteArray w = ser(s);
+        check("wire v10: MsduState is 4B (reasm_proto only)",
+              plugin_ipc::kWireFormatVersion == 10 && w.size() == 4,
+              "wire=" + QByteArray::number(plugin_ipc::kWireFormatVersion) +
+              " bytes=" + QByteArray::number(w.size()));
+        MsduState back;
+        QDataStream ds(w);
+        ds.setVersion(plugin_ipc::kStreamVersion);
+        ds >> back;
+        check("wire: MsduState.reasm_proto roundtrip",
+              back.reasm_proto == 1 && ds.status() == QDataStream::Ok,
+              QByteArray::number(back.reasm_proto));
+        // native 布局指纹须含 MsduState 大小(末段):旧插件按旧偏移访问已删字段,
+        // 指纹不含它则旧 DLL 仍通过校验。旧格式(无末段)必须被拒,新格式放行。
+        const QString abi = plugin_host_abi();
+        check("abi: layout fingerprint includes MsduState size",
+              abi.endsWith(QLatin1Char('-') + QString::number(sizeof(MsduState), 16)),
+              abi.toUtf8());
+        PluginManifest cur; cur.runtime = QStringLiteral("native"); cur.abi = abi;
+        PluginManifest old = cur;
+        old.abi = abi.left(abi.lastIndexOf(QLatin1Char('-')));   // 含 MsduState 前的旧指纹
+        check("abi: current fingerprint accepted, pre-MsduState fingerprint rejected",
+              plugin_abi_ok(cur) && !plugin_abi_ok(old), old.abi.toUtf8());
+    }
     // wire v9:MsduFieldNode.severity 随 IPC 往返(原生插件填的标红/警告不被清零);0-3 四档各一节点,含子节点
     {
         ParseResult r = base;
@@ -307,7 +336,7 @@ static void unit_cases() {
         rs.setVersion(plugin_ipc::kStreamVersion);
         rs >> back;
         check("wire v9: MsduFieldNode ends with severity byte and decodes back",
-              plugin_ipc::kWireFormatVersion == 9 && !w.isEmpty() && quint8(w.back()) == 3 &&
+              !w.isEmpty() && quint8(w.back()) == 3 &&
               rs.status() == QDataStream::Ok && back.severity == 3 && back.rel_start == 5 && back.rel_len == 6,
               "wire=" + QByteArray::number(plugin_ipc::kWireFormatVersion) + " bytes=" + w.toHex());
     }

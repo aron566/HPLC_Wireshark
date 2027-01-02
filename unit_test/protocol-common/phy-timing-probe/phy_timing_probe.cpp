@@ -1,5 +1,6 @@
 /// phy-timing-probe —— 载波物理层帧时序(src/common/phy_timing.h)回归
-/// 1) 常数与查表:符号步长、FC 符号数表、HDC1.0/BPLC TMI 公式(南网实网 TMI 3/4/9/10 频段0 值)
+/// 1) 常数与查表:符号步长、FC 符号数表、HDC1.0/BPLC TMI 公式(南网实网 TMI 3/4/9/10 频段0 值)、
+///    南网有效载波数表(频段0–4:411/131/89/459/199,频段3/4 与国网不同)
 /// 2) 合成帧:各标准族的 exact/basis/尾段/自检口径(HDC2.0、SPLC 不定长前导 ⇒ exact=false;
 ///    SPLC/HDC2.0 SOF 无符号数字段 ⇒ 帧长估算;Bitloading 训练帧单播不预留 SACK;无线不计算)
 /// 3) 实网抓包(入库 unit_test/ci/roundtrip/roundtrip_test.bin,国网 HDC1.0 频段2):
@@ -122,6 +123,14 @@ static void check_capture(const char* tag, const std::vector<Row>& rows, double 
         CHECK(med >= rifs_lo && med <= rifs_hi, "[%s] RIFS median %.2f in [%.0f,%.0f]", tag, med, rifs_lo, rifs_hi);
     } else if (rifs_lo >= 0) {
         CHECK(false, "[%s] no SOF->SACK pairs", tag);
+    } else if (!rifs.empty()) {
+        // 没有区间要求时仍打印分布:本地拿南网抓包跑(argv[2])时看 RIFS 实际取值
+        std::sort(rifs.begin(), rifs.end());
+        std::printf("[%s] RIFS min=%.2f p10=%.2f median=%.2f p90=%.2f max=%.2f below400=%zu/%zu\n", tag,
+                    rifs.front(), rifs[rifs.size() / 10], rifs[rifs.size() / 2],
+                    rifs[rifs.size() * 9 / 10], rifs.back(),
+                    std::count_if(rifs.begin(), rifs.end(), [](double v) { return v < 400.0; }),
+                    rifs.size());
     }
 }
 
@@ -275,6 +284,17 @@ int main(int argc, char** argv) {
           "NW TMI 13 triggers extension like GW 15");
     CHECK(hdc1_symbols_per_pb(0, 15, 4, true) == -1 && hdc1_symbols_per_pb(0, 14, 0, true) == -1,
           "NW TMI 14/15 undefined");
+    // 南网频段表:频段0–4 载波数 411/131/89/459/199(SPLC §5.4.3 频段3=459;nw_gw_band_tmi_info 表1)
+    CHECK(valid_carriers_nw(0) == 411 && valid_carriers_nw(1) == 131 && valid_carriers_nw(2) == 89 &&
+              valid_carriers_nw(3) == 459 && valid_carriers_nw(4) == 199 && valid_carriers_nw(5) == -1,
+          "NW valid carriers table");
+    CHECK(valid_carriers_hdc1(3) == 49, "GW band3 stays 49 carriers");
+    // 频段3/4 的每块符号数按南网载波数算;频段0 两族同表,值不应变
+    CHECK(hdc1_symbols_per_pb(0, 0, 0, true) == hdc1_symbols_per_pb(0, 0, 0), "NW band0 == GW band0");
+    CHECK(hdc1_symbols_per_pb(3, 0, 0, true) == 37 && hdc1_symbols_per_pb(4, 0, 0, true) == 87,
+          "NW band3/4 TMI0 = 37/87 (got %d/%d)",
+          hdc1_symbols_per_pb(3, 0, 0, true), hdc1_symbols_per_pb(4, 0, 0, true));
+    CHECK(hdc1_symbols_per_pb(3, 0, 0) == 347, "GW band3 TMI0 = 347 (49 carriers)");
     CHECK(near(sack_air_us(Family::GwHdc1, 1), 1243.84), "GW HDC1.0 band1 SACK air 1243.84");
     CHECK(near(sack_air_us(Family::NwBplc, 0), 651.04), "NW band0 SACK air 651.04");
 

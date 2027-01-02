@@ -42,16 +42,15 @@ constexpr quint8  kRouteHopsUnknown    = 0xFF;
 /// 应用层 PacketID 低 12bit 业务 ID 掩码(HDC2.0-4.3 表2/§5.1.2:高 4bit 为安全机制)
 constexpr quint16 kAppBusinessIdMask   = 0x0FFF;
 
-/// @brief MSDU 跨帧重组状态(SOF 多 PB 块)
+/// @brief 解析会话级状态(随帧传给解析器,插件可跨帧持有)
+/// @details SOF 多 PB 块重组是**帧内**完成的(pb_asm::assemble_pb_blocks,局部状态),
+///          不存在跨帧重组缓冲,故这里不再有 buffer/count/len/complete。
+///          仅保留 reasm_proto:最近一帧 SOF 所属代际,供插件在 1.0/2.0 交替到达时
+///          丢弃自己持有的旧代分片(仓内解析器不读它,帧内重组不依赖它)。
 struct MsduState {
-    QByteArray buffer;
-    int        received_count;
-    int        expected_len;
-    bool       complete;
-    int        reasm_proto;   ///< 在途分片所属代际(-1 无;0=HDC1.0 委托;1=HDC2.0 原生):
-                              ///< 代际切换时清缓冲,防止 1.0/2.0 分片混拼出一个坏 MSDU
+    int reasm_proto;   ///< 最近一帧 SOF 代际(-1 尚未出现;0=HDC1.0 委托;1=HDC2.0 原生)
 
-    MsduState() : received_count(0), expected_len(0), complete(false), reasm_proto(-1) {}
+    MsduState() : reasm_proto(-1) {}
 };
 
 /// @brief 物理层元信息
@@ -545,11 +544,12 @@ struct PacketEntry {
     QByteArray   msdu_body;    ///< 重组后的 MSDU body(若完成)
     MsduInfo     msdu;         ///< MSDU/MAC 层字段解析(若重组完成)
     MsduInfo     beacon;       ///< BEACON 载荷区字段解析(仅 BEACON 帧)
-    int          msdu_raw_base;///< MSDU body 在 raw_bytes 中的偏移;-1=不在本帧(跨帧重组)
+    int          msdu_raw_base;///< MSDU body 在 raw_bytes 中的偏移;-1=body 不在固定偏移(多 PB 或块 CRC 错)
     QByteArray   raw_bytes;    ///< 原始字节,用于 HexView 显示
     QString      search_text;  ///< 可搜索全文缓存(小写;EntryBuilder/反序列化时填充,过滤匹配用)
     quint16      name_set = 0xFFFF;  ///< 字段/消息名字集合编号(name_index.h;0xFFFF=未索引,过滤退回遍历树)
     QVector<DissectField> dissect_fields; ///< 插件通用字段树(内置解析为空;仅协议树视图消费,不落盘)
+    bool         tl_gap_before = false;   ///< 本帧前暂停/队列满丢过帧(时间轴补空档;不落盘)
 
     PacketEntry()
         : index(0), epoch_ms(0), delta_us(0), accepted(false),

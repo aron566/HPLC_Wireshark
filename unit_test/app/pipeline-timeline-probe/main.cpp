@@ -745,7 +745,7 @@ static void test_feeder_relative_time() {
         CHECK(!pl.break_before && pl.start_us == last + 10'000'000,
               "10s gap placed by delta no break");
     }
-    // 坏帧 Delta 自锚点起算,下一好帧不重复计
+    // 坏帧 Delta 为相邻差(坏帧同样更新显示锚点),落点累加不重复计
     {
         Feeder f2;
         auto ntb = [](quint32 ts, bool good, qint64 delta) {
@@ -755,7 +755,7 @@ static void test_feeder_relative_time() {
         CHECK(f2.place(ntb(0, true, 0)).start_us == 0, "anchor zero");
         CHECK(f2.place(ntb(25'000, false, 1'000)).start_us == 1'000,
               "bad frame from anchor");
-        CHECK(f2.place(ntb(50'000, true, 2'000)).start_us == 2'000,
+        CHECK(f2.place(ntb(50'000, true, 1'000)).start_us == 2'000,
               "good after bad not double counted");
     }
     // 非 NTB 帧累加 Delta,零 Delta 不臆造间隔;段首断段回零
@@ -813,6 +813,89 @@ static void test_feeder_relative_time() {
           "scroll never backward");
     CHECK(advance_view_begin(0, 10'000, 33'000) == 10'000,
           "scroll lands on target");
+    // 逐帧差一致性:tick 差非 25 倍数时 Delta 截断为微秒,同段相邻
+    // 落点差必须逐帧等于后帧 Delta(含坏帧),不许锚点取整漂移
+    {
+        Feeder f5;
+        const quint32 ticks[] = {0, 13, 40, 41, 1'000, 25'013, 50'000};
+        qint64 prev_pos = -1;
+        bool consistent = true;
+        for (int i = 0; i < 7; ++i) {
+            Feeder::Input in; in.is_ntb = true; in.good = (i != 3);
+            in.timestamp = ticks[i];
+            in.delta_us = i == 0 ? 0
+                : qint64(ticks[i] - ticks[i - 1]) * 40 / 1000;
+            const auto pl = f5.place(in);
+            if (i > 0 && (pl.break_before
+                          || pl.start_us - prev_pos != in.delta_us))
+                consistent = false;
+            prev_pos = pl.start_us;
+        }
+        CHECK(consistent, "per-frame placement delta equals entry delta");
+    }
+    // 回放时间标签帧断段:Delta 为零、Time 跳标注时刻,不沿旧轴续排,
+    // 即使 NTB 差看起来连续
+    {
+        Feeder f6;
+        Feeder::Input a; a.is_ntb = true; a.good = true; a.timestamp = 0;
+        f6.place(a);
+        Feeder::Input b; b.is_ntb = true; b.good = true;
+        b.timestamp = 25'000; b.delta_us = 1'000;
+        f6.place(b);
+        Feeder::Input tag; tag.is_ntb = true; tag.good = true;
+        tag.timestamp = 50'000; tag.delta_us = 0; tag.time_tag = true;
+        const auto pl = f6.place(tag);
+        CHECK(pl.break_before && pl.start_us == 0,
+              "replay time tag breaks segment");
+        Feeder::Input c; c.is_ntb = true; c.good = true;
+        c.timestamp = 75'000; c.delta_us = 1'000;
+        CHECK(f6.place(c).start_us == 1'000,
+              "frame after time tag accumulates in new segment");
+    }
+    // NTB 跳变判据看相邻帧:坏帧后跳变同样断段,不被旧好帧锚点掩盖
+    {
+        Feeder f7;
+        Feeder::Input a; a.is_ntb = true; a.good = true; a.timestamp = 0;
+        f7.place(a);
+        Feeder::Input bad; bad.is_ntb = true; bad.good = false;
+        bad.timestamp = 1'000'000; bad.delta_us = 40'000;
+        f7.place(bad);
+        Feeder::Input jump; jump.is_ntb = true; jump.good = true;
+        jump.timestamp = 500'000; jump.delta_us = 0;
+        const auto pl = f7.place(jump);
+        CHECK(pl.break_before && pl.start_us == 0,
+              "ntb jump after bad frame breaks");
+    }
+    // 暂停/丢帧空档:被丢帧未喂入,后帧 Delta 只剩相邻间隔,
+    // gap_before 时按上一已喂帧 NTB 差补回全程,不压没空档
+    {
+        Feeder f8;
+        Feeder::Input a; a.is_ntb = true; a.good = true; a.timestamp = 0;
+        f8.place(a);
+        Feeder::Input b; b.is_ntb = true; b.good = true;
+        b.timestamp = 250'000'000u;  // +10s(暂停期间帧全丢)
+        b.delta_us = 5'000;          // Delta 只剩与被丢帧的相邻间隔
+        b.gap_before = true;
+        CHECK(f8.place(b).start_us == 10'000'000,
+              "paused gap restored by ntb diff");
+        Feeder::Input c; c.is_ntb = true; c.good = true;
+        c.timestamp = 250'025'000u; c.delta_us = 1'000;
+        CHECK(f8.place(c).start_us == 10'001'000,
+              "frame after gap accumulates normally");
+    }
+    // 非 NTB 空档按 epoch 差补回;无 gap_before 不臆造
+    {
+        Feeder f9;
+        Feeder::Input a; a.epoch_ms = 1'000;
+        f9.place(a);
+        Feeder::Input b; b.epoch_ms = 11'000; b.delta_us = 5'000;
+        CHECK(f9.place(b).start_us == 5'000,
+              "no gap flag no invented epoch gap");
+        Feeder::Input c; c.epoch_ms = 21'000; c.delta_us = 5'000;
+        c.gap_before = true;
+        CHECK(f9.place(c).start_us == 10'005'000,
+              "dropped gap restored by epoch diff");
+    }
     // NTB 倒退/超 60 秒跳变断段
     {
         Feeder f4;
@@ -1214,18 +1297,58 @@ static void test_timebase_fine_coarse() {
               big.view_end_us() >= big.model().latest_end_us(),
           "fit all long history first frame in window");
 
-    // 波形高度编码:高按总帧长字节比例,满刻度 520*4+16=2096 字节;
-    // 宽按帧长占用耗时(上文落点已验);聚合列高按列内最大帧长,
-    // 无帧长刻度帧高按其总长
+    // 波形高度编码:满高 = 可视窗口内最长帧,滚轮改窗口即重算;窗内无帧回退
+    // 满刻度 520*4+16=2096 字节。宽按帧长占用耗时(上文落点已验);
+    // 聚合列高按列内最大帧长,无帧长刻度帧高按其总长
     CHECK(kFullScaleFrameBytes == 520 * 4 + 16 &&
               kFullScaleFrameBytes == 2096,
-          "height full scale 2096 bytes");
-    CHECK_NEAR(frame_height_frac(0), 0.0, 1e-12, "height frac zero");
-    CHECK_NEAR(frame_height_frac(524), 0.25, 1e-12, "height frac quarter");
-    CHECK_NEAR(frame_height_frac(1048), 0.5, 1e-12, "height frac half");
-    CHECK_NEAR(frame_height_frac(2096), 1.0, 1e-12, "height frac full");
-    CHECK_NEAR(frame_height_frac(3000), 1.0, 1e-12,
-               "height frac over full clamped");
+          "height fallback full scale 2096 bytes");
+    {
+        // 窗内帧长 100/200/152/300/800/500 → 800 满高,其余按比例
+        const quint32 win_max = 800;
+        CHECK_NEAR(frame_height_frac(0, win_max), 0.0, 1e-12,
+                   "height frac zero");
+        CHECK_NEAR(frame_height_frac(100, win_max), 0.125, 1e-12,
+                   "height frac 100 of 800");
+        CHECK_NEAR(frame_height_frac(152, win_max), 0.19, 1e-12,
+                   "height frac 152 of 800");
+        CHECK_NEAR(frame_height_frac(200, win_max), 0.25, 1e-12,
+                   "height frac 200 of 800");
+        CHECK_NEAR(frame_height_frac(300, win_max), 0.375, 1e-12,
+                   "height frac 300 of 800");
+        CHECK_NEAR(frame_height_frac(500, win_max), 0.625, 1e-12,
+                   "height frac 500 of 800");
+        CHECK_NEAR(frame_height_frac(800, win_max), 1.0, 1e-12,
+                   "height frac longest is full");
+        CHECK_NEAR(frame_height_frac(900, win_max), 1.0, 1e-12,
+                   "height frac over window max clamped");
+        CHECK_NEAR(frame_height_frac(524, 0), 0.25, 1e-12,
+                   "height frac empty window falls back to 2096");
+    }
+    {
+        // 窗内最长帧取窗内口径:窗外的长帧不参与,缩放后满高跟着变
+        Model wm;
+        const quint32 lens[] = {100, 200, 152, 300, 800, 500};
+        for (int i = 0; i < 6; ++i) {
+            Frame f = make_frame(i, qint64(i) * 100, 50, Medium::Carrier);
+            f.total_len_bytes = lens[i];
+            wm.append_frame(f);
+        }
+        Frame outside = make_frame(6, 5000, 50, Medium::Carrier);
+        outside.total_len_bytes = 2000;   // 窗外,不参与满高
+        wm.append_frame(outside);
+        CHECK(wm.max_len_bytes(0, 1000) == 800, "window max len 800 of six frames");
+        CHECK(wm.max_len_bytes(0, 100) == 100, "window max len follows zoom");
+        CHECK(wm.max_len_bytes(0, 6000) == 2000,
+              "window max len includes frame scrolled into view");
+        CHECK(wm.max_len_bytes(9000, 9100) == 0, "window max len empty window");
+        // 同一批帧:窗内满高 800 时,800 字节帧满高、100 字节帧 1/8
+        const auto cols = wm.aggregate(Medium::Carrier, 0, 1000, 10);
+        quint32 cmax = 0;
+        for (const auto& col : cols) cmax = std::max(cmax, col.max_total_len_bytes);
+        CHECK(cmax == wm.max_len_bytes(0, 1000),
+              "column max agrees with window max");
+    }
     {
         Model hm;
         Frame a = make_frame(0, 0, 100, Medium::Carrier);
@@ -1291,6 +1414,19 @@ static void test_timebase_fine_coarse() {
         const int quarter_h = blue_height(44 + int(hpw * 0.50));
         CHECK(full_h > quarter_h * 3 && quarter_h > 4,
               "widget rect height proportional to total length");
+        // 满高跟随可视窗口:窗内最长 2096;缩到只剩 524 字节帧后它成满高
+        CHECK(ht.height_scale_bytes() == 2096,
+              "height scale = longest frame in window");
+        const quint64 done_before = ht.aggregate_completed();
+        ht.set_view(30, 70);
+        ht.repaint();
+        CHECK(wait_until([&] {
+                  return ht.aggregate_completed() > done_before &&
+                         ht.aggregate_ready();
+              }),
+              "height scale zoom aggregate ready");
+        CHECK(ht.height_scale_bytes() == 524,
+              "height scale follows zoom to longest remaining frame");
     }
 }
 

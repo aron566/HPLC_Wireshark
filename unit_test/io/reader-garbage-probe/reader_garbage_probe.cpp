@@ -101,7 +101,7 @@ public:
             if (gap_ms > 0 && i + 1 < counts.size()) QThread::msleep(gap_ms);
         }
         b.frame_count = w.m_frame_count;
-        // 析构走 stop_reading() 会把剩余抑制计数补发成汇总行;本用例只统计喂数据期间的行
+        // 析构只静默释放、不补发汇总行;本用例只统计喂数据期间的行
         QObject::disconnect(&w, &ReaderWorker::frame_ready, nullptr, nullptr);
         return b;
     }
@@ -177,6 +177,44 @@ public:
         w.start_reading(cfg);
         QObject::disconnect(&w, &ReaderWorker::frame_ready, nullptr, nullptr);
         return reasons;
+    }
+    /// 显式 close() 与析构的信号口径:close 补发汇总行+finished,析构不发任何信号
+    struct CloseSignals { int rows_on_close = 0; int finished_on_close = 0;
+                          int rows_on_dtor = 0; int finished_on_dtor = 0; };
+    static CloseSignals close_vs_destructor() {
+        CloseSignals r;
+        {
+            ReaderWorker w;
+            w.m_cfg.mode = ReaderMode::SerialPort;
+            bool closing = false;
+            QObject::connect(&w, &ReaderWorker::frame_ready, [&](const BplcFrame& fr) {
+                if (closing && !fr.accepted) ++r.rows_on_close;
+            });
+            QObject::connect(&w, &ReaderWorker::finished, [&]() {
+                if (closing) ++r.finished_on_close;
+            });
+            for (int k = 0; k < 3; ++k) {
+                w.m_in_buf = overlong_block(true);
+                w.try_extract_frame();
+            }
+            closing = true;
+            w.close();   // 显式关闭:1 条汇总行 + 1 次 finished
+        }
+        {
+            ReaderWorker w;
+            w.m_cfg.mode = ReaderMode::SerialPort;
+            QObject::connect(&w, &ReaderWorker::frame_ready, [&](const BplcFrame& fr) {
+                if (!fr.accepted) ++r.rows_on_dtor;
+            });
+            QObject::connect(&w, &ReaderWorker::finished, [&]() { ++r.finished_on_dtor; });
+            for (int k = 0; k < 3; ++k) {
+                w.m_in_buf = overlong_block(true);
+                w.try_extract_frame();
+            }
+            r.rows_on_dtor = 0;   // 只看析构期间:喂数据时已发 1 条不计
+            // 不调 close 直接析构:不得补发汇总行,不得发 finished
+        }
+        return r;
     }
     static qint64 abort_latency(const QByteArray& input, int delay_ms, int* frames_out) {
         QTemporaryDir dir;
@@ -326,6 +364,15 @@ int main(int argc, char** argv) {
                     qPrintable(p.value(p.size() - 1)));
         check(p.size() == 2 && (p.last().contains(want_zh) || p.last().contains(want_en)),
               "playback EOF emits one summary row with count N");
+    }
+
+    // ⑨ 显式 close 发信号,析构不发信号
+    {
+        const A::CloseSignals c = A::close_vs_destructor();
+        check(c.rows_on_close == 1 && c.finished_on_close == 1,
+              "explicit close emits summary row and finished");
+        check(c.rows_on_dtor == 0 && c.finished_on_dtor == 0,
+              "destructor emits no signals");
     }
 
     // ④ abort 在块内生效(20 份样本 ≈ 4.7 MB 帧数据)

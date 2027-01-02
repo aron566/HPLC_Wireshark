@@ -144,6 +144,7 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机，Qt 6 / C++17，qmake 构建。
 - 用户手册：[docs/USER_MANUAL_zh-CN.md](docs/USER_MANUAL_zh-CN.md) / [docs/USER_MANUAL_en.md](docs/USER_MANUAL_en.md)
   （功能改动同步中英手册）
 - 规约原文：`docs/protocol_doc/`；物理层时序测量：`docs/PHY_TIMING_MEASUREMENTS.md`
+- 信道示波器（时间轴）开发说明：[docs/CHANNEL_TIMELINE.md](docs/CHANNEL_TIMELINE.md)（口径与依据、代码分工、复跑判据、未来待办）
 - 工具索引：`tools/README.md`（MCP 服务器、i18n/Title Case 自查、帧目录生成）
 - 插件（main）：`src/plugin/docs/HOST_API.md`、`src/plugin/docs/MARKET.md`
 - 插件（ipc 分支）：`docs/PLUGIN_DEVELOPMENT.md`（开发指导手册：输入输出、接口、规范）、

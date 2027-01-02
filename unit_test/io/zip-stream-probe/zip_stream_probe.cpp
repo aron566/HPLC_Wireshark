@@ -4,12 +4,17 @@
 ///          解压量上限、ReaderWorker 经工厂透明导入 .zip 回放、
 ///          CSV 树格转义后按 RFC4180 解析回读一致、字段树文本含 MPDU 头。
 #include <QApplication>
+#include <QDateTime>
 #include <QDir>
-#include <QFile>
-#include <QTemporaryDir>
 #include <QElapsedTimer>
+#include <QFile>
+#include <QStandardItemModel>
+#include <QTemporaryDir>
 
 #include "exportservice.h"
+#include "selection_stats.h"
+#include "pending_queue.h"
+#include "i18n.h"
 #include "serialreader.h"
 #include "zip_stream.h"
 #include "miniz.h"
@@ -83,6 +88,88 @@ int main(int argc, char** argv) {
     CHECK(zip_inner_entry_name(QStringLiteral("x.txt.zip"), QStringLiteral(".txt")) == QStringLiteral("x.txt"), "inner name no double txt");
     CHECK(zip_inner_entry_name(QStringLiteral("x.CSV.zip"), QStringLiteral(".csv")) == QStringLiteral("x.CSV"), "inner name no double csv case");
     CHECK(zip_inner_entry_name(QStringLiteral("x.zip"), QStringLiteral(".bin")) == QStringLiteral("x.bin"), "inner name appends bin");
+    // 导出默认文件名前缀:协议注册 id → 大写去下划线(GW_2026 / gw_2026 → GW2026)
+    CHECK(export_name_prefix(QStringLiteral("GW_2026")) == QStringLiteral("GW2026"), "prefix GW_2026");
+    CHECK(export_name_prefix(QStringLiteral("gw_2026")) == QStringLiteral("GW2026"), "prefix gw_2026 (config default)");
+    CHECK(export_name_prefix(QStringLiteral("GW_2022")) == QStringLiteral("GW2022"), "prefix GW_2022");
+    CHECK(export_name_prefix(QStringLiteral("NW_2021")) == QStringLiteral("NW2021"), "prefix NW_2021");
+    CHECK(export_name_prefix(QStringLiteral("nw_2026")) == QStringLiteral("NW2026"), "prefix nw_2026");
+    CHECK(export_name_prefix(QString()) == QStringLiteral("BPLC"), "prefix empty -> BPLC");
+    CHECK(export_name_prefix(QStringLiteral("__")) == QStringLiteral("BPLC"), "prefix punctuation only -> BPLC");
+    // 默认名:年月日与时分秒之间双下划线,段内单下划线
+    {
+        const QDateTime t0(QDate(2026, 12, 23), QTime(15, 12, 23));
+        CHECK(export_default_name(QStringLiteral("GW_2026"), t0) == QStringLiteral("GW2026__2026_12_23__15_12_23"),
+              "default name GW2026__2026_12_23__15_12_23");
+        CHECK(export_default_name(QStringLiteral("nw_2026"), t0) == QStringLiteral("NW2026__2026_12_23__15_12_23"),
+              "default name NW2026 prefix");
+        CHECK(export_default_name(QString(), t0) == QStringLiteral("BPLC__2026_12_23__15_12_23"),
+              "default name BPLC fallback");
+        CHECK(export_default_name(QStringLiteral("GW_2022"), t0).endsWith(QStringLiteral("_12_23__15_12_23")),
+              "default name date/time separator");
+    }
+    // 导出期间 pending 封顶:未满放行,已满丢弃并计数,清空重置
+    {
+        PendingGate gate;
+        CHECK(kMaxPendingEntries == 20000, "pending cap 20000");
+        CHECK(gate.admit(0) && gate.admit(kMaxPendingEntries - 1) && gate.dropped == 0,
+              "pending gate admits below cap");
+        CHECK(!gate.admit(kMaxPendingEntries) && !gate.admit(kMaxPendingEntries + 5)
+                  && gate.dropped == 2,
+              "pending gate drops at cap and counts");
+        gate.reset();
+        CHECK(gate.dropped == 0 && gate.admit(0), "pending gate reset clears dropped");
+    }
+    // 状态栏选中摘要:2 行只给时间差;多于 2 行追加选中帧数(竖线分隔,不标 Σ)
+    CHECK(format_span_us(999) == QStringLiteral("999 µs"), "span <1ms as us");
+    CHECK(format_span_us(12345) == QStringLiteral("12.345 ms"), "span <1s as ms 3dp");
+    CHECK(format_span_us(1234567) == QStringLiteral("1.234567 s"), "span >=1s as s 6dp");
+    CHECK(format_span_us(-1500) == QStringLiteral("-1.500 ms"), "negative span sign");
+    CHECK(selection_span_text(2, 12345, true) == QStringLiteral("ΔT: 12.345 ms (NTB)"),
+          "two rows: delta only");
+    CHECK(selection_span_text(2, 12345, false) == QStringLiteral("ΔT: 12.345 ms (本地时间)"),
+          "two rows: local time source");
+    CHECK(selection_span_text(5, 1234567, true) ==
+              QStringLiteral("ΔT: 1.234567 s (NTB) | 帧数: 5"),
+          "many rows: delta | frame count");
+    CHECK(selection_span_text(3, 800000, false) ==
+              QStringLiteral("ΔT: 800.000 ms (本地时间) | 帧数: 3"),
+          "many rows: local time source");
+    trl::set_enabled(true);
+    CHECK(selection_span_text(4, 2000000, false) ==
+              QStringLiteral("ΔT: 2.000000 s (Local time) | Frames: 4"),
+          "many rows: english text");
+    CHECK(selection_span_text(2, 2000, true) == QStringLiteral("ΔT: 2.000 ms (NTB)"),
+          "two rows: english form");
+    trl::set_enabled(false);
+    // 选中区间汇总:行数按区间长度相加(不展开索引),首末行号取区间端点
+    {
+        QStandardItemModel m(20, 2);
+        QItemSelection empty;
+        SelectionSpan s0 = selection_span(empty);
+        CHECK(s0.count == 0 && s0.first_row == -1 && s0.last_row == -1,
+              "selection span: empty");
+        QItemSelection contiguous;
+        contiguous.select(m.index(3, 0), m.index(5, 1));
+        SelectionSpan s1 = selection_span(contiguous);
+        CHECK(s1.count == 3 && s1.first_row == 3 && s1.last_row == 5,
+              "selection span: contiguous 3..5 -> count 3");
+        QItemSelection sparse;
+        sparse.select(m.index(1, 0), m.index(2, 1));
+        sparse.select(m.index(7, 0), m.index(9, 1));
+        SelectionSpan s2 = selection_span(sparse);
+        CHECK(s2.count == 5 && s2.first_row == 1 && s2.last_row == 9,
+              "selection span: sparse 1..2 + 7..9 -> count 5, span 1..9");
+        QItemSelection reversed;
+        reversed.select(m.index(15, 0), m.index(16, 1));
+        reversed.select(m.index(4, 0), m.index(4, 1));
+        SelectionSpan s3 = selection_span(reversed);
+        CHECK(s3.count == 3 && s3.first_row == 4 && s3.last_row == 16,
+              "selection span: ranges out of order -> min/max endpoints");
+        QItemSelection single;
+        single.select(m.index(12, 0), m.index(12, 1));
+        CHECK(selection_span(single).count == 1, "selection span: single row -> count 1");
+    }
     CHECK(zipstream::first_supported_entry_name(zip_path) == QStringLiteral("cap.bin"),
           "entry name sniff");
     {

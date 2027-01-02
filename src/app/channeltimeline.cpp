@@ -422,17 +422,19 @@ protected:
                 if (col.reserve > 0.0) {   // 先画浅色预留,实心列再盖在上面
                     const int h = std::max(
                         2, int(inner_h * frame_height_frac(
-                                             col.reserve_max_len_bytes)));
+                                             col.reserve_max_len_bytes,
+                                             m_owner->height_scale_bytes())));
                     reserve_batches[std::size_t(col.reserve_type)].append(
                         QRect(x, inner_y + inner_h - h, 1, h));
                 }
                 if (col.occupancy > 0.0 || col.frame_count > 0) {
-                    // 列高按列内最大总帧长比例(满刻度 2096 字节);
+                    // 列高按列内最大总帧长比例(满高 = 窗内最长帧);
                     // 零占用帧(信标/协调等无 frame_len)同口径按其
                     // 总长出高,不冒充占用宽;最小 2px 保存在可见
                     const int h = std::max(
-                        2, int(inner_h *
-                               frame_height_frac(col.max_total_len_bytes)));
+                        2, int(inner_h * frame_height_frac(
+                                       col.max_total_len_bytes,
+                                       m_owner->height_scale_bytes())));
                     batches[std::size_t(col.dominant)].append(
                         QRect(x, inner_y + inner_h - h, 1, h));
                     if (col.overlap > 1.0)  // 重叠加深:同列同高再叠一层
@@ -776,19 +778,21 @@ protected:
                         const QColor rc = frame_type_color(col.reserve_type);
                         const float h = std::max(
                             2.0f, float(inner_h * frame_height_frac(
-                                                      col.reserve_max_len_bytes)));
+                                                      col.reserve_max_len_bytes,
+                                                      m_owner->height_scale_bytes())));
                         draw->AddRectFilled(
                             ImVec2(x, inner_bot - h), ImVec2(x + 1.0f, inner_bot),
                             IM_COL32(rc.red(), rc.green(), rc.blue(), kReserveAlpha));
                     }
                     if (col.occupancy > 0.0 || col.frame_count > 0) {
-                        // 列高按列内最大总帧长比例(满刻度 2096 字节),
+                        // 列高按列内最大总帧长比例(满高 = 窗内最长帧),
                         // 与回退层同口径;零占用刻度帧高按其总长
                         const QColor qc = frame_type_color(col.dominant);
                         const float h = std::max(
                             2.0f,
                             float(inner_h * frame_height_frac(
-                                                col.max_total_len_bytes)));
+                                                col.max_total_len_bytes,
+                                                m_owner->height_scale_bytes())));
                         draw->AddRectFilled(
                             ImVec2(x, inner_bot - h), ImVec2(x + 1.0f, inner_bot),
                             IM_COL32(qc.red(), qc.green(), qc.blue(), 255));
@@ -1413,6 +1417,7 @@ void ChannelTimeline::clear() {
     release_slot_seg_cache();
     m_pending_worker.clear();
     m_agg_cache_valid = false;
+    m_agg_max_len = 0;
     m_agg_carrier.clear();
     m_agg_wireless.clear();
     m_header_stats = channel_timeline::HeaderStats{};
@@ -1703,6 +1708,8 @@ void ChannelTimeline::request_aggregate() {
     QMetaObject::invokeMethod(
         worker,
         [worker, self, req]() mutable {
+            req.max_len_bytes =
+                worker->model.max_len_bytes(req.begin_us, req.grid.end_us());
             req.carrier = worker->model.aggregate(Medium::Carrier, req.grid);
             req.wireless = worker->model.aggregate(Medium::Wireless, req.grid);
             if (!self) return;
@@ -1731,6 +1738,7 @@ void ChannelTimeline::on_aggregate_result(
         m_agg_span = result.span_us;
         m_agg_columns = result.columns;
         m_agg_model_size = result.model_size;
+        m_agg_max_len = result.max_len_bytes;
         m_agg_cache_valid = true;
         m_canvas->update();
     }

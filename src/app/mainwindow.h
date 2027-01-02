@@ -16,6 +16,7 @@
 #include "entrybuilder.h"
 #include "local_plugin_engine.h"
 #include "historyedit.h"
+#include "pending_queue.h"
 
 class QDockWidget;
 class QTabWidget;
@@ -131,12 +132,12 @@ protected:
 private:
     void build_ui();
     void wire_signals();
-    void enqueue_entry(PacketEntry&& e);
+    bool enqueue_entry(PacketEntry&& e);  // false=队列满丢弃
     void check_for_updates(bool silent);   // 检查更新(silent=true:启动静默检查)
     void rebuild_dispatcher();             // 协议切换立即生效:停止+清空+重建解析器
     void reset_dispatcher();               // 停止旧解析+重建 dispatcher(拖放导入/协议切换共用)
     bool confirm_protocol_rebuild();       // 协议变更提示,返回是否立即生效
-    void update_selection_delta();  // 选中两行算时间差(NTB 优先,与本地差>3s 时降级本地时间)
+    void update_selection_delta();  // 选中 2 行以上算时间差(NTB 优先,与本地差>3s 时降级本地时间)
     void feed_timeline(const QVector<PacketEntry>& entries);  // 一批帧喂信道时间轴(段内 NTB 展开/断段判定)
     void on_timeline_hovered(qint64 frame_index);  // 示波器悬浮 → 字段树浮窗(缓存最近一帧)
     void reset_timeline_segment();  // 清空/新采集:时间轴断段状态归零(下一帧起新段)
@@ -221,6 +222,7 @@ private:
 
     EntryBuilder     m_entry_builder;  ///< 条目构建(序号/Delta 链,GUI 侧补齐预构建条目)
     std::atomic<int> m_pending_count{0};  ///< pending 帧数(原子,阈值触发同步 flush 用)
+    PendingGate      m_pending_gate;      ///< pending 上限闸门(导出暂停 flush 时封顶,丢弃计数)
 
     // 流水线采样:帧率由模型总数差分平滑(refresh_status_bar 周期喂入)
     qint64 m_pipe_last_total = 0;   ///< 上次采样的模型总帧数
@@ -235,6 +237,7 @@ private:
     // 信道时间轴相对时间喂数:段首为零点,按帧间实际间隔落点,
     // 墙钟与回放速率不参与(见 channel_timeline::Feeder)
     channel_timeline::Feeder m_tl_feeder;
+    bool m_tl_gap_pending = false;  ///< 暂停/队列满丢过帧:下一帧落点补空档
 };
 
 #endif  // BPLC_MAINWINDOW_H

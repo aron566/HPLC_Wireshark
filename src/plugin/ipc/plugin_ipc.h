@@ -31,7 +31,9 @@ constexpr int kApiVersion = 1;
 ///             pb_index/coord_option/ack_search_freq
 ///          v8:MsduInfo::business_id u8→u16(与盘块 v21 同因)
 ///          v9:MsduFieldNode 增 severity(标红/警告;与盘块 v22 同因,原生插件填的 severity 不再被清零)
-constexpr int kWireFormatVersion = 9;
+///          v10:MsduState 删跨帧重组死字段(buffer/received_count/expected_len/complete),
+///             线上只传 reasm_proto(4B;旧布局还漏传它)
+constexpr int kWireFormatVersion = 10;
 
 /// @brief QDataStream 序列化版本(双方必须一致)
 constexpr int kStreamVersion = QDataStream::Qt_6_5;

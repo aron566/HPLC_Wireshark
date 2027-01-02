@@ -74,6 +74,10 @@ public slots:
     /// @brief 以指定会话号启动(SerialReader 排队调用);会话已被 stop/新 start 取代则立即返回
     void start_session(const ReaderConfig& cfg, quint64 session);
     void stop_reading();
+    /// @brief 显式关闭:补发抑制汇总行、释放串口/文件并发 finished
+    /// @details 销毁前由所有者显式调用(SerialReader 析构里阻塞排队调用);
+    ///          析构本身只静默释放资源、不发任何信号,接收者可能已先析构。
+    void close();
 
 signals:
     /// @param credit_gen 该帧背压额度所属代号(FrameCredit;0=未占额度),消费者归还时原样交回
@@ -93,6 +97,8 @@ private slots:
 
 private:
     friend class ReaderWorkerTestAccess;
+    /// @brief 释放串口/文件资源;emit_signals 为真才补发汇总行并发 finished
+    void cleanup_resources(bool emit_signals);
     void try_extract_frame();
     /// @brief 打开回放/hex 输入:工厂注入(ZIP 解压)或普通 QFile;失败填 err
     QIODevice* open_input_file(const QString& path, QString* err);

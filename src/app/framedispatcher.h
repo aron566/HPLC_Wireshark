@@ -50,7 +50,9 @@ public:
 
     FrameStatistics* statistics() { return &m_stats; }
 
-    void connect_source(QObject* source);
+    /// @brief 接入帧源(字符串连接,源须有 frame_ready/finished 信号);
+    ///        任一连接失败断开已连部分并返回 false,不静默无帧
+    bool connect_source(QObject* source);
     /// @brief 接入数据源的背压额度:每帧解析结果在 GUI 线程 on_parsed 后归还
     /// @details 无可用解析器(无 worker)时不接入,额度保持不限流,避免 Reader 永远等待。
     void set_flow_credit(std::shared_ptr<FrameCredit> credit);

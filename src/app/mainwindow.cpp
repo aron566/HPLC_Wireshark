@@ -2,6 +2,8 @@
 /// @brief 主窗口实现
 #include "mainwindow.h"
 
+#include <algorithm>
+
 #include <QDebug>
 
 #include "packetlistmodel.h"
@@ -12,6 +14,7 @@
 #include "appconfig.h"
 #include "updatemirror.h"
 #include "exportservice.h"
+#include "selection_stats.h"
 #include "zip_stream.h"
 #include "capturecontroller.h"
 #include "mcp_launcher.h"
@@ -683,7 +686,8 @@ void MainWindow::wire_signals() {
             this, [this](const QModelIndex& cur, const QModelIndex&) {
                 if (cur.isValid() && m_model) m_model->activate_row(cur.row());
             });
-    // 选中两行 → 计算跨行时间差显示在状态栏中间(NTB 优先,与本地差>3s 降级本地时间)
+    // 选中 2 行以上 → 时间差显示在状态栏中间(NTB 优先,与本地差>3s 降级本地时间);
+    // 多于 2 行另报选中帧数
     connect(m_table_packets->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, [this](const QItemSelection&, const QItemSelection&) {
                 update_selection_delta();
@@ -765,6 +769,8 @@ void MainWindow::on_clear() {
     {
         QMutexLocker lock(&m_pending_mutex);
         m_pending.clear();
+        m_pending_count.store(0, std::memory_order_relaxed);
+        m_pending_gate.reset();
     }
     if (FrameStatistics* stats = m_capture->statistics()) stats->reset();
     // 拓扑状态随报文清空(此前漏清会导致旧拓扑残留);回放日志/快照/回放水位同步清零
@@ -790,7 +796,7 @@ void MainWindow::on_clear() {
 
 void MainWindow::on_export() {
     // 格式选择 + 后台流式导出见 ExportService;导出期间 on_flush_buffer 暂停 append
-    m_export->export_model(this, m_model);
+    m_export->export_model(this, m_model, appcfg::protocol());
 }
 
 void MainWindow::on_settings() {
@@ -913,16 +919,27 @@ void MainWindow::on_goto() {
     jump_packet_to_frame(idx);
 }
 
-void MainWindow::enqueue_entry(PacketEntry&& e) {
+bool MainWindow::enqueue_entry(PacketEntry&& e) {
     QMutexLocker lock(&m_pending_mutex);
+    // 导出期间 flush 暂停、入队不停:队列封顶,超限丢弃新帧并计数
+    // (状态栏 Drop 含此数),不让长导出把 pending 无上限堆满内存
+    if (!m_pending_gate.admit(m_pending.size())) {
+        m_tl_gap_pending = true;  // 丢帧未进时间轴,下一帧补空档
+        return false;
+    }
     m_pending.append(std::move(e));
     m_pending_count.fetch_add(1, std::memory_order_relaxed);
+    return true;
 }
 
 void MainWindow::on_parsed(const PreparedEntryPtr& p) {
+    if (m_paused) m_tl_gap_pending = true;  // 暂停丢帧,恢复后补空档
     if (m_paused || !p) return;
     // 条目已在解析线程预构建:这里只补序号/时间/Delta 并分发拓扑/插件
-    enqueue_entry(m_entry_builder.build(*p, QDateTime::currentMSecsSinceEpoch()));
+    PacketEntry entry =
+        m_entry_builder.build(*p, QDateTime::currentMSecsSinceEpoch());
+    entry.tl_gap_before = m_tl_gap_pending;  // 标记挂具体条目,不被同批旧帧误吃
+    if (enqueue_entry(std::move(entry))) m_tl_gap_pending = false;
     // 高速灌帧(错协议解析跳过重活、极快)时,parsed 事件会把 100ms 的
     // flush timer 挤出事件队列,导致 pending 堆积到数万帧、一次性 flush 卡顿。
     // 达到阈值即同步 flush,把巨批摊平为小批,与国网正常解析的节奏一致。
@@ -1317,6 +1334,8 @@ void MainWindow::refresh_status_bar() {
     auto v = [&](Key k) { return snap.value(int(k), 0); };
     // 总数与分项同源同刻:MSDU 是已计帧子集,不进总数(见 statistics.h)
     const qint64 total = FrameStatistics::total_of(snap);
+    // Drop 含导出暂停 flush 期间 pending 封顶丢弃数,不静默
+    const qint64 dropped = v(Key::KEY_DROPPED) + m_pending_gate.dropped;
     m_status_right->setText(QString(
         "Total: %1  |  BEACON: %2  SOF: %3  ACK: %4  COORD: %5  |  Drop: %6  |  MSDU: %7")
         .arg(total)
@@ -1324,7 +1343,7 @@ void MainWindow::refresh_status_bar() {
         .arg(v(Key::KEY_SOF_HPLC)    + v(Key::KEY_SOF_HRF))
         .arg(v(Key::KEY_ACK_HPLC)    + v(Key::KEY_ACK_HRF))
         .arg(v(Key::KEY_COORD_HPLC)  + v(Key::KEY_COORD_HRF))
-        .arg(v(Key::KEY_DROPPED))
+        .arg(dropped)
         .arg(v(Key::KEY_MSDU_COMPLETE)));
 
     // 流水线采样:最新帧号取模型总数,帧率由总数差分平滑,队列为待入表深度
@@ -1342,24 +1361,27 @@ void MainWindow::refresh_status_bar() {
         m_pipeline->set_sample(
             total_frames > 0 ? total_frames : -1, m_pipe_fps,
             m_pending_count.load(std::memory_order_relaxed),
-            v(Key::KEY_DROPPED),
+            dropped,
             m_capture && m_capture->is_running(), m_paused);
     }
     m_stat_sample.fps = m_pipe_fps;
     m_stat_sample.captured = m_model ? m_model->total_count() : 0;
-    m_stat_sample.dropped = v(Key::KEY_DROPPED);
+    m_stat_sample.dropped = dropped;
     update_stat_title();
 }
 
 /// @brief 信道时间轴段状态归零(清空时调用;下一帧从新段相对零点计)
-void MainWindow::reset_timeline_segment() { m_tl_feeder.reset(); }
+void MainWindow::reset_timeline_segment() {
+    m_tl_feeder.reset();
+    m_tl_gap_pending = false;
+}
 
 /// @brief 一批帧喂信道时间轴:按帧间实际间隔的相对时间落点
 /// @details 段首帧为相对零点,后续帧位置由条目 Delta/NTB 锚点展开
 ///          (见 channel_timeline::Feeder),接收墙钟与回放到达速率不
 ///          参与:回放快放不压缩轴,实时捕获同样自首帧相对增长。
 ///          载波帧按物理层时序(phy_timing.h)给前导/实心/预留尾,无线帧宽为
-///          frame_len 换算的信道占用耗时;高为总帧长字节数比例(满刻度 2096
+///          frame_len 换算的信道占用耗时;高为总帧长字节数比例(满高 = 窗内最长帧
 ///          字节)。载波有时序 ACK 按实心帧计占用,无线 ACK 只作标记不计占用。
 ///          在 on_flush_buffer 批量调用,导出暂停期间随
 ///          pending 延后,与帧列表保持同步。
@@ -1379,7 +1401,10 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         in.is_ntb = e.meta.frame_ts_is_ntb;
         in.timestamp = e.meta.timestamp;
         in.seg_start = e.meta.seg_start;
+        in.time_tag = e.meta.replay_time_tag;
         in.good = good;
+        in.gap_before = e.tl_gap_before;
+        in.epoch_ms = e.epoch_ms;
         const Feeder::Placement pl = m_tl_feeder.place(in);
         if (pl.break_before && !m_timeline->model().empty())
             m_timeline->segment_break();
@@ -1561,12 +1586,13 @@ void MainWindow::update_selection_delta() {
         if (m_pipeline) m_pipeline->setVisible(!on);
         if (!on) m_status_mid->clear();
     };
-    const QModelIndexList rows = m_table_packets->selectionModel()->selectedRows();
-    if (rows.size() != 2) { show_delta(false); return; }
-    int r0 = rows[0].row(), r1 = rows[1].row();
-    if (r0 > r1) { const int t = r0; r0 = r1; r1 = t; }
+    const SelectionSpan span = selection_span(m_table_packets->selectionModel()->selection());
+    if (span.count < 2) { show_delta(false); return; }
     PacketEntry a, b;
-    if (!m_model->entry_at(r0, a) || !m_model->entry_at(r1, b)) { show_delta(false); return; }
+    if (!m_model->entry_at(span.first_row, a) || !m_model->entry_at(span.last_row, b)) {
+        show_delta(false);
+        return;
+    }
 
     // NTB 差(µs):帧内 NTB 为 40ns/tick → tick×40/1000 µs(qint32 差,回绕安全)
     const qint64 ntb_delta_us =
@@ -1578,16 +1604,8 @@ void MainWindow::update_selection_delta() {
     const bool use_ntb = qAbs(local_delta_ms - ntb_delta_ms) < 3000;
     const qint64 us = use_ntb ? ntb_delta_us : local_delta_ms * 1000;
 
-    // 格式化:µs / ms / s 自适应
-    QString v;
-    const bool neg = us < 0;
-    const qint64 au = neg ? -us : us;
-    if (au < 1000)          v = QStringLiteral("%1 µs").arg(au);
-    else if (au < 1000000)  v = QStringLiteral("%1 ms").arg(au / 1000.0, 0, 'f', 3);
-    else                    v = QStringLiteral("%1 s").arg(au / 1000000.0, 0, 'f', 6);
-    if (neg) v.prepend(QLatin1Char('-'));
-    const QString src = use_ntb ? QStringLiteral("NTB") : trl::L("本地时间");
-    m_status_mid->setText(QStringLiteral("ΔT: %1 (%2)").arg(v, src));
+    // 2 行给时间差;多于 2 行追加选中帧数(竖线分隔,不标求和符号)
+    m_status_mid->setText(selection_span_text(span.count, us, use_ntb));
     show_delta(true);
 }
 
@@ -1639,7 +1657,6 @@ struct I18nRegMainWindow {
                          "Protocol changed. Takes effect after restart, or click [Start] to apply immediately.");
         trl::register_en("重启后生效", "Apply after restart");
         trl::register_en("协议已立即生效(Ctrl+E 开始捕获)", "Protocol applied immediately (Ctrl+E to start capture)");
-        trl::register_en("本地时间", "Local time");
         trl::register_en("拓扑", "Topology");
         trl::register_en("自动列宽", "Auto fit");
         trl::register_en("按内容自动调整列表各列宽度", "Auto-resize all columns to fit their content");

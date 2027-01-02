@@ -130,10 +130,11 @@ inline qint64 duration_us_from_frame_len(quint16 frame_len, Medium medium) {
 /// @brief 波形高度满刻度总帧长(字节):最大 PB 520 字节乘 4 块加
 ///        16 字节帧控制头,即 2096 字节满高
 inline constexpr quint32 kFullScaleFrameBytes = 520 * 4 + 16;
-/// @brief 总帧长字节数 → 波形高度比例 [0,1](满刻度 2096 字节,超限钳满)
-inline double frame_height_frac(quint32 total_len_bytes) {
-    return double(std::min(total_len_bytes, kFullScaleFrameBytes)) /
-           double(kFullScaleFrameBytes);
+/// @brief 总帧长字节数 → 波形高度比例 [0,1]:满高取可视窗口内最长帧
+///        (scale_bytes),窗内无帧时回退满刻度 2096 字节;超满高钳到 1
+inline double frame_height_frac(quint32 total_len_bytes, quint32 scale_bytes) {
+    const quint32 scale = scale_bytes ? scale_bytes : kFullScaleFrameBytes;
+    return double(std::min(total_len_bytes, scale)) / double(scale);
 }
 
 /// @brief 喂入控件的一帧(start_us 为段内时间,断段后从新段起点计)
@@ -145,7 +146,7 @@ struct Frame {
     qint64 lead_us = 0;                   ///< 落点(FC 起点)之前画出的前导时长;矩形起点 = 落点 − lead_us
     qint64 air_us = -1;                   ///< 实心段(实际占空:前导+FC+载荷)时长;-1=整段实心(旧口径)。
                                           ///< 实心段之后到 duration_us 为浅色预留尾(SOF 帧长剩余,不计占用)
-    quint32 total_len_bytes = 0;          ///< 总帧长(字节),矩形高按满刻度 2096 比例
+    quint32 total_len_bytes = 0;          ///< 总帧长(字节),矩形高按窗内最长帧比例
     Medium medium = Medium::Carrier;      ///< 媒介(泳道)
     FrameType frame_type = FrameType::Other;
     /// 标记型确认(无线 ACK / 无时序 ACK):只画小标记,不计占用/帧数;载波有时序 ACK 为 false
@@ -158,22 +159,31 @@ struct Frame {
 };
 
 /// @brief 相对时间喂数器:段首帧为相对零点,后续帧按帧间实际间隔落点
-/// @details 口径:帧位置只由帧自身时间信息决定——NTB 帧按上一个好帧
-///          锚点展开(与条目 Delta 同源:好帧 Delta 即与上一好帧的间隔,
-///          坏帧 Delta 亦自锚点起算,故锚点展开等价于 Delta 累加且坏帧
-///          不重复计);非 NTB 帧累加条目 Delta。接收墙钟与回放到达速率
-///          不参与落点与断段:回放一秒放四百帧,轴仍按帧间隔展开,
-///          不压缩到一秒。断段只认段首标记与 NTB 跳变(倒退或超 60 秒,
-///          与显示时间锚点同门),新段从相对零点起、全局轴接上一段末尾
-///          并留断段界,不跨段连接。墙钟只作段起始时刻标注(Frame.epoch_ms)。
+/// @details 口径:落点只累加条目 Delta(相邻两帧接收同步时刻差,坏帧
+///          同样更新显示锚点,见 DisplayTimeAnchor),故同段内相邻落点差
+///          恒等于后帧 Delta,与表格 Delta 列逐帧一致;不用 NTB 锚点
+///          取整展开(取整与 Delta 截断口径不同,逐帧差会对不上)。
+///          NTB 只作断段判据:相邻 NTB 倒退或跳变超 60 秒(与显示时间
+///          锚点同门)即断段。回放时间标签帧(reader 段标注,Delta 为
+///          零、Time 跳到标注时刻)同样断段,不沿旧轴按 NTB 差续排。
+///          接收墙钟与回放到达速率不参与落点与断段:回放一秒放四百帧,
+///          轴仍按帧间隔展开,不压缩到一秒。新段从相对零点起、全局轴
+///          接上一段末尾并留断段界,不跨段连接。墙钟只作段起始时刻
+///          标注(Frame.epoch_ms)。暂停/待处理队列满丢弃的帧未进喂数器,
+///          后一帧 Delta 只剩相邻间隔:调用方标 gap_before,落点改按
+///          与上一已喂帧的 NTB 差(非 NTB 按 epoch 差)补回空档,
+///          不把暂停/丢帧时长压没。
 class Feeder {
 public:
     struct Input {
-        qint64 delta_us = 0;     ///< 条目 Delta(微秒;与上一好帧的实际间隔)
+        qint64 delta_us = 0;     ///< 条目 Delta(微秒;与上一帧的实际间隔)
         bool is_ntb = false;     ///< timestamp 是否为 NTB tick
         quint32 timestamp = 0;   ///< NTB tick(40ns)
         bool seg_start = false;  ///< reader 段首标记
-        bool good = false;       ///< 好帧(可作锚点:接受且 FCH/PB 无失败)
+        bool time_tag = false;   ///< 回放时间标签帧(新段标注时刻)
+        bool good = false;       ///< 好帧(保留字段,不再决定落点)
+        bool gap_before = false; ///< 本帧前有未喂入的帧(暂停/队列满丢弃)
+        qint64 epoch_ms = 0;     ///< 帧时刻(epoch ms;非 NTB 空档补回用)
     };
     struct Placement {
         qint64 start_us = 0;     ///< 段内相对起始(微秒)
@@ -186,34 +196,42 @@ public:
 
     Placement place(const Input& in) {
         Placement out;
-        bool brk = m_need_break || in.seg_start || !m_have_prev;
-        qint64 pos = 0;
-        if (!brk && in.is_ntb && m_have_anchor) {
-            const qint64 dn = qint64(qint32(in.timestamp - m_anchor_ntb));
-            if (dn < 0 || dn > kMaxNtbGapTicks) {
+        bool brk = m_need_break || in.seg_start || in.time_tag || !m_have_prev;
+        if (!brk && in.is_ntb && m_have_prev_ntb) {
+            const qint64 dn = qint64(qint32(in.timestamp - m_prev_ntb));
+            if (dn < 0 || dn > kMaxNtbGapTicks)
                 brk = true;  // NTB 跳变不可信:断段,不连轴
-            } else {
-                // tick 差一次换算四舍五入,不逐帧截断累加
-                pos = m_anchor_cursor_us + (dn * 40 + 500) / 1000;
-            }
         }
+        qint64 pos = 0;
         if (brk) {
             out.break_before = m_have_prev;
             m_cursor_us = 0;
-            m_have_anchor = false;
             m_need_break = false;
-            pos = 0;
-        } else if (!(in.is_ntb && m_have_anchor)) {
-            // 非 NTB 帧累加条目 Delta;NTB 无锚点时 Delta 为零(锚点链
-            // 与显示 Delta 同源),落点停在游标,不用墙钟差臆造间隔
-            pos = m_cursor_us + std::max<qint64>(in.delta_us, 0);
+        } else {
+            qint64 step_us = std::max<qint64>(in.delta_us, 0);
+            if (in.gap_before) {
+                // Delta 只剩与被丢帧的相邻间隔:按上一已喂帧补全程空档
+                if (in.is_ntb && m_have_prev_ntb) {
+                    const qint64 dn =
+                        qint64(qint32(in.timestamp - m_prev_ntb));
+                    if (dn >= 0 && dn <= kMaxNtbGapTicks)
+                        step_us = std::max(step_us, dn * 40 / 1000);
+                } else if (in.epoch_ms > 0 && m_prev_epoch_ms > 0
+                           && in.epoch_ms > m_prev_epoch_ms) {
+                    step_us = std::max(
+                        step_us, (in.epoch_ms - m_prev_epoch_ms) * 1000);
+                }
+            }
+            pos = m_cursor_us + step_us;
         }
-        m_cursor_us = std::max(m_cursor_us, pos);
-        if (in.is_ntb && in.good) {
-            m_anchor_ntb = in.timestamp;
-            m_anchor_cursor_us = pos;
-            m_have_anchor = true;
+        m_cursor_us = pos;
+        if (in.is_ntb) {
+            m_prev_ntb = in.timestamp;
+            m_have_prev_ntb = true;
+        } else {
+            m_have_prev_ntb = false;
         }
+        m_prev_epoch_ms = in.epoch_ms;
         m_have_prev = true;
         out.start_us = pos;
         return out;
@@ -223,9 +241,9 @@ private:
     static constexpr qint64 kMaxNtbGapTicks = 25'000'000LL * 60;  // 60 秒
     bool m_have_prev = false;
     bool m_need_break = false;
-    bool m_have_anchor = false;
-    quint32 m_anchor_ntb = 0;
-    qint64 m_anchor_cursor_us = 0;
+    bool m_have_prev_ntb = false;
+    quint32 m_prev_ntb = 0;
+    qint64 m_prev_epoch_ms = 0;
     qint64 m_cursor_us = 0;
 };
 
@@ -299,7 +317,7 @@ struct Column {
     qint64 last_index = -1;      ///< 列内末帧序号(不含无线 ACK 标记)
     /// 列内帧数(按矩形起点,跨列帧只在起始列计一次;载波确认计入,无线 ACK 标记不计)
     int frame_count = 0;
-    quint32 max_total_len_bytes = 0;  ///< 列内最大总帧长(字节),列高按满刻度比例
+    quint32 max_total_len_bytes = 0;  ///< 列内最大总帧长(字节),列高按窗内最长帧比例
     double reserve = 0.0;        ///< 预留尾覆盖比例 [0,1](SOF 帧长剩余段,不计占用,浅色画)
     quint32 reserve_max_len_bytes = 0;  ///< 列内预留尾所属帧的最大总帧长(字节)
     FrameType reserve_type = FrameType::Other;  ///< 预留尾主导帧型(按覆盖时长)
@@ -314,6 +332,7 @@ struct AggregateResult {
     int columns = 0;
     ColumnGrid grid;         ///< 绝对对齐网格(多一列补右缘)
     std::size_t model_size = 0;
+    quint32 max_len_bytes = 0;  ///< 可视窗口内最长帧的总帧长(字节;两媒介取大),波形满高
     std::vector<Column> carrier;
     std::vector<Column> wireless;
 };
@@ -642,6 +661,15 @@ public:
     std::vector<Column> aggregate(Medium medium, qint64 view_begin,
                                   qint64 view_end, int columns) const {
         return aggregate_impl(medium, view_begin, view_end, columns, nullptr);
+    }
+    /// @brief 与窗口相交的帧里最长的总帧长(字节,两媒介取大;0 = 窗内无帧)。
+    ///        波形满高按它算,滚轮改窗口即重算,窗内相对高低可比、不随窗长缩放
+    quint32 max_len_bytes(qint64 view_begin, qint64 view_end) const {
+        quint32 m = 0;
+        for_each_overlapping(view_begin, view_end, [&](const Stored& s) {
+            m = std::max(m, s.frame.total_len_bytes);
+        });
+        return m;
     }
     /// @brief 按绝对对齐网格聚合(列号 = ⌊t/col_w⌋ − first,实时滚动不重切)
     std::vector<Column> aggregate(Medium medium, const ColumnGrid& grid) const {
@@ -1308,7 +1336,7 @@ inline qint64 tick_step_us(qint64 span_us, int target_ticks = 8) {
 /// @details 双泳道载波/无线;载波帧按物理层时序画:矩形起点让出前导,实心段
 ///          为物理占空(前导 + FC + 载荷),其后为浅色预留尾(SOF 帧长剩余);
 ///          无线帧实心宽为帧长换算的信道占用耗时;
-///          纵向高为该帧总帧长字节数比例(满刻度 2096 字节,即最大
+///          纵向高为该帧总帧长字节数比例(满高取可视窗口内最长帧)
 ///          PB 520 乘 4 加 16 字节帧控制头),聚合列高按列内最大帧长,
 ///          无帧长刻度帧高按其总长,两绘制层同口径;颜色分帧型,错误红边,
 ///          重叠加深,载波确认按实心计占用,无线确认只作小标记不重复计数。
@@ -1339,6 +1367,11 @@ public:
 
     /// @brief 追加一帧(实时跟随时视图随之右移;刷新节流合并)
     void append_frame(const channel_timeline::Frame& frame);
+    /// @brief 波形满高对应的总帧长(字节):可视窗口内最长帧(两媒介取大),
+    ///        缩放/平移改窗口后随聚合重算;窗内无帧回退满刻度 2096 字节
+    quint32 height_scale_bytes() const {
+        return m_agg_max_len ? m_agg_max_len : channel_timeline::kFullScaleFrameBytes;
+    }
     /// @brief CCO 时隙规划:start_us 为周期起点段内时间(与 Frame.start_us 同口径)
     void append_slot_period(quint32 nid, qint64 start_us,
                             const BeaconSlotPlan& plan, quint64 cco_mac = 0);
@@ -1563,6 +1596,7 @@ private:
     int m_agg_columns = 0;
     int m_agg_desired_columns = 0;
     std::size_t m_agg_model_size = 0;
+    quint32 m_agg_max_len = 0;   ///< 缓存聚合时的窗内最长帧(波形满高)
     bool m_agg_in_flight = false;
     bool m_agg_dirty = false;
     quint64 m_agg_seq = 0;

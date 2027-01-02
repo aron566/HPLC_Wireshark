@@ -272,6 +272,9 @@ ZipEntryReaderDevice::ZipEntryReaderDevice(const QString& path,
 }
 
 ZipEntryReaderDevice::~ZipEntryReaderDevice() {
+    // 析构不发信号:显式关闭走 close();此处只静默释放
+    // (QIODevice::close 的 aboutToClose 在析构期不投递给可能已亡的接收者)
+    blockSignals(true);
     close();
     delete m_impl;
 }
