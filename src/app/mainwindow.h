@@ -132,7 +132,7 @@ protected:
 private:
     void build_ui();
     void wire_signals();
-    void enqueue_entry(PacketEntry&& e);
+    bool enqueue_entry(PacketEntry&& e);  // false=队列满丢弃
     void check_for_updates(bool silent);   // 检查更新(silent=true:启动静默检查)
     void rebuild_dispatcher();             // 协议切换立即生效:停止+清空+重建解析器
     void reset_dispatcher();               // 停止旧解析+重建 dispatcher(拖放导入/协议切换共用)
@@ -237,6 +237,7 @@ private:
     // 信道时间轴相对时间喂数:段首为零点,按帧间实际间隔落点,
     // 墙钟与回放速率不参与(见 channel_timeline::Feeder)
     channel_timeline::Feeder m_tl_feeder;
+    bool m_tl_gap_pending = false;  ///< 暂停/队列满丢过帧:下一帧落点补空档
 };
 
 #endif  // BPLC_MAINWINDOW_H

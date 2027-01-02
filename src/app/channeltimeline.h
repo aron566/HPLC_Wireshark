@@ -169,7 +169,10 @@ struct Frame {
 ///          接收墙钟与回放到达速率不参与落点与断段:回放一秒放四百帧,
 ///          轴仍按帧间隔展开,不压缩到一秒。新段从相对零点起、全局轴
 ///          接上一段末尾并留断段界,不跨段连接。墙钟只作段起始时刻
-///          标注(Frame.epoch_ms)。
+///          标注(Frame.epoch_ms)。暂停/待处理队列满丢弃的帧未进喂数器,
+///          后一帧 Delta 只剩相邻间隔:调用方标 gap_before,落点改按
+///          与上一已喂帧的 NTB 差(非 NTB 按 epoch 差)补回空档,
+///          不把暂停/丢帧时长压没。
 class Feeder {
 public:
     struct Input {
@@ -179,6 +182,8 @@ public:
         bool seg_start = false;  ///< reader 段首标记
         bool time_tag = false;   ///< 回放时间标签帧(新段标注时刻)
         bool good = false;       ///< 好帧(保留字段,不再决定落点)
+        bool gap_before = false; ///< 本帧前有未喂入的帧(暂停/队列满丢弃)
+        qint64 epoch_ms = 0;     ///< 帧时刻(epoch ms;非 NTB 空档补回用)
     };
     struct Placement {
         qint64 start_us = 0;     ///< 段内相对起始(微秒)
@@ -203,7 +208,21 @@ public:
             m_cursor_us = 0;
             m_need_break = false;
         } else {
-            pos = m_cursor_us + std::max<qint64>(in.delta_us, 0);
+            qint64 step_us = std::max<qint64>(in.delta_us, 0);
+            if (in.gap_before) {
+                // Delta 只剩与被丢帧的相邻间隔:按上一已喂帧补全程空档
+                if (in.is_ntb && m_have_prev_ntb) {
+                    const qint64 dn =
+                        qint64(qint32(in.timestamp - m_prev_ntb));
+                    if (dn >= 0 && dn <= kMaxNtbGapTicks)
+                        step_us = std::max(step_us, dn * 40 / 1000);
+                } else if (in.epoch_ms > 0 && m_prev_epoch_ms > 0
+                           && in.epoch_ms > m_prev_epoch_ms) {
+                    step_us = std::max(
+                        step_us, (in.epoch_ms - m_prev_epoch_ms) * 1000);
+                }
+            }
+            pos = m_cursor_us + step_us;
         }
         m_cursor_us = pos;
         if (in.is_ntb) {
@@ -212,6 +231,7 @@ public:
         } else {
             m_have_prev_ntb = false;
         }
+        m_prev_epoch_ms = in.epoch_ms;
         m_have_prev = true;
         out.start_us = pos;
         return out;
@@ -223,6 +243,7 @@ private:
     bool m_need_break = false;
     bool m_have_prev_ntb = false;
     quint32 m_prev_ntb = 0;
+    qint64 m_prev_epoch_ms = 0;
     qint64 m_cursor_us = 0;
 };
 

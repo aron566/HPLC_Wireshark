@@ -549,6 +549,7 @@ struct PacketEntry {
     QString      search_text;  ///< 可搜索全文缓存(小写;EntryBuilder/反序列化时填充,过滤匹配用)
     quint16      name_set = 0xFFFF;  ///< 字段/消息名字集合编号(name_index.h;0xFFFF=未索引,过滤退回遍历树)
     QVector<DissectField> dissect_fields; ///< 插件通用字段树(内置解析为空;仅协议树视图消费,不落盘)
+    bool         tl_gap_before = false;   ///< 本帧前暂停/队列满丢过帧(时间轴补空档;不落盘)
 
     PacketEntry()
         : index(0), epoch_ms(0), delta_us(0), accepted(false),

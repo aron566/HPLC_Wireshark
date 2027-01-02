@@ -257,7 +257,7 @@ Click the toolbar `Topology` button to open a standalone window that visualizes 
 
 ### 5.1 Pause
 
-Pause only stops adding new parsed frames to the list. The capture or replay source continues running, and frames arriving while paused are not stored for later. They will not appear after resuming.
+Pause only stops adding new parsed frames to the list. The capture or replay source continues running, and frames arriving while paused are not stored for later. They will not appear after resuming; the channel oscilloscope keeps a gap of the paused duration before the first frame after resuming instead of compressing it away.
 
 ### 5.2 Clear
 

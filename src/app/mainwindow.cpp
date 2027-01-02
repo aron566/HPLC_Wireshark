@@ -919,19 +919,27 @@ void MainWindow::on_goto() {
     jump_packet_to_frame(idx);
 }
 
-void MainWindow::enqueue_entry(PacketEntry&& e) {
+bool MainWindow::enqueue_entry(PacketEntry&& e) {
     QMutexLocker lock(&m_pending_mutex);
     // 导出期间 flush 暂停、入队不停:队列封顶,超限丢弃新帧并计数
     // (状态栏 Drop 含此数),不让长导出把 pending 无上限堆满内存
-    if (!m_pending_gate.admit(m_pending.size())) return;
+    if (!m_pending_gate.admit(m_pending.size())) {
+        m_tl_gap_pending = true;  // 丢帧未进时间轴,下一帧补空档
+        return false;
+    }
     m_pending.append(std::move(e));
     m_pending_count.fetch_add(1, std::memory_order_relaxed);
+    return true;
 }
 
 void MainWindow::on_parsed(const PreparedEntryPtr& p) {
+    if (m_paused) m_tl_gap_pending = true;  // 暂停丢帧,恢复后补空档
     if (m_paused || !p) return;
     // 条目已在解析线程预构建:这里只补序号/时间/Delta 并分发拓扑/插件
-    enqueue_entry(m_entry_builder.build(*p, QDateTime::currentMSecsSinceEpoch()));
+    PacketEntry entry =
+        m_entry_builder.build(*p, QDateTime::currentMSecsSinceEpoch());
+    entry.tl_gap_before = m_tl_gap_pending;  // 标记挂具体条目,不被同批旧帧误吃
+    if (enqueue_entry(std::move(entry))) m_tl_gap_pending = false;
     // 高速灌帧(错协议解析跳过重活、极快)时,parsed 事件会把 100ms 的
     // flush timer 挤出事件队列,导致 pending 堆积到数万帧、一次性 flush 卡顿。
     // 达到阈值即同步 flush,把巨批摊平为小批,与国网正常解析的节奏一致。
@@ -1363,7 +1371,10 @@ void MainWindow::refresh_status_bar() {
 }
 
 /// @brief 信道时间轴段状态归零(清空时调用;下一帧从新段相对零点计)
-void MainWindow::reset_timeline_segment() { m_tl_feeder.reset(); }
+void MainWindow::reset_timeline_segment() {
+    m_tl_feeder.reset();
+    m_tl_gap_pending = false;
+}
 
 /// @brief 一批帧喂信道时间轴:按帧间实际间隔的相对时间落点
 /// @details 段首帧为相对零点,后续帧位置由条目 Delta/NTB 锚点展开
@@ -1392,6 +1403,8 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         in.seg_start = e.meta.seg_start;
         in.time_tag = e.meta.replay_time_tag;
         in.good = good;
+        in.gap_before = e.tl_gap_before;
+        in.epoch_ms = e.epoch_ms;
         const Feeder::Placement pl = m_tl_feeder.place(in);
         if (pl.break_before && !m_timeline->model().empty())
             m_timeline->segment_break();

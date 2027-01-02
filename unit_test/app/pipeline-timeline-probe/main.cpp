@@ -866,6 +866,36 @@ static void test_feeder_relative_time() {
         CHECK(pl.break_before && pl.start_us == 0,
               "ntb jump after bad frame breaks");
     }
+    // 暂停/丢帧空档:被丢帧未喂入,后帧 Delta 只剩相邻间隔,
+    // gap_before 时按上一已喂帧 NTB 差补回全程,不压没空档
+    {
+        Feeder f8;
+        Feeder::Input a; a.is_ntb = true; a.good = true; a.timestamp = 0;
+        f8.place(a);
+        Feeder::Input b; b.is_ntb = true; b.good = true;
+        b.timestamp = 250'000'000u;  // +10s(暂停期间帧全丢)
+        b.delta_us = 5'000;          // Delta 只剩与被丢帧的相邻间隔
+        b.gap_before = true;
+        CHECK(f8.place(b).start_us == 10'000'000,
+              "paused gap restored by ntb diff");
+        Feeder::Input c; c.is_ntb = true; c.good = true;
+        c.timestamp = 250'025'000u; c.delta_us = 1'000;
+        CHECK(f8.place(c).start_us == 10'001'000,
+              "frame after gap accumulates normally");
+    }
+    // 非 NTB 空档按 epoch 差补回;无 gap_before 不臆造
+    {
+        Feeder f9;
+        Feeder::Input a; a.epoch_ms = 1'000;
+        f9.place(a);
+        Feeder::Input b; b.epoch_ms = 11'000; b.delta_us = 5'000;
+        CHECK(f9.place(b).start_us == 5'000,
+              "no gap flag no invented epoch gap");
+        Feeder::Input c; c.epoch_ms = 21'000; c.delta_us = 5'000;
+        c.gap_before = true;
+        CHECK(f9.place(c).start_us == 10'005'000,
+              "dropped gap restored by epoch diff");
+    }
     // NTB 倒退/超 60 秒跳变断段
     {
         Feeder f4;
