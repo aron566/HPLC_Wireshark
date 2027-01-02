@@ -933,7 +933,7 @@ jobs:
       # host-exit-uaf:宿主崩溃/退出时 QProcess 不得在自身 finished/errorOccurred 信号里被 delete(UAF),
       #   ASan+UBSan 构建 + free_fill_byte;并验证 restart_all 复活崩溃停用的、跳过 meta.json 手动禁用的
       # frame-dispatcher-lifetime:FrameDispatcher 构造→shutdown→析构 50 轮,ASan+UBSan 构建(77b89dc 释放后使用回归)
-      # toolbar-serial:工具栏/菜单栏彩色字体图标(子集字体加载/每枚举多色渲染/禁用灰)+ 串口拔插差集/防抖假快照 + 表头倒角与全部下拉面像素 + 主按钮悬停/按下/禁用对比;菜单/插件面板多为复刻渲染,MCP/报文封装真实实例化、主窗口/市场/插件面板源码接线断言防漏挂 + Qlementine 深/浅主题 apply/持久化/下拉五项,计数钉 461
+      # toolbar-serial:工具栏/菜单栏彩色字体图标(子集字体加载/每枚举多色渲染/禁用灰)+ 串口拔插差集/防抖假快照 + 表头倒角与全部下拉面像素 + 主按钮悬停/按下/禁用对比;菜单/插件面板多为复刻渲染,MCP/报文封装真实实例化、主窗口/市场/插件面板源码接线断言防漏挂 + Qlementine 深/浅主题 apply/持久化/下拉五项,计数钉 464
       # input-history:过滤/跳转输入框历史(上限10/去重/草稿/上下键回显),计数钉 32
       # pipeline-timeline:流水线状态机 + 信道时间轴(换算/ACK/并集占用/断段/聚合/点击/控件信号/百万帧耗时/捕获状态格式化/异步聚合),计数钉 426
       # topo-anim:拓扑帧动画纯逻辑(ACK 归一/采样合并/星形布局/弧线/帧分类/中继标记),计数钉 177
